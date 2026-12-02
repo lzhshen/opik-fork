@@ -1,0 +1,79 @@
+> For clean Markdown of any page, append .md to the page URL.
+> For a complete documentation index, see https://www.comet.com/docs/opik/llms.txt.
+
+# Prompt Playground
+
+The Playground lets you test prompt changes and compare models without writing code. Create
+multiple prompt variants, run them side by side, and validate the results against a test suite —
+all from the Opik UI.
+
+![Playground with two prompt variants running against a test suite, showing pass/fail results](../_assets/images/2d642c3b69c0-b845a048a0ac3ad83a013e80af1030aa2d1ac0c1d354b6c1821d5e536b557795.webp)
+
+## Compare prompt variants side by side
+
+Each variant in the Playground is independent — it has its own model, messages, and configuration.
+This means you can test a prompt change against the current version, try different models on the
+same prompt, or experiment with temperature and sampling parameters, all in a single view.
+
+Supported providers include OpenAI, Anthropic, Gemini, OpenRouter, Vertex AI, and custom
+endpoints. Reasoning models like Claude and o1/o3 expose additional controls such as thinking
+effort.
+
+Click **Run** (or press **Cmd+Enter** on Mac, **Ctrl+Enter** on Windows and Linux) to execute all
+variants at once. When your cursor is in one variant, the shortcut runs only that variant.
+Results stream in real time with the model's response, token usage, latency, and a link to the
+full trace.
+
+## Validate against test suites
+
+The real power of the Playground is running your prompt variants against a dataset or test suite.
+Instead of manually checking a handful of inputs, you can validate across your full set of test
+cases and see which variant performs better.
+
+#### Bind a dataset or test suite
+
+Click **Run experiment** in the header, choose **Dataset** or **Test suite**, and select one. For a
+dataset, also pick the metrics to score with; a test suite is scored by its own assertions. If
+you're using template variables (`{{variable_name}}`), they are automatically mapped to dataset
+columns.
+
+#### Run the experiment
+
+Start the run to execute all prompt variants against every item. Each prompt variant becomes its
+own experiment.
+Results appear in a table below the prompts, with each variant's output shown side by side.
+
+#### Review results
+
+When using a test suite, each output is scored against the suite's evaluation rules and
+displayed as pass/fail. You can click into any result to inspect the full trace.
+
+Experiments are saved automatically — compare them over time in the **Experiments** tab.
+
+## Template variables
+
+Use `{{variable_name}}` syntax in your prompt messages to create dynamic templates. When running
+in standard mode, the Playground asks you to fill in the values. In dataset mode, variables are
+mapped to dataset columns automatically.
+
+### Images, video, and audio
+
+Use the image, audio, or video button under a user message to attach media. Enter a URL, or a
+template variable such as `{{image}}` that reads a dataset column holding a URL or a base64 data
+URI.
+
+To send a different number of images for each dataset item, store them as a list in one column and
+add that column once as `{{images}}`. Each entry in the list becomes its own part, so an item with
+three entries sends three images and an item with an empty list sends none. Video and audio lists
+work the same way, and so do lists saved as JSON text, as a CSV upload stores them. Test-suite runs
+read top-level columns only, so use `{{images}}` rather than `{{input.images}}` there.
+
+```json
+{ "images": ["https://example.com/front.jpg", "data:image/png;base64,iVBORw0KGgo..."] }
+```
+
+## Next steps
+
+* [Prompt Library](overview.md) — Manage prompts and the rest of your agent configuration in one place
+* [Test suites](../evaluation/building_evaluation_suites.md) — Build the test cases your playground experiments run against
+* [Experiments](../evaluation/advanced/evaluate_your_llm.md) — Review and compare experiment results over time

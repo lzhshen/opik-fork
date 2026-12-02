@@ -1,0 +1,171 @@
+> For clean Markdown of any page, append .md to the page URL.
+> For a complete documentation index, see https://www.comet.com/docs/opik/llms.txt.
+
+# Platform Architecture
+
+Opik's architecture consists of multiple services that each handle a specific role, including:
+
+* **A Java backend service**: Java 25 + Dropwizard — REST API, authentication, business logic, and database migrations.
+* **A Python backend service**: Flask + Gunicorn — evaluator execution, sandboxed code execution, and optimization workflows.
+* **A frontend application**: TypeScript + React SPA, served by Nginx which also reverse-proxies API requests to the backend.
+* **SDKs**: Python and TypeScript clients that batch telemetry data and send it to the backend via REST/HTTP.
+* **Data stores**:
+  * ClickHouse for large-scale analytical data (traces, spans, experiments, feedback scores).
+    * With Zookeeper for cluster coordination.
+    * Managed by the Altinity ClickHouse Operator in Kubernetes.
+  * MySQL for transactional data (projects, datasets, prompts, workspaces).
+  * Redis for caching, rate limiting, distributed locks, and streams (online evaluation, experiment aggregation, job queues).
+  * MinIO (S3-compatible) for object storage (attachments, artifacts, file uploads).
+
+![Architecture Diagram](../_assets/images/8f025818f8ad-cb471e2aecad40b5fe617e0aa27f3f7005552c75ad8f6994bfda2cf4fad92832.webp)
+
+## Java Backend Service
+
+Opik's main backend uses Java 25 LTS and Dropwizard, structured as a RESTful web service offering public API
+endpoints for core functionality. Full API documentation is available [here](../reference/rest-api/overview.md).
+
+Key responsibilities:
+
+* **REST API**: Exposes endpoints for traces, spans, experiments, datasets, prompts, feedback scores, and more.
+* **Authentication and authorization**: Workspace-scoped permissions with API key and session-based authentication.
+* **Database management**: Connects to ClickHouse (via R2DBC reactive driver) for analytics, MySQL (via JDBI) for transactional state, Redis (via Redisson) for caching and streams, and MinIO for file storage.
+* **Event processing**: In-memory event bus (Guava AsyncEventBus) with virtual threads, plus Redis Streams for distributed async workflows like online scoring and experiment aggregation.
+* **Schema migrations**: Liquibase-based migrations for both MySQL and ClickHouse, run automatically on startup.
+* **LLM proxy**: Integrates with multiple LLM providers (OpenAI, Anthropic, Google Gemini, and others) for the playground and LLM-as-judge evaluators.
+
+For observability, Opik uses OpenTelemetry due to its vendor-neutral approach and wide support across languages
+and frameworks. It provides a single, consistent way to collect telemetry data from all services and applications.
+
+*You can find the full backend codebase in GitHub under the [`apps/opik-backend`](https://github.com/comet-ml/opik/tree/main/apps/opik-backend) folder.*
+
+## Python Backend Service
+
+Opik includes a Python backend service (Flask + Gunicorn) that handles workloads requiring Python execution:
+
+* **Evaluators**: Executes custom Python evaluation code, either in worker processes inside the service or in isolated containers, depending on the configured execution strategy (see [Python code execution](#python-code-execution)).
+* **Optimization Studio**: Runs LLM-based optimization and prompt engineering workflows with concurrent job management.
+* **Background jobs**: Uses Redis Queue (RQ) for asynchronous job processing, including evaluation runs and optimization tasks.
+
+The Java backend calls the Python backend for evaluator execution, and both services share Redis for job coordination.
+
+*You can find the full Python backend codebase in GitHub under the [`apps/opik-python-backend`](https://github.com/comet-ml/opik/tree/main/apps/opik-python-backend) folder.*
+
+### Python code execution
+
+Custom Python evaluators and Optimization Studio code metrics run code written by users of your Opik instance. The
+`PYTHON_CODE_EXECUTOR_STRATEGY` setting of the Python backend controls where that code runs:
+
+| Strategy                                                                      | Where the code runs                                                                                                                                                                                                                                                                                                                                                          | Use it when                                                                                                            |
+| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `process` (default in the Helm chart and Docker Compose)                      | In worker processes inside the Python backend container. The code runs with the same user, environment variables and network access as the Python backend service.                                                                                                                                                                                                           | Local or single-user deployments, where everyone who can create evaluators is trusted.                                 |
+| `docker` (default of the `opik-python-backend` image when no strategy is set) | In a separate container per evaluation, started from the `opik-sandbox-executor-python` image. The container runs as a non-root user, has no network access unless `PYTHON_CODE_EXECUTOR_ALLOW_NETWORK` is `true`, and has a memory limit (`PYTHON_CODE_EXECUTOR_MEM_LIMIT`). CPU is a relative share by default; set `PYTHON_CODE_EXECUTOR_CPU_LIMIT` for a hard CPU limit. | Any deployment shared by users who should not have access to the Python backend's environment, credentials or network. |
+
+> **Warning**
+>
+> The `process` strategy is not a security boundary. If your instance is reachable by users you do not fully trust,
+> use the `docker` strategy. Turning off Python evaluators (see
+> [Configure Python code execution](kubernetes.md#configure-python-code-execution)) does not cover Optimization
+> Studio code metrics, so it is not a substitute for the `docker` strategy.
+
+The `docker` strategy launches containers from inside the Python backend, so the Python backend container must run
+in privileged mode (Docker-in-Docker). The `process` strategy runs unprivileged. The Helm chart adds privileged mode
+when `PYTHON_CODE_EXECUTOR_STRATEGY` is `docker` in `component.python-backend.env`; set
+`component.python-backend.securityContext.privileged: true` yourself if the strategy comes from `envFrom` or
+`secretRefs`. Docker Compose sets it from `PYTHON_CODE_EXECUTOR_STRATEGY` too.
+The Helm chart also runs the Python backend container with the `RuntimeDefault` seccomp profile, which Docker Compose
+applies to every container already.
+
+For the `process` strategy, `PYTHON_CODE_EXECUTOR_PROCESS_NETWORK_ISOLATION` (on by default) adds hardening: each evaluator
+worker runs as an unprivileged user with a minimal environment and cannot open network connections. It accepts `true`
+or `false` (empty means `true`), and any other value fails startup. The code still shares the Python backend
+container, so this does not replace the `docker` strategy for untrusted users.
+
+See [Kubernetes deployment](kubernetes.md#configure-python-code-execution) for how to change the strategy.
+
+## Frontend Application
+
+Opik's frontend is a TypeScript + React single-page application built with Vite and served by Nginx. The Nginx
+server handles two roles:
+
+* **Static file serving**: Serves the built React SPA with SPA-style routing (fallback to `index.html`).
+* **API reverse proxy**: Routes `/api/*` requests to the Java backend by stripping the `/api` prefix and proxying to port 8080. This includes WebSocket upgrade support for streaming endpoints.
+
+The frontend uses TanStack Router for file-based routing, TanStack React Query for server state management, and Zustand for client-side state.
+
+*You can find the full frontend codebase in GitHub under the [`apps/opik-frontend`](https://github.com/comet-ml/opik/tree/main/apps/opik-frontend) folder.*
+
+## SDKs
+
+Opik provides SDKs for Python and TypeScript. Both SDKs implement asynchronous batching to optimize network
+efficiency — they accumulate individual trace and span operations and send them as bulk requests to the backend's
+batch endpoints (`POST /v1/private/traces/batch`, `POST /v1/private/spans/batch`, etc.).
+
+|                 | Python SDK                                                      | TypeScript SDK                                         |
+| --------------- | --------------------------------------------------------------- | ------------------------------------------------------ |
+| **HTTP client** | httpx                                                           | fetch API                                              |
+| **Batching**    | Message queue + batch manager with memory-capped batches (50MB) | Debounce-based batch queue (default 300ms / 100 items) |
+| **Retries**     | Exponential backoff (0.5s–10s)                                  | Default 2 retries                                      |
+
+*You can find the SDK codebases in GitHub under [`sdks/python`](https://github.com/comet-ml/opik/tree/main/sdks/python) for the Python SDK
+and [`sdks/typescript`](https://github.com/comet-ml/opik/tree/main/sdks/typescript) for the TypeScript SDK.*
+
+## ClickHouse
+
+ClickHouse is a column-oriented OLAP database optimized for fast analytics on large datasets. Opik uses ClickHouse
+for data that requires near real-time ingestion and analytical queries:
+
+* Traces and spans (LLM call records)
+* Feedback scores and evaluations
+* Experiment items and results
+* Dataset items
+
+The backend connects to ClickHouse via HTTP (port 8123) using a reactive R2DBC driver for non-blocking queries. Async inserts are enabled for high-throughput ingestion with configurable batching and deduplication.
+
+In Kubernetes deployments, ClickHouse is managed by the [Altinity ClickHouse Operator](https://github.com/Altinity/clickhouse-operator), which handles cluster provisioning, scaling, and monitoring. Zookeeper provides distributed coordination for replica synchronization.
+
+![ClickHouse Schema](../_assets/images/7eb3ebfef9aa-daa107dffe29c8e91af446c7d198f6c3f1b1b816c51dab65cda3d56889d73d4e.webp)*Liquibase automates schema management&#x20;*
+
+## MySQL
+
+Opik uses MySQL for ACID-compliant transactional storage of lower-volume but critical data:
+
+* Workspace and user management
+* Project metadata
+* Dataset and prompt definitions (with versioning)
+* Feedback definitions
+* Automation rules and alert configurations
+
+The backend connects via JDBC with connection pooling and supports AWS RDS with IAM authentication for cloud deployments.
+
+![MySQL Schema](../_assets/images/9974069ceec9-4b9656355a9206eab665a4427b17b907dcfb15ccc4f4d4d0aafaef973d17c9ab.webp)*Liquibase automates schema management&#x20;*
+
+## Redis
+
+Redis serves multiple roles in Opik's architecture:
+
+* **Distributed cache**: High-speed lookups for sessions, API key resolution, and frequently accessed data.
+* **Distributed locks**: Coordinating safe access to shared resources across backend replicas (configurable TTL).
+* **Rate limiting**: Token-bucket rate limiting to enforce throughput limits per user and workspace.
+* **Streams**: Redis Streams power asynchronous workflows:
+  * *Online evaluation*: Consumer groups process LLM-as-judge scoring and Python evaluator results with automatic message claiming for fault tolerance.
+  * *Experiment aggregation*: Debounced recomputation of experiment metrics across distributed backend instances.
+* **Job queue**: Redis Queue (RQ) coordinates background jobs between the Java backend and the Python backend for evaluator execution and optimization tasks.
+
+## MinIO (S3-Compatible Storage)
+
+Opik uses MinIO as an S3-compatible object store for binary data that doesn't belong in the relational or analytical databases:
+
+* Trace attachments (logs, screenshots, etc.)
+* Dataset file uploads (CSV imports)
+* Experiment artifacts
+* Custom evaluation code
+
+In production deployments, MinIO can be replaced with any S3-compatible storage service (e.g., AWS S3, Google Cloud Storage).
+
+## Observability
+
+Opik is built on top of open-source infrastructure (MySQL, Redis, ClickHouse, Kubernetes), making it straightforward to integrate with popular observability stacks such as Grafana and Prometheus:
+
+* **OpenTelemetry**: All three application services (Java backend, Python backend, and frontend Nginx) support OpenTelemetry instrumentation. An optional OpenTelemetry Collector can be deployed to aggregate traces and metrics, forwarding them to Jaeger, Grafana, or any OTLP-compatible backend.
+* **ClickHouse Operator**: Provides real-time performance monitoring and metric exports to Grafana/Prometheus.
+* **Standard monitoring**: MySQL, Redis, and Kubernetes all have well-documented strategies for monitoring with Prometheus exporters and Grafana dashboards.
