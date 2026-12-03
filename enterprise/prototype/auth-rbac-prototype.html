@@ -186,7 +186,6 @@ function initial() { return {
     {name:'cs-chatbot',created:'2026-11-08',members:{'zhou.ting':{role:'Manage',joined:'2026-11-08'},'li.na':{role:'Write',joined:'2026-11-12'},'chen.jing':{role:'Annotate',joined:'2026-11-15'}},
      projects:[['online-assistant','310,220','2026-12-02'],['ticket-summarizer','22,415','2026-11-30']]},
     {name:'risk-llm-eval',created:'2026-11-20',members:{'sun.hao':{role:'Manage',joined:'2026-11-20'},'lin.yue':{role:'c1',joined:'2026-11-22'}},projects:[['fraud-explainer','4,102','2026-11-29']]},
-    {name:'opik-legacy',legacy:true,created:'2026-06-18',members:{'wang.lei':{role:'Write',joined:TODAY}},projects:[['Default Project','1,204,551','2026-12-02'],['demo','3,310','2026-09-02']]},
   ],
   sas:[
     {id:1,name:'support-agent-prod',ws:'rd-agent-platform',role:'Read',by:'li.na',created:'2026-11-05',last:'2026-12-02 10:01',purpose:'客服 Agent 线上服务运行时读取提示词',keys:[{id:1,p:'opik_sa_7f3a',created:'2026-11-05'}]},
@@ -194,7 +193,7 @@ function initial() { return {
     {id:3,name:'online-assistant-feedback',ws:'cs-chatbot',role:'Write',by:'zhou.ting',created:'2026-11-09',last:'2026-12-02 09:58',purpose:'在线助手把用户的点赞 / 点踩回写为反馈分数',keys:[{id:4,p:'opik_sa_55a0',created:'2026-11-09'}]},
     {id:4,name:'rag-search-prompts',ws:'rd-agent-platform',role:'Read',by:'li.na',created:TODAY,last:'',purpose:'搜索服务运行时从提示词库读取提示词',keys:[],status:'pending'},
   ],
-  pkeys:{}, seq:200,
+  seq:200,
 };}
 let S = initial();
 
@@ -229,7 +228,6 @@ function audit(cat, zh, en, target, ws, detail){ const d=new Date(), p=n=>String
   S.audit.unshift({id:++S.seq,ts:`${TODAY} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`,actor:S.me||'—',cat,zh,en,target:target||'',ws:ws||'',detail:detail||'',ok:true,ip:'10.20.3.'+(17+S.seq%60)}); }
 const rand = n => Array.from({length:n}, () => 'abcdef0123456789'[Math.floor(Math.random()*16)]).join('');
 function toast(msg){ const el=document.createElement('div'); el.className='toast'; el.textContent=msg; document.getElementById('toast').append(el); setTimeout(()=>el.remove(),2600); }
-function personalKey(u){ return S.pkeys[u] || (S.pkeys[u] = {full:'opik_'+rand(32),created:'2026-11-03'}); }
 
 function enter(u){
   S.me = u; S.lastPersona = u; S.menu = null; S.modal = null;
@@ -263,13 +261,12 @@ function userMenuBtn(){ const d = dir(S.me);
   ${isAdmin()&&S.view!=='admin'?`<button class="btn outline" data-a="goAdmin">${t('管理后台','Admin console')}</button>`:''}
   ${isAdmin()&&S.view==='admin'?`<button class="btn outline" data-a="menu" data-v="goWs">${t('进入工作区','Go to workspace')} ▾</button>${S.menu==='goWs'?(()=>{ const q=(S.q.gows||'').toLowerCase(); const list=liveWs().filter(w=>!q||w.name.includes(q));
       return `<div class="menu" style="right:36px;top:36px;width:300px"><input id="q-gows" class="input" style="width:100%;margin-bottom:4px" placeholder="${t('搜索工作区','Search workspace')}" value="${esc(S.q.gows||'')}" data-i="gows">
-        <div style="max-height:320px;overflow:auto">${list.length?list.map(w=>`<div class="item" data-a="enterWs" data-v="${esc(w.name)}"><span class="sq" style="width:24px;height:24px">${esc(w.name[0].toUpperCase())}</span><span class="grow">${esc(w.name)}</span>${w.legacy?`<span class="tag w">${t('历史数据','legacy')}</span>`:''}</div>`).join(''):`<div class="empty xs">${t('没有找到工作区','No workspaces found')}</div>`}</div></div>`; })():''}`:''}
+        <div style="max-height:320px;overflow:auto">${list.length?list.map(w=>`<div class="item" data-a="enterWs" data-v="${esc(w.name)}"><span class="sq" style="width:24px;height:24px">${esc(w.name[0].toUpperCase())}</span><span class="grow">${esc(w.name)}</span></div>`).join(''):`<div class="empty xs">${t('没有找到工作区','No workspaces found')}</div>`}</div></div>`; })():''}`:''}
   <button class="icon-btn avatar" data-a="menu" data-v="user" title="${esc(d.n)}">${esc(d.n[0])}</button>
   ${S.menu==='user' ? `<div class="menu" style="right:0;top:36px;width:260px">
     <div style="padding:8px"><div style="font-weight:500">${esc(d.n)}</div><div class="xs muted">${esc(d.u)} · ${esc(d.d)}</div>
       <div style="margin-top:6px">${isAdmin()?`<span class="tag p">${t('平台管理员','Platform admin')}</span>`:`<span class="tag">${t('普通成员','Member')}</span>`}</div></div>
     <div class="sep"></div>
-    <div class="item" data-a="modal" data-v="pkey">${t('个人 API Key','API key')}</div>
     ${isAdmin()?`<div class="item" data-a="goAdmin">${t('管理后台','Admin console')}</div>`:''}
     <div class="item" data-a="lang"><span class="grow">${t('语言','Language')}</span><span class="muted">${S.lang==='zh'?'中文':'English'} ⇄</span></div>
     <div class="sep"></div><div class="item" data-a="logout">${t('退出登录','Log out')}</div>
@@ -284,7 +281,7 @@ function vNoWs(){ const pending = S.admission==='controlled' && !S.users[S.me].a
 
 // 侧边栏顶部 = SidebarWorkspaceSelector 槽位
 function wsSelector(){ const list = myWs(); const q = (S.q.ws||'').toLowerCase();
-  const item = w => `<div class="item ${w.name===S.ws?'on':''}" data-a="switchWs" data-v="${esc(w.name)}"><span class="sq" style="width:24px;height:24px">${esc(w.name[0].toUpperCase())}</span><span class="grow">${esc(w.name)}</span>${w.legacy?`<span class="tag w">${t('历史数据','legacy')}</span>`:''}<button class="pin ${S.pinned.includes(w.name)?'on':''}" data-a="pin" data-v="${esc(w.name)}" title="${t('置顶','Pin')}">★</button></div>`;
+  const item = w => `<div class="item ${w.name===S.ws?'on':''}" data-a="switchWs" data-v="${esc(w.name)}"><span class="sq" style="width:24px;height:24px">${esc(w.name[0].toUpperCase())}</span><span class="grow">${esc(w.name)}</span><button class="pin ${S.pinned.includes(w.name)?'on':''}" data-a="pin" data-v="${esc(w.name)}" title="${t('置顶','Pin')}">★</button></div>`;
   let body;
   if (q) { const r = list.filter(w => w.name.includes(q)); body = r.length ? r.map(item).join('') : `<div class="empty xs">${t('没有找到工作区','No workspaces found')}</div>`; }
   else { const pin = list.filter(w => S.pinned.includes(w.name)); const rec = S.recent.map(wsOf).filter(w => w && list.includes(w) && !S.pinned.includes(w.name));
@@ -356,7 +353,7 @@ function pOverview(w){ const mgr = isMgr(); const role = roleIn(w); const mgrs =
         `<div style="padding:0 16px 12px">${roles.length?roles.map(([r,n]) => `<div class="row" style="padding:4px 0"><span class="tag ${r==='Manage'?'p':''}">${esc(rl(r))}</span><span class="grow"></span><b>${n}</b> ${t('人','')}</div>`).join(''):`<div class="muted">${t('还没有成员','No members yet')}</div>`}</div>`)
     : sec(t('我的角色','My role'), '', `<div style="padding:0 16px 12px"><span class="tag p">${esc(rl(role))}</span><div class="muted" style="margin-top:6px">${esc(roleDesc(role))}</div></div>
         <div class="xs muted" style="padding:4px 16px">${t('需要更多权限或添加同事，请联系本工作区的管理者：','Need more access or want to add a colleague? Contact a manager of this workspace:')}</div>${mgrs.length?mgrs.map(person).join(''):`<div class="muted" style="padding:6px 16px">${t('暂无管理者，请联系平台管理员','No manager yet. Contact a platform admin')}</div>`}<div style="height:8px"></div>`);
-  return `<div class="row"><h1>${t('概览','Overview')}</h1>${w.legacy?`<span class="tag w">${t('历史数据','legacy data')}</span>`:''}</div>
+  return `<div class="row"><h1>${t('概览','Overview')}</h1></div>
   <div class="row" style="margin:12px 0;align-items:stretch;flex-wrap:wrap">${tile(t('项目数','Projects'),w.projects.length)}${tile(t('成员数','Members'),Object.keys(w.members).length)}${mgr?tile(t('服务账号','Service accounts'),sas.filter(x => x.status!=='pending').length):''}${tile(t('近 30 日 span 数','Spans, last 30 days'),num(WS_USAGE[w.name]||0))}${tile(t('创建时间','Created'),w.created)}</div>
   ${mgr&&todo.length?`<div class="card" style="padding:14px 16px;margin-bottom:12px"><h2>${t('待办事项','To do')}</h2><div style="margin-top:6px">${todo.join('')}</div></div>`:''}
   <div class="cols"><div>${projects}</div><div>${people}</div></div>
@@ -395,7 +392,7 @@ function saTable(list, showWs, brief){ const cols = (showWs?8:7) + (brief?0:1);
       <td class="muted" style="white-space:nowrap">${esc(dir(s.by).n)}</td>${brief?'':`<td style="text-align:right;white-space:nowrap">${act}</td>`}</tr>`;
   }).join(''):`<tr><td colspan="${cols}" class="empty">${t('还没有服务账号','No service accounts yet')}</td></tr>`}</table></div>`; }
 function pSa(w){ const ok = canManageSa();
-  return `<div class="callout">${t('服务账号是应用和流水线调用 Opik 时使用的身份，例如线上服务读取提示词、流水线写入评测结果、业务系统回写反馈分数。它的 Key 只在本工作区有效，能做什么由角色决定，不绑定任何员工。','A service account is the identity an application or pipeline uses to call Opik, for example a service reading prompts, a pipeline writing evaluation results, or a system sending feedback scores. Its keys work only in this workspace, its role decides what it can do, and it is not tied to any employee.')}</div>
+  return `<div class="callout">${t('服务账号是应用和流水线调用 Opik 时使用的身份，例如应用上报链路数据、线上服务读取提示词、流水线写入评测结果、业务系统回写反馈分数。开发调试和线上运行请分别申请。它的 Key 只在本工作区有效，能做什么由角色决定，不绑定任何员工。','A service account is the identity an application or pipeline uses to call Opik, for example an application reporting traces, a service reading prompts, a pipeline writing evaluation results, or a system sending feedback scores. Request separate accounts for development and production. Its keys work only in this workspace, its role decides what it can do, and it is not tied to any employee.')}</div>
   ${ok&&needApproval()?`<div class="callout w">${t('新建服务账号需要平台管理员审批，通过后才能生成 Key。','New service accounts need approval from a platform admin before keys can be created.')}</div>`:''}
   ${ok?`<div class="row" style="margin-bottom:12px"><button class="btn right" data-a="modal" data-v="newSa">${needApproval()?t('申请服务账号','Request service account'):t('创建服务账号','Create service account')}</button></div>`:`<div class="callout w">${t('当前仅平台管理员可以管理服务账号（见 管理后台 → 设置）。','Only platform admins can manage service accounts (see Admin console → Settings).')}</div>`}
   ${ok?saTable(S.sas.filter(s => s.ws===w.name),false):''}`; }
@@ -615,19 +612,19 @@ function aOverview(){ const pend = S.sas.filter(x=>x.status==='pending'); const 
       <td style="text-align:right">${(v/rsum*100).toFixed(1)}%</td><td>${mg.length?esc(mg.join('、')):`<span class="tag r">${t('无管理者','No manager')}</span>`}</td>
       <td>${Object.keys(w.members).length}</td><td>${w.projects.length}</td><td>${S.sas.filter(x=>x.ws===w.name&&x.status!=='pending').length}</td></tr>`;}).join('')}</table></div>`; }
 
-const WS_USAGE = {'rd-agent-platform':1102330,'cs-chatbot':2870112,'risk-llm-eval':18930,'opik-legacy':402551};
+const WS_USAGE = {'rd-agent-platform':1102330,'cs-chatbot':2870112,'risk-llm-eval':18930};
 const managersOf = w => Object.entries(w.members).filter(([,m])=>m.role==='Manage').map(([u])=>u);
 function aWorkspaces(){ return `<div class="row"><h1>${t('工作区','Workspaces')}</h1><button class="btn right" data-a="modal" data-v="newWs">${t('创建工作区','Create workspace')}</button></div>
   <div class="callout" style="margin-top:12px">${t('工作区是数据隔离和成员授权的单位，通常对应一个项目组。平台管理员负责创建工作区并指定管理者，日常的成员管理由工作区管理者负责。不再使用的工作区可以归档：成员无法再进入，数据保留，可随时恢复。','A workspace is the unit of data isolation and membership, usually one project team. Platform admins create workspaces and appoint managers; day-to-day membership is handled by the workspace managers. A workspace that is no longer used can be archived: members can no longer enter it, its data is kept, and it can be restored at any time.')}</div>
   <div class="card"><table><tr><th>${t('名称','Name')}</th><th>${t('管理者','Managers')}</th><th>${t('成员数','Members')}</th><th>${t('项目数','Projects')}</th><th>${t('服务账号','Service accounts')}</th><th>${t('创建时间','Created')}</th><th></th></tr>
   ${[...S.workspaces].sort((a,b)=>(a.archived?1:0)-(b.archived?1:0)).map(w=>{ const mg = managersOf(w).map(u=>dir(u).n);
-    return `<tr><td><a style="font-weight:500;color:var(--primary-hover);cursor:pointer" data-a="wsDetail" data-v="${esc(w.name)}">${esc(w.name)}</a> ${w.legacy?`<span class="tag w">${t('历史数据','legacy data')}</span>`:''}${w.archived?` <span class="tag">${t('已归档','Archived')}</span>`:''}</td><td>${mg.length?esc(mg.join('、')):`<span class="tag r">${t('无管理者','No manager')}</span>`}</td><td>${Object.keys(w.members).length}</td><td>${w.projects.length}</td><td>${S.sas.filter(x=>x.ws===w.name).length}</td><td class="muted">${w.created}</td>
+    return `<tr><td><a style="font-weight:500;color:var(--primary-hover);cursor:pointer" data-a="wsDetail" data-v="${esc(w.name)}">${esc(w.name)}</a>${w.archived?` <span class="tag">${t('已归档','Archived')}</span>`:''}</td><td>${mg.length?esc(mg.join('、')):`<span class="tag r">${t('无管理者','No manager')}</span>`}</td><td>${Object.keys(w.members).length}</td><td>${w.projects.length}</td><td>${S.sas.filter(x=>x.ws===w.name).length}</td><td class="muted">${w.created}</td>
     <td style="text-align:right;white-space:nowrap">${w.archived?`<button class="btn outline" data-a="restoreWs" data-v="${esc(w.name)}">${t('恢复','Restore')}</button>`:`<button class="btn outline" data-a="modal" data-v="setMgr:${esc(w.name)}">${t('指定管理者','Appoint manager')}</button> <button class="btn ghost" data-a="modal" data-v="archiveWs:${esc(w.name)}" ${liveWs().length<2?'disabled':''}>${t('归档','Archive')}</button>`}</td></tr>`;}).join('')}</table></div>`; }
 
 function aWsDetail(){ const w = wsOf(S.wsDetail); const mgrs = managersOf(w); const sas = S.sas.filter(x=>x.ws===w.name); const logs = S.audit.filter(a=>a.ws===w.name).slice(0,5);
   const tile = (k,v) => `<div class="card grow" style="padding:12px 16px;min-width:140px;white-space:nowrap"><div class="xs muted">${k}</div><div style="font-size:20px;font-weight:500;color:var(--fg2)">${v}</div></div>`;
   const sec = (title, right, body) => `<div class="card" style="margin-bottom:12px"><div class="row" style="padding:14px 16px 8px"><h2>${title}</h2><span class="right">${right||''}</span></div>${body}</div>`;
-  return `<div class="row"><h1>${esc(w.name)}</h1>${w.legacy?`<span class="tag w">${t('历史数据','legacy data')}</span>`:''}${w.archived?`<span class="tag">${t('已归档','Archived')}</span>`:''}
+  return `<div class="row"><h1>${esc(w.name)}</h1>${w.archived?`<span class="tag">${t('已归档','Archived')}</span>`:''}
       ${w.archived?`<button class="btn right" data-a="restoreWs" data-v="${esc(w.name)}">${t('恢复工作区','Restore workspace')}</button>`:`<button class="btn right" data-a="enterWs" data-v="${esc(w.name)}">${t('进入工作区','Go to workspace')}</button><button class="btn ghost" data-a="modal" data-v="archiveWs:${esc(w.name)}" ${liveWs().length<2?'disabled':''}>${t('归档','Archive')}</button>`}</div>
   ${w.archived?`<div class="callout w" style="margin-top:12px">${t(`该工作区已于 ${w.archivedAt} 归档。成员无法进入，服务账号 Key 已停用，数据仍然保留。`,`Archived on ${w.archivedAt}. Members cannot enter, service account keys are disabled, and the data is kept.`)}</div>`:''}
   <div class="row" style="margin:12px 0;align-items:stretch;flex-wrap:wrap">${tile(t('成员数','Members'),Object.keys(w.members).length)}${tile(t('项目数','Projects'),w.projects.length)}${tile(t('服务账号','Service accounts'),sas.length)}${tile(t('近 30 日 span 数','Spans, last 30 days'),num(WS_USAGE[w.name]||0))}${tile(t('创建时间','Created'),w.created)}</div>
@@ -726,18 +723,11 @@ function vModal(){ const m = S.modal; if (!m) return ''; const w = wsOf(S.ws);
       <div class="field" style="margin-top:12px"><label>${t('工作区角色','Workspace role')}</label><select class="sel" data-c="addRole">${roleOptions(m.role)}</select><div class="xs muted" style="margin-top:4px">${esc(roleDesc(m.role))}</div></div>`,
       cancel+`<button class="btn" data-a="doAdd" ${n?'':'disabled'}>${n?t(`添加 ${n} 名成员`,`Add ${n} member${n===1?'':'s'}`):t('添加成员','Add members')}</button>`); }
   if (m.type==='remove'){ const d=dir(m.u); return dlg(t('移出工作区','Remove from workspace'),t(`确定把 <b>${esc(d.n)}</b>（${esc(d.u)}）移出 <b>${esc(w.name)}</b> 吗？对方将立即失去访问权限，其创建的数据会保留。`,`Remove <b>${esc(d.n)}</b> (${esc(d.u)}) from <b>${esc(w.name)}</b>? They lose access immediately. Data they created is kept.`),cancel+`<button class="btn danger" data-a="doRemove">${t('移除','Remove')}</button>`,440); }
-  if (m.type==='pkey'){ const k=personalKey(S.me); const shown=m.reveal?k.full:k.full.slice(0,9)+'••••••••••••••••••••';
-    return dlg(t('个人 API Key','Your API key'),`<div class="callout">${t('个人 Key 用于本地开发和实验，权限等同于你在各工作区的角色。线上应用请向工作区管理者申请服务账号。','Use your personal key for local development and experiments. It carries your own role in each workspace. For production apps, ask a workspace manager for a service account.')}</div>
-      <div class="row"><div class="keybox mono grow">${shown}</div><button class="btn outline" data-a="copy">${t('复制','Copy')}</button></div><div class="xs muted" style="margin:4px 0 12px">${t('创建于','Created')} ${k.created}</div>
-      <pre class="code mono">export OPIK_URL_OVERRIDE=https://opik.example.internal/api
-export OPIK_API_KEY=&lt;${t('你的 Key','your key')}&gt;
-export OPIK_WORKSPACE=${esc(S.ws||'<workspace>')}</pre>`,
-      `<button class="btn outline" data-a="regen">${t('重新生成','Regenerate key')}</button>`+done); }
   if (m.type==='newSa') return dlg(needApproval()?t('申请服务账号','Request service account'):t('创建服务账号','Create service account'),`<div class="field"><label>${t('名称','Name')}</label><input id="f-name" class="input" placeholder="${t('例如','e.g.')} support-agent-prod" value="${esc(m.name||'')}" data-f="name"></div>
       <div class="row" style="align-items:flex-start"><div class="field grow"><label>${t('工作区','Workspace')}</label><input class="input" value="${esc(w.name)}" disabled></div>
       <div class="field grow"><label>${t('角色','Role')}</label><select class="sel" data-c="mf" data-v="role">${['Write','Read'].map(r=>`<option value="${r}" ${r===m.role?'selected':''}>${rl(r)}</option>`).join('')}</select></div></div>
       <div class="field"><label>${t('用途说明','Purpose')}</label><input id="f-purpose" class="input" placeholder="${t('例如：客服机器人运行时读取提示词','e.g. the support bot reads prompts at runtime')}" value="${esc(m.purpose||'')}" data-f="purpose"></div>
-      <div class="xs muted" style="margin-top:-6px;margin-bottom:8px">${t('只读：应用只从 Opik 读取，例如拉取提示词。读写：应用还要写入，例如评测结果、反馈分数。','Read: the application only reads from Opik, e.g. fetching prompts. Write: it also writes, e.g. evaluation results or feedback scores.')}</div>
+      <div class="xs muted" style="margin-top:-6px;margin-bottom:8px">${t('只读：应用只从 Opik 读取，例如拉取提示词。读写：应用还要写入，例如链路数据、评测结果、反馈分数。','Read: the application only reads from Opik, e.g. fetching prompts. Write: it also writes, e.g. traces, evaluation results or feedback scores.')}</div>
       ${needApproval()?`<div class="callout w">${t('提交后由平台管理员审批。通过后你可以在这里生成 Key。','A platform admin reviews the request. After approval you can create keys here.')}</div>`:''}`,
       cancel+`<button class="btn" data-a="doNewSa">${needApproval()?t('提交申请','Submit request'):t('创建','Create')}</button>`,520);
   if (m.type==='review'){ const x=S.sas.find(a=>a.id===m.id); const row=(k,v)=>`<tr><td class="muted" style="width:120px">${k}</td><td>${v}</td></tr>`;
@@ -759,7 +749,10 @@ export OPIK_WORKSPACE=${esc(S.ws||'<workspace>')}</pre>`,
   if (m.type==='audit'){ const a=S.audit.find(x=>x.id===m.id); const row=(k,v)=>`<tr><td class="muted" style="width:120px">${k}</td><td>${v}</td></tr>`;
     return dlg(t('审计记录详情','Audit record'),`<div class="card"><table>${row(t('时间','Time'),a.ts)}${row(t('操作人','Actor'),esc(dir(a.actor).n)+'（'+esc(a.actor)+'）')}${row(t('类别','Category'),t(...CATS[a.cat]))}${row(t('操作','Action'),t(a.zh,a.en))}${row(t('对象','Target'),esc(a.target||'—'))}${row(t('工作区','Workspace'),esc(a.ws||'—'))}${row(t('详情','Details'),esc(a.detail||'—'))}${row(t('来源 IP','Source IP'),'<span class="mono">'+a.ip+'</span>')}${row(t('结果','Result'),a.ok?t('成功','OK'):t('失败','Failed'))}${row(t('记录编号','Record ID'),'<span class="mono">AUD-'+a.id+'</span>')}</table></div>`,done,520); }
   if (m.type==='keys'){ const s=S.sas.find(x=>x.id===m.id);
-    return dlg('API Key · '+esc(s.name),`${m.fresh?`<div class="callout w"><b>${t('请立即复制这把 Key。','Copy this key now.')}</b> ${t('关闭后将无法再次查看。','It will not be shown again.')}<div class="row" style="margin-top:6px"><div class="keybox mono grow">${m.fresh}</div><button class="btn outline" data-a="copy">${t('复制','Copy')}</button></div></div>`:''}
+    return dlg('API Key · '+esc(s.name),`${m.fresh?`<div class="callout w"><b>${t('请立即复制这把 Key。','Copy this key now.')}</b> ${t('关闭后将无法再次查看。','It will not be shown again.')}<div class="row" style="margin-top:6px"><div class="keybox mono grow">${m.fresh}</div><button class="btn outline" data-a="copy">${t('复制','Copy')}</button></div>
+        <pre class="code mono" style="margin-top:8px;background:#fff">export OPIK_URL_OVERRIDE=https://opik.example.internal/api
+export OPIK_API_KEY=&lt;${t('这把 Key','this key')}&gt;
+export OPIK_WORKSPACE=${esc(s.ws)}</pre></div>`:''}
       <div class="card"><table><tr><th>Key</th><th>${t('创建时间','Created')}</th><th></th></tr>${s.keys.length?s.keys.map(k=>`<tr><td class="mono">${k.p}••••••••</td><td class="muted">${k.created}</td><td style="text-align:right"><button class="btn ghost" data-a="delKey" data-v="${k.id}">${t('删除','Delete')}</button></td></tr>`).join(''):`<tr><td colspan="3" class="empty">${t('没有 Key','No keys')}</td></tr>`}</table></div>`,
       `<button class="btn outline" data-a="addKey">${t('新增 Key','Add key')}</button>`+done); }
   if (m.type==='delSa'){ const s=S.sas.find(x=>x.id===m.id); return dlg(t('删除服务账号','Delete service account'),t(`确定删除 <b>${esc(s.name)}</b> 吗？它的 ${s.keys.length} 把 Key 会立即失效。`,`Delete <b>${esc(s.name)}</b>? Its ${s.keys.length} key(s) stop working immediately.`),cancel+`<button class="btn danger" data-a="doDelSa">${t('删除','Delete')}</button>`,440); }
@@ -785,7 +778,7 @@ export OPIK_WORKSPACE=${esc(S.ws||'<workspace>')}</pre>`,
 const PERSONAS = [['zhang.wei','平台管理员'],['li.na','工作区管理者（rd-agent-platform）'],['wang.lei','开发者（读写）'],['chen.jing','标注员（标注）'],['liu.yang','只读'],['lin.yue','自定义角色（评测员）'],['zhao.min','新员工（无工作区）']];
 function hint(){ if (S.view==='login') return '点登录按钮，或直接在左侧切换身份。';
   if (S.view==='nows') return '没有任何工作区的员工看到的页面。把准入改为"管控"后文案会变。';
-  if (S.view==='admin') return {overview:'平台管理员的首页。把鼠标移到趋势图和条形上可以看具体数值；切换 7 / 30 / 90 天。',workspaces:'试试给没有管理者的 opik-legacy 指定管理者；点工作区名看详情。',wsDetail:'工作区详情：管理者、成员、服务账号和最近操作。右上角"进入工作区"会离开管理后台。',users:'试试改平台角色、停用账号。',roles:'配置类权限只属于"管理"角色。试试创建自定义角色，再切换身份看左侧菜单的变化。',audit:'你在原型里做的每个操作都会实时出现在这里。点一行看详情，试试筛选。',sa:'有一条待审批的申请：点"审批"查看用途后通过或驳回。',settings:'可切换成员准入模式和服务账号的管理方式。'}[S.adminPage];
+  if (S.view==='admin') return {overview:'平台管理员的首页。把鼠标移到趋势图和条形上可以看具体数值；切换 7 / 30 / 90 天。',workspaces:'试试创建一个不指定管理者的工作区，再给它指定管理者；点工作区名看详情。',wsDetail:'工作区详情：管理者、成员、服务账号和最近操作。右上角"进入工作区"会离开管理后台。',users:'试试改平台角色、停用账号。',roles:'配置类权限只属于"管理"角色。试试创建自定义角色，再切换身份看左侧菜单的变化。',audit:'你在原型里做的每个操作都会实时出现在这里。点一行看详情，试试筛选。',sa:'有一条待审批的申请：点"审批"查看用途后通过或驳回。',settings:'可切换成员准入模式和服务账号的管理方式。'}[S.adminPage];
   if (S.proj) return '项目内都是 Opik 原有页面，示例数据仅用于展示页面形态。切换身份看看：标注员只剩首页、日志和标注队列。';
   if (S.page==='overview') return '工作区概览是新增页面，所有成员可见。管理者能看到成员、服务账号和最近操作；其他角色看到自己的角色和该找谁。';
   if (S.page==='access') return S.sub==='audit'?'本工作区范围内的操作记录，只有管理者可见。':S.sub==='sa'?'用"工作区管理者"身份申请服务账号，再切回平台管理员去审批。':'试试添加成员、改角色、移除。切到其他身份后"访问管理"和"配置"都会从菜单消失。';
@@ -838,7 +831,7 @@ const A = {
   doAdd(){ const w=wsOf(S.ws), m=S.modal; m.sel.forEach(u=>{ w.members[u]={role:m.role,joined:TODAY}; audit('member','添加成员','Added member',`${dir(u).n}（${u}）`,w.name,t('角色：','Role: ')+rl(m.role)); }); toast(t(`已添加 ${m.sel.length} 名成员，角色：${rl(m.role)}`,`Added ${m.sel.length} member(s) as ${m.role}`)); S.modal=null; },
   doRemove(){ const w=wsOf(S.ws), u=S.modal.u; if (w.members[u].role==='Manage'&&Object.values(w.members).filter(x=>x.role==='Manage').length<2&&!isAdmin()){ toast(t('工作区至少要保留一名管理者','A workspace must keep at least one manager')); S.modal=null; return; }
     delete w.members[u]; audit('member','移除成员','Removed member',`${dir(u).n}（${u}）`,w.name); toast(t('已移除 ','Removed ')+dir(u).n); S.modal=null; },
-  copy(){ toast(t('已复制到剪贴板','Copied to clipboard')); }, regen(){ audit('sa','重新生成个人 Key','Regenerated personal key'); S.pkeys[S.me]={full:'opik_'+rand(32),created:TODAY}; S.modal.reveal=true; toast(t('已生成新 Key，旧 Key 立即失效','New key generated. The old key no longer works.')); },
+  copy(){ toast(t('已复制到剪贴板','Copied to clipboard')); },
   doNewSa(){ const m=S.modal; const name=(m.name||'').trim(); if (!name){ toast(t('请输入名称','Enter a name')); return; }
     if (!(m.purpose||'').trim()){ toast(t('请填写用途说明','Enter a purpose')); return; }
     const id=++S.seq; const pending=needApproval(); S.sas.push({id,name,ws:S.ws,role:m.role,by:S.me,created:TODAY,keys:[],purpose:m.purpose,last:'',status:pending?'pending':'active'});
