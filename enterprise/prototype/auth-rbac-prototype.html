@@ -166,19 +166,19 @@ function initial() { return {
   lang:'zh', coreZh:true,
   me:null, lastPersona:'zhang.wei', view:'login', ws:null, page:'overview', tab:'fb', sub:'members', proj:null, ppage:'home', ptab:'traces',
   adminPage:'overview', menu:null, modal:null, q:{}, pinned:['rd-agent-platform'], recent:[],
-  admission:'open', saMode:'approval', range:30, trendTable:false, retention:180,
+  range:30, trendTable:false, retention:180,
   roles:[{id:'c1',name:'评测员',desc:'在标注的基础上，可查看数据集、实验和提示词。',base:'Annotate',perms:{dataView:true,promptView:true},by:'zhang.wei',created:'2026-11-22'}],
   audit:seedAudit(),
   users:{
-    'zhang.wei':{admin:true,active:true,admitted:true,last:'2026-12-02 09:12'},
-    'li.na':{active:true,admitted:true,last:'2026-12-02 08:47'},
-    'wang.lei':{active:true,admitted:true,last:'2026-12-01'},
-    'chen.jing':{active:true,admitted:true,last:'2026-11-28'},
-    'liu.yang':{active:true,admitted:true,last:'2026-11-30'},
-    'zhao.min':{active:true,admitted:false,last:'2026-12-02 10:03'},
-    'zhou.ting':{active:true,admitted:true,last:'2026-11-29'},
-    'sun.hao':{active:true,admitted:true,last:'2026-11-25'},
-    'lin.yue':{active:true,admitted:true,last:'2026-11-27'},
+    'zhang.wei':{admin:true,active:true,last:'2026-12-02 09:12'},
+    'li.na':{active:true,last:'2026-12-02 08:47'},
+    'wang.lei':{active:true,last:'2026-12-01'},
+    'chen.jing':{active:true,last:'2026-11-28'},
+    'liu.yang':{active:true,last:'2026-11-30'},
+    'zhao.min':{active:true,last:'2026-12-02 10:03'},
+    'zhou.ting':{active:true,last:'2026-11-29'},
+    'sun.hao':{active:true,last:'2026-11-25'},
+    'lin.yue':{active:true,last:'2026-11-27'},
   },
   workspaces:[
     {name:'rd-agent-platform',created:'2026-11-03',members:{'li.na':{role:'Manage',joined:'2026-11-03'},'wang.lei':{role:'Write',joined:'2026-11-04'},'liu.yang':{role:'Read',joined:'2026-11-10'}},
@@ -203,8 +203,8 @@ const wsOf = name => S.workspaces.find(w => w.name === name);
 const liveWs = () => S.workspaces.filter(w => !w.archived);
 const myWs = (u = S.me) => isAdmin(u) ? liveWs() : liveWs().filter(w => w.members[u]);
 const roleIn = (w, u = S.me) => isAdmin(u) ? 'Manage' : (w && w.members[u] ? w.members[u].role : null);
-const canManageSa = () => isAdmin() || (S.saMode !== 'admin' && pm('sa'));
-const needApproval = () => !isAdmin() && S.saMode === 'approval';
+const canManageSa = () => isAdmin() || pm('sa');
+const needApproval = () => !isAdmin();
 const num = n => S.lang==='zh' && n>=10000 ? (n/10000).toLocaleString(undefined,{maximumFractionDigits:1})+' 万' : n.toLocaleString();
 const optNum = (list, sel, f) => list.map(v=>`<option value="${v}" ${v===sel?'selected':''}>${f(v)}</option>`).join('');
 const roleOptions = sel => ROLES.map(x=>`<option value="${x}" ${x===sel?'selected':''}>${rl(x)}</option>`).join('') + (S.roles.length?`<optgroup label="${t('自定义角色','Custom roles')}">${S.roles.map(r=>`<option value="${r.id}" ${r.id===sel?'selected':''}>${esc(r.name)}</option>`).join('')}</optgroup>`:'');
@@ -221,7 +221,7 @@ function seedAudit(){ return [
   ['2026-11-30 14:22:10','wang.lei','sa','新增服务账号 Key','Added service account key','ci-regression-eval','rd-agent-platform',''],
   ['2026-11-22 10:10:10','zhang.wei','member','创建自定义角色','Created custom role','评测员','','基于：标注'],
   ['2026-11-20 09:00:00','zhang.wei','ws','创建工作区','Created workspace','risk-llm-eval','','首位管理者：孙浩'],
-  ['2026-11-18 18:30:00','zhang.wei','setting','修改平台设置','Changed platform setting','服务账号管理方式','','直接创建 → 申请加审批'],
+  ['2026-11-18 18:30:00','zhang.wei','setting','修改平台设置','Changed platform setting','审计日志保留期','','180 天'],
   ['2026-11-15 13:00:00','li.na','data','删除项目','Deleted project','old-demo','rd-agent-platform','来源：界面'],
 ].map((a,i)=>({id:100+i,ts:a[0],actor:a[1],cat:a[2],zh:a[3],en:a[4],target:a[5],ws:a[6],detail:a[7],ok:a[8]!==false,ip:'10.20.3.'+(17+i*7)})); }
 function audit(cat, zh, en, target, ws, detail){ const d=new Date(), p=n=>String(n).padStart(2,'0');
@@ -249,7 +249,7 @@ function vLogin(){ return `<div class="login"><div class="box">
   <button class="btn lg" style="width:100%" data-a="sso">${t('使用企业账号登录','Sign in with company account')}</button>
   <div class="xs muted" style="margin:8px 0 20px;text-align:center">${t('将跳转到企业统一登录页','You will be redirected to the company sign-in page')}</div>
   <div class="sep"></div>
-  <details><summary class="xs muted" style="cursor:pointer;margin:12px 0">${t('本地管理员登录','Local administrator sign-in')}</summary>
+  <details><summary class="xs muted" style="cursor:pointer;margin:12px 0">${t('内置管理员账号登录','Built-in administrator sign-in')}</summary>
     <div class="field"><label>${t('用户名','Username')}</label><input class="input" value="admin"></div>
     <div class="field"><label>${t('密码','Password')}</label><input class="input" type="password" value="********"></div>
     <button class="btn outline" style="width:100%" data-a="localLogin">${t('登录','Sign in')}</button>
@@ -275,9 +275,8 @@ function userMenuBtn(){ const d = dir(S.me);
 function vSimple(title, body){ return `<div style="height:100vh;display:flex;flex-direction:column;padding-bottom:52px">
   <div class="top"><b style="font-size:16px;color:var(--fg2)">Opik</b>${userMenuBtn()}</div>
   <div class="center grow"><div style="max-width:440px;text-align:center"><h1 style="margin-bottom:8px">${title}</h1><div class="muted">${body}</div></div></div></div>`; }
-function vNoWs(){ const pending = S.admission==='controlled' && !S.users[S.me].admitted; const who = `<br><br>${t('当前账号','Signed in as')} <b>${esc(dir(S.me).n)}（${esc(S.me)}）</b>`;
-  return pending ? vSimple(t('账号等待审批','Your account is waiting for approval'), t('需要平台管理员审批通过后，才能被添加到工作区。','A platform administrator needs to approve your account before you can be added to a workspace.')+who)
-    : vSimple(t('你还没有加入任何工作区','You don\'t have a workspace yet'), t('请联系工作区管理员把你添加进去，对方可以按姓名或账号找到你。','Ask a workspace manager to add you to their workspace. They can find you by name or username.')+who); }
+function vNoWs(){ const who = `<br><br>${t('当前账号','Signed in as')} <b>${esc(dir(S.me).n)}（${esc(S.me)}）</b>`;
+  return vSimple(t('你还没有加入任何工作区','You don\'t have a workspace yet'), t('请联系工作区管理员把你添加进去，对方可以按姓名或账号找到你。','Ask a workspace manager to add you to their workspace. They can find you by name or username.')+who); }
 
 // 侧边栏顶部 = SidebarWorkspaceSelector 槽位
 function wsSelector(){ const list = myWs(); const q = (S.q.ws||'').toLowerCase();
@@ -391,11 +390,11 @@ function saTable(list, showWs, brief){ const cols = (showWs?8:7) + (brief?0:1);
       <td>${wsOf(s.ws).archived?`<span class="tag">${t('工作区已归档','Workspace archived')}</span>`:pend?`<span class="tag w">${t('待审批','Pending approval')}</span>`:`<span class="tag g">${t('已生效','Active')}</span>`}</td>
       <td class="muted" style="white-space:nowrap">${esc(dir(s.by).n)}</td>${brief?'':`<td style="text-align:right;white-space:nowrap">${act}</td>`}</tr>`;
   }).join(''):`<tr><td colspan="${cols}" class="empty">${t('还没有服务账号','No service accounts yet')}</td></tr>`}</table></div>`; }
-function pSa(w){ const ok = canManageSa();
+function pSa(w){
   return `<div class="callout">${t('服务账号是应用和流水线调用 Opik 时使用的身份，例如应用上报链路数据、线上服务读取提示词、流水线写入评测结果、业务系统回写反馈分数。开发调试和线上运行请分别申请。它的 Key 只在本工作区有效，能做什么由角色决定，不绑定任何员工。','A service account is the identity an application or pipeline uses to call Opik, for example an application reporting traces, a service reading prompts, a pipeline writing evaluation results, or a system sending feedback scores. Request separate accounts for development and production. Its keys work only in this workspace, its role decides what it can do, and it is not tied to any employee.')}</div>
-  ${ok&&needApproval()?`<div class="callout w">${t('新建服务账号需要平台管理员审批，通过后才能生成 Key。','New service accounts need approval from a platform admin before keys can be created.')}</div>`:''}
-  ${ok?`<div class="row" style="margin-bottom:12px"><button class="btn right" data-a="modal" data-v="newSa">${needApproval()?t('申请服务账号','Request service account'):t('创建服务账号','Create service account')}</button></div>`:`<div class="callout w">${t('当前仅平台管理员可以管理服务账号（见 管理后台 → 设置）。','Only platform admins can manage service accounts (see Admin console → Settings).')}</div>`}
-  ${ok?saTable(S.sas.filter(s => s.ws===w.name),false):''}`; }
+  ${needApproval()?`<div class="callout w">${t('新建服务账号需要平台管理员审批，通过后才能生成 Key。','New service accounts need approval from a platform admin before keys can be created.')}</div>`:''}
+  <div class="row" style="margin-bottom:12px"><button class="btn right" data-a="modal" data-v="newSa">${needApproval()?t('申请服务账号','Request service account'):t('创建服务账号','Create service account')}</button></div>
+  ${saTable(S.sas.filter(s => s.ws===w.name),false)}`; }
 
 /* ---------- Opik 原有页面 ----------
    这些页面我们不改动。原型按 Opik 真实页面的标题、栏目和按钮画出形态，数据全部是示例；
@@ -587,12 +586,10 @@ function trendChart(){ const data=TREND.slice(-S.range), n=data.length; const W=
 
 function aOverview(){ const pend = S.sas.filter(x=>x.status==='pending'); const active = S.sas.filter(x=>x.status!=='pending'&&!wsOf(x.ws).archived); const arch = S.workspaces.length-liveWs().length;
   const noMgr = liveWs().filter(w=>!Object.values(w.members).some(m=>m.role==='Manage'));
-  const pendUsers = S.admission==='controlled' ? Object.entries(S.users).filter(([,x])=>!x.admitted) : [];
   const tile = (k,v,sub) => `<div class="card grow" style="padding:14px 16px;min-width:150px;white-space:nowrap;overflow:hidden"><div class="xs muted">${k}</div><div style="font-size:24px;font-weight:500;color:var(--fg2)">${v}</div><div class="xs muted">${sub||'&nbsp;'}</div></div>`;
   const go = (pg) => `<button class="btn outline" data-a="adminPage" data-v="${pg}">${t('去处理','Review')}</button>`;
   const todo = [
     pend.length && `<div class="row" style="padding:6px 0"><span class="tag w">${t('待审批','Pending')}</span><span class="grow">${t(`${pend.length} 个服务账号申请等待审批`,`${pend.length} service account request(s) waiting`)}</span>${go('sa')}</div>`,
-    pendUsers.length && `<div class="row" style="padding:6px 0"><span class="tag w">${t('待审批','Pending')}</span><span class="grow">${t(`${pendUsers.length} 名员工等待准入审批`,`${pendUsers.length} employee(s) waiting for approval`)}</span>${go('users')}</div>`,
     noMgr.length && `<div class="row" style="padding:6px 0"><span class="tag r">${t('需关注','Attention')}</span><span class="grow">${t(`${noMgr.length} 个工作区没有管理者：`,`${noMgr.length} workspace(s) without a manager: `)}${noMgr.map(w=>esc(w.name)).join('、')}</span>${go('workspaces')}</div>`,
   ].filter(Boolean);
   const range = TREND.slice(-S.range); const total = range.reduce((a,x)=>a+x.v,0);
@@ -636,19 +633,19 @@ function aWsDetail(){ const w = wsOf(S.wsDetail); const mgrs = managersOf(w); co
   <h2 style="margin:16px 0 8px">${t('服务账号','Service accounts')}</h2>${saTable(sas,false)}
   <h2 style="margin:16px 0 8px">${t('最近操作','Recent activity')}</h2>${auditTable(logs,false)}`; }
 
-function aUsers(){ const q=(S.q.usr||'').toLowerCase(); const ctl = S.admission==='controlled';
+function aUsers(){ const q=(S.q.usr||'').toLowerCase();
   const rows = Object.entries(S.users).map(([u,x])=>({u,...x,...dir(u)})).filter(r=>!q||(r.u+r.n+r.d).toLowerCase().includes(q));
   const admins = Object.values(S.users).filter(x=>x.admin).length;
   return `<div class="row"><h1>${t('用户','Users')}</h1></div>
-  <div class="callout" style="margin-top:12px">${ctl?t('<b>管控模式：</b>新员工需要在这里审批通过后，才能被添加到工作区。','<b>Controlled mode:</b> new employees must be approved here before they can be added to a workspace.'):t('<b>开放模式：</b>凡是登录过的员工都会自动出现在这里。要访问数据，仍需被添加到某个工作区。','<b>Open mode:</b> every employee who signs in appears here automatically. Access to data still requires being added to a workspace.')}</div>
+  <div class="callout" style="margin-top:12px">${t('凡是登录过的员工都会自动出现在这里。要访问数据，仍需被添加到某个工作区。','Every employee who signs in appears here automatically. Access to data still requires being added to a workspace.')}</div>
   <div class="row" style="margin-bottom:12px"><input id="q-usr" class="input" style="width:280px" placeholder="${t('搜索用户','Search users')}" value="${esc(S.q.usr||'')}" data-i="usr"></div>
   <div class="card"><table><tr><th>${t('姓名 / 账号','Name / Username')}</th><th>${t('部门','Department')}</th><th>${t('平台角色','Platform role')}</th><th>${t('工作区数','Workspaces')}</th><th>${t('最近登录','Last sign-in')}</th><th>${t('状态','Status')}</th><th></th></tr>
-  ${rows.map(r=>{ const self=r.u===S.me; const lastAdmin=r.admin&&admins<2; const n=liveWs().filter(w=>w.members[r.u]).length; const pend = ctl&&!r.admitted;
+  ${rows.map(r=>{ const self=r.u===S.me; const lastAdmin=r.admin&&admins<2; const n=liveWs().filter(w=>w.members[r.u]).length;
     return `<tr><td><div class="row"><span class="avatar">${esc(r.n[0])}</span><div><div style="font-weight:500">${esc(r.n)} ${self?`<span class="tag">${t('我','You')}</span>`:''}</div><div class="xs muted">${esc(r.u)}</div></div></div></td><td class="muted">${esc(r.d)}</td>
     <td><select class="sel" data-c="prole" data-v="${esc(r.u)}" ${self||lastAdmin?`disabled title="${t('需由另一位管理员修改','Another admin must change this')}"`:''}><option value="Admin" ${r.admin?'selected':''}>${t('平台管理员','Admin')}</option><option value="Member" ${!r.admin?'selected':''}>${t('普通成员','Member')}</option></select></td>
     <td>${r.admin?t('全部','All'):n}</td><td class="muted">${r.last}</td>
-    <td>${!r.active?`<span class="tag r">${t('已停用','Deactivated')}</span>`:pend?`<span class="tag w">${t('待审批','Pending approval')}</span>`:`<span class="tag g">${t('正常','Active')}</span>`}</td>
-    <td style="text-align:right;white-space:nowrap">${pend?`<button class="btn outline" data-a="approve" data-v="${esc(r.u)}">${t('通过','Approve')}</button> `:''}<button class="btn ghost" data-a="toggleActive" data-v="${esc(r.u)}" ${self||lastAdmin?'disabled':''}>${r.active?t('停用','Deactivate'):t('恢复','Reactivate')}</button></td></tr>`;}).join('')}</table></div>`; }
+    <td>${!r.active?`<span class="tag r">${t('已停用','Deactivated')}</span>`:`<span class="tag g">${t('正常','Active')}</span>`}</td>
+    <td style="text-align:right;white-space:nowrap"><button class="btn ghost" data-a="toggleActive" data-v="${esc(r.u)}" ${self||lastAdmin?'disabled':''}>${r.active?t('停用','Deactivate'):t('恢复','Reactivate')}</button></td></tr>`;}).join('')}</table></div>`; }
 
 const PERMS = () => { const g=[t('工作区管理','Workspace administration'),t('可观测','Observability'),t('开发','Development'),t('评测','Evaluation'),t('生产','Production')]; return [
  ['members',g[0],t('管理成员与角色','Manage members and roles'),1,0,0,0],['sa',g[0],t('管理服务账号','Manage service accounts'),1,0,0,0],['prefs',g[0],t('配置工作区偏好与环境','Configure workspace preferences and environments'),1,0,0,0],['ai',g[0],t('配置 AI 供应商','Configure AI providers'),1,0,0,0],['fb',g[0],t('管理反馈定义','Manage feedback definitions'),1,0,0,0],
@@ -689,16 +686,8 @@ function aAudit(){ const q=(S.q.aud||'').toLowerCase(); const f=S.q;
     <select class="sel"><option>${t('最近 30 天','Last 30 days')}</option><option>${t('最近 7 天','Last 7 days')}</option><option>${t('今天','Today')}</option><option>${t('自定义时间段','Custom range')}</option></select>
     <span class="muted xs right">${t(`共 ${list.length} 条`,`${list.length} records`)}</span></div>
   ${auditTable(list,true)}`; }
-function aSettings(){ const radio=(v,ti,d)=>`<label class="row" style="align-items:flex-start;padding:8px 0;cursor:pointer"><input type="radio" name="adm" ${S.admission===v?'checked':''} data-c="admission" data-v="${v}" style="margin-top:3px"><span><div style="font-weight:500">${ti}</div><div class="xs muted">${d}</div></span></label>`;
+function aSettings(){
   return `<h1>${t('设置','Settings')}</h1>
-  <div class="card" style="padding:16px;margin-top:12px"><h2>${t('成员准入','Member admission')}</h2>
-    ${radio('open',t('开放（默认）','Open (default)'),t('凡是能登录的员工都是平台成员，工作区管理员可以直接添加任何员工。','Every employee who can sign in is a platform member. Workspace managers can add any employee directly.'))}
-    ${radio('controlled',t('管控','Controlled'),t('员工需先经平台管理员审批，工作区管理员才能添加。','A platform admin must approve an employee before workspace managers can add them.'))}</div>
-  <div class="card" style="padding:16px;margin-top:12px"><h2>${t('服务账号','Service accounts')}</h2>
-    ${[['approval',t('工作区管理者申请，平台管理员审批（默认）','Workspace managers request, platform admins approve (default)'),t('申请时填写用途和所需角色。审批通过后才能生成 Key。','Requests state the purpose and the role needed. Keys can be created only after approval.')],
-       ['free',t('工作区管理者直接创建','Workspace managers create directly'),t('无需审批，立即生效。','No approval, effective immediately.')],
-       ['admin',t('仅平台管理员','Platform admins only'),t('工作区管理者不能创建或管理服务账号。','Workspace managers cannot create or manage service accounts.')]]
-      .map(([v,ti,d])=>`<label class="row" style="align-items:flex-start;padding:8px 0;cursor:pointer"><input type="radio" name="sam" ${S.saMode===v?'checked':''} data-c="saMode" data-v="${v}" style="margin-top:3px"><span><div style="font-weight:500">${ti}</div><div class="xs muted">${d}</div></span></label>`).join('')}</div>
   <div class="card" style="padding:16px;margin-top:12px"><h2>${t('审计日志','Audit log')}</h2>
     <table style="margin-top:8px"><tr><td class="muted" style="width:220px">${t('保留期','Retention')}</td><td><select class="sel" data-c="sf" data-v="retention">${optNum([90,180,365,1095],S.retention,v=>v+t(' 天',' days'))}</select></td></tr></table></div>
   <div class="card" style="padding:16px;margin-top:12px"><h2>${t('界面语言','Interface language')}</h2>
@@ -706,7 +695,7 @@ function aSettings(){ const radio=(v,ti,d)=>`<label class="row" style="align-ite
   <div class="card" style="padding:16px;margin-top:12px"><h2>${t('身份源','Identity source')}</h2>
     <table style="margin-top:8px"><tr><td class="muted" style="width:220px">${t('当前适配器','Active adapter')}</td><td><span class="tag p">oidc</span> ${t('标准 OpenID Connect（开发 / 测试环境）','standard OpenID Connect (dev / test)')}</td></tr>
     <tr><td class="muted">${t('可用适配器','Available adapters')}</td><td><span class="tag">oidc</span> <span class="tag">local</span> <span class="tag w">uass — ${t('企业内部署时实现','to be built for production')}</span></td></tr>
-    <tr><td class="muted">${t('本地管理员账号','Local administrator account')}</td><td><span class="tag g">${t('已启用','Enabled')}</span></td></tr></table>
+    <tr><td class="muted">${t('内置管理员账号','Built-in administrator account')}</td><td><span class="tag g">${t('已启用','Enabled')}</span></td></tr></table>
     <div class="xs muted" style="margin-top:8px">${t('部署时配置，此处只读展示。','Configured at deployment time, shown here read-only.')}</div></div>`; }
 
 /* ---------- 弹窗 ---------- */
@@ -714,12 +703,11 @@ function vModal(){ const m = S.modal; if (!m) return ''; const w = wsOf(S.ws);
   const dlg = (title, body, foot, width) => `<div class="overlay" data-a="closeOverlay"><div class="dialog" style="${width?'width:'+width+'px':''}"><header><h2>${title}</h2><button class="icon-btn right" data-a="close">✕</button></header><div class="bd">${body}</div><footer>${foot}</footer></div></div>`;
   const cancel = `<button class="btn outline" data-a="close">${t('取消','Cancel')}</button>`;
   const done = `<button class="btn" data-a="close">${t('完成','Done')}</button>`;
-  if (m.type==='add'){ const q=(S.q.add||'').toLowerCase(); const ctl=S.admission==='controlled'; const n=m.sel.length;
-    const pool = DIR.filter(d=>!ctl||(S.users[d.u]&&S.users[d.u].admitted)).filter(d=>!q||(d.u+d.n+d.d).toLowerCase().includes(q));
+  if (m.type==='add'){ const q=(S.q.add||'').toLowerCase(); const n=m.sel.length;
+    const pool = DIR.filter(d=>!q||(d.u+d.n+d.d).toLowerCase().includes(q));
     return dlg(t('添加成员到 ','Add members to ')+esc(w.name), `<input id="q-add" class="input" style="width:100%;margin-bottom:8px" placeholder="${t('按姓名、账号或部门搜索员工','Search employees by name, username, or department')}" value="${esc(S.q.add||'')}" data-i="add">
       <div class="list">${pool.length?pool.map(d=>{ const ex=w.members[d.u]; const adm=isAdmin(d.u); const dis=ex||adm; const on=m.sel.includes(d.u);
         return `<div class="li ${dis?'dis':''}" ${dis?'':`data-a="pick" data-v="${esc(d.u)}"`}><input type="checkbox" ${on?'checked':''} ${dis?'disabled':''} style="pointer-events:none"><span class="avatar">${esc(d.n[0])}</span><span class="grow"><div style="font-weight:500">${esc(d.n)}</div><div class="xs muted">${esc(d.u)} · ${esc(d.d)}</div></span>${ex?`<span class="tag">${t('已是成员 · ','Member · ')}${rl(ex.role)}</span>`:adm?`<span class="tag p">${t('平台管理员','Platform admin')}</span>`:!S.users[d.u]?`<span class="tag w">${t('从未登录','Never signed in')}</span>`:''}</div>`;}).join(''):`<div class="empty">${t('没有找到员工','No employees found')}</div>`}</div>
-      ${ctl?`<div class="xs muted" style="margin-top:6px">${t('管控模式：只列出已审批通过的员工。','Controlled mode: only approved employees are listed.')}</div>`:''}
       <div class="field" style="margin-top:12px"><label>${t('工作区角色','Workspace role')}</label><select class="sel" data-c="addRole">${roleOptions(m.role)}</select><div class="xs muted" style="margin-top:4px">${esc(roleDesc(m.role))}</div></div>`,
       cancel+`<button class="btn" data-a="doAdd" ${n?'':'disabled'}>${n?t(`添加 ${n} 名成员`,`Add ${n} member${n===1?'':'s'}`):t('添加成员','Add members')}</button>`); }
   if (m.type==='remove'){ const d=dir(m.u); return dlg(t('移出工作区','Remove from workspace'),t(`确定把 <b>${esc(d.n)}</b>（${esc(d.u)}）移出 <b>${esc(w.name)}</b> 吗？对方将立即失去访问权限，其创建的数据会保留。`,`Remove <b>${esc(d.n)}</b> (${esc(d.u)}) from <b>${esc(w.name)}</b>? They lose access immediately. Data they created is kept.`),cancel+`<button class="btn danger" data-a="doRemove">${t('移除','Remove')}</button>`,440); }
@@ -777,8 +765,8 @@ export OPIK_WORKSPACE=${esc(s.ws)}</pre></div>`:''}
 /* ---------- 原型控制条（不属于产品） ---------- */
 const PERSONAS = [['zhang.wei','平台管理员'],['li.na','工作区管理者（rd-agent-platform）'],['wang.lei','开发者（读写）'],['chen.jing','标注员（标注）'],['liu.yang','只读'],['lin.yue','自定义角色（评测员）'],['zhao.min','新员工（无工作区）']];
 function hint(){ if (S.view==='login') return '点登录按钮，或直接在左侧切换身份。';
-  if (S.view==='nows') return '没有任何工作区的员工看到的页面。把准入改为"管控"后文案会变。';
-  if (S.view==='admin') return {overview:'平台管理员的首页。把鼠标移到趋势图和条形上可以看具体数值；切换 7 / 30 / 90 天。',workspaces:'试试创建一个不指定管理者的工作区，再给它指定管理者；点工作区名看详情。',wsDetail:'工作区详情：管理者、成员、服务账号和最近操作。右上角"进入工作区"会离开管理后台。',users:'试试改平台角色、停用账号。',roles:'配置类权限只属于"管理"角色。试试创建自定义角色，再切换身份看左侧菜单的变化。',audit:'你在原型里做的每个操作都会实时出现在这里。点一行看详情，试试筛选。',sa:'有一条待审批的申请：点"审批"查看用途后通过或驳回。',settings:'可切换成员准入模式和服务账号的管理方式。'}[S.adminPage];
+  if (S.view==='nows') return '没有任何工作区的员工看到的页面。';
+  if (S.view==='admin') return {overview:'平台管理员的首页。把鼠标移到趋势图和条形上可以看具体数值；切换 7 / 30 / 90 天。',workspaces:'试试创建一个不指定管理者的工作区，再给它指定管理者；点工作区名看详情。',wsDetail:'工作区详情：管理者、成员、服务账号和最近操作。右上角"进入工作区"会离开管理后台。',users:'试试改平台角色、停用账号。',roles:'配置类权限只属于"管理"角色。试试创建自定义角色，再切换身份看左侧菜单的变化。',audit:'你在原型里做的每个操作都会实时出现在这里。点一行看详情，试试筛选。',sa:'有一条待审批的申请：点"审批"查看用途后通过或驳回。',settings:'可以调整审计日志保留期。界面语言和身份源只读展示。'}[S.adminPage];
   if (S.proj) return '项目内都是 Opik 原有页面，示例数据仅用于展示页面形态。切换身份看看：标注员只剩首页、日志和标注队列。';
   if (S.page==='overview') return '工作区概览是新增页面，所有成员可见。管理者能看到成员、服务账号和最近操作；其他角色看到自己的角色和该找谁。';
   if (S.page==='access') return S.sub==='audit'?'本工作区范围内的操作记录，只有管理者可见。':S.sub==='sa'?'用"工作区管理者"身份申请服务账号，再切回平台管理员去审批。':'试试添加成员、改角色、移除。切到其他身份后"访问管理"和"配置"都会从菜单消失。';
@@ -787,7 +775,6 @@ function hint(){ if (S.view==='login') return '点登录按钮，或直接在左
 function vBar(){ const w = S.ws&&wsOf(S.ws); const inWs = w&&S.me&&S.view==='app';
   return `<b>原型控制台</b><span><span class="k">身份 </span><select data-c="persona"><option value="">未登录</option>${PERSONAS.map(([u,l])=>`<option value="${u}" ${S.me===u?'selected':''}>${dir(u).n} · ${l}</option>`).join('')}</select></span>
   <span><span class="k">工作区 </span><b>${inWs?esc(w.name):'—'}</b></span><span><span class="k">角色 </span><b>${inWs?(isAdmin()?'平台管理员':(RL[roleIn(w)]?RL[roleIn(w)][0]:rl(roleIn(w)))):S.me&&isAdmin()?'平台管理员':'—'}</b></span>
-  <span><span class="k">准入 </span><b>${S.admission==='open'?'开放':'管控'}</b></span>
   <span><span class="k">语言 </span><select data-c="langSel"><option value="zh" ${S.lang==='zh'?'selected':''}>中文</option><option value="en" ${S.lang==='en'?'selected':''}>English</option></select></span>
   <label style="cursor:pointer"><input type="checkbox" data-c="coreZh" ${S.coreZh?'checked':''} ${S.lang==='zh'?'':'disabled'}> 核心页面也中文化</label>
   <span class="hint grow">${hint()}</span><button data-a="reset">重置数据</button>`; }
@@ -802,7 +789,7 @@ function render(){ const ae=document.activeElement; const id=ae&&ae.id; const po
 
 /* ---------- 交互 ---------- */
 const A = {
-  sso(){ enter(S.lastPersona); audit('auth','登录成功','Signed in','','','方式：企业账号'); }, localLogin(){ enter('zhang.wei'); audit('auth','登录成功','Signed in','','','方式：本地管理员'); toast(t('已以本地管理员身份登录','Signed in as local administrator')); },
+  sso(){ enter(S.lastPersona); audit('auth','登录成功','Signed in','','','方式：企业账号'); }, localLogin(){ enter('zhang.wei'); audit('auth','登录成功','Signed in','','','方式：内置管理员账号'); toast(t('已用内置管理员账号登录','Signed in with the built-in administrator account')); },
   logout(){ if (S.me) audit('auth','退出登录','Signed out'); S.me=null; S.view='login'; S.menu=null; },
   lang(){ S.lang = S.lang==='zh'?'en':'zh'; },
   menu(v){ S.menu = S.menu===v?null:v; S.q.ws=''; S.q.gows=''; },
@@ -861,7 +848,6 @@ const A = {
     S.workspaces.push({name,created:TODAY,members:m.mgr?{[m.mgr]:{role:'Manage',joined:TODAY}}:{},projects:[]}); audit('ws','创建工作区','Created workspace',name,'',m.mgr?t('首位管理者：','First manager: ')+dir(m.mgr).n:''); S.modal=null; toast(t('工作区已创建','Workspace created')); },
   doArchiveWs(){ const n=S.modal.name, w=wsOf(n); w.archived=true; w.archivedAt=TODAY; audit('ws','归档工作区','Archived workspace',n); if (S.ws===n) S.ws=liveWs()[0].name; S.modal=null; toast(t('工作区已归档','Workspace archived')); },
   restoreWs(v){ const w=wsOf(v); w.archived=false; delete w.archivedAt; audit('ws','恢复工作区','Restored workspace',v); toast(t('工作区已恢复','Workspace restored')); },
-  approve(v){ S.users[v].admitted=true; audit('member','通过员工准入','Approved employee',`${dir(v).n}（${v}）`); toast(t('已通过：','Approved ')+dir(v).n); },
   toggleActive(v){ S.users[v].active=!S.users[v].active; audit('member',S.users[v].active?'恢复账号':'停用账号',S.users[v].active?'Reactivated user':'Deactivated user',`${dir(v).n}（${v}）`); toast(S.users[v].active?t('已恢复','Reactivated'):t('已停用，该用户无法再登录','Deactivated. This user can no longer sign in.')); },
   reset(){ const {lang,coreZh}=S; S=initial(); S.lang=lang; S.coreZh=coreZh; },
 };
@@ -873,7 +859,6 @@ const C = {
     w.members[v].role=el.value; audit('member','修改成员角色','Changed member role',`${dir(v).n}（${v}）`,w.name,`${rl(was)} → ${rl(el.value)}`); toast(t(`${dir(v).n} 的角色已改为：${rl(el.value)}`,`${dir(v).n} is now ${el.value}`)); },
   addRole(v,el){ S.modal.role=el.value; }, 
   prole(v,el){ S.users[v].admin = el.value==='Admin'; audit('member','修改平台角色','Changed platform role',`${dir(v).n}（${v}）`,'',el.value==='Admin'?'普通成员 → 平台管理员':'平台管理员 → 普通成员'); toast(t(`${dir(v).n} 的平台角色已修改`,`${dir(v).n} is now platform ${el.value}`)); },
-  admission(v){ S.admission=v; audit('setting','修改平台设置','Changed platform setting','成员准入','',v==='open'?'管控 → 开放':'开放 → 管控'); toast(t('成员准入已改为：','Member admission: ')+(v==='open'?t('开放','open'):t('管控','controlled'))); }, saMode(v){ S.saMode=v; audit('setting','修改平台设置','Changed platform setting','服务账号管理方式','',v); },
   mf(v,el){ S.modal[v] = isNaN(+el.value) ? el.value : +el.value; },
   roleBase(v,el){ S.modal.base=el.value; S.modal.perms={}; },
   perm(v,el){ const m=S.modal; const b=!!PERMS().find(x=>x[0]===v)[BASEIDX[m.base]]; if (el.checked===b) delete m.perms[v]; else m.perms[v]=el.checked; },

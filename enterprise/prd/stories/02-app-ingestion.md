@@ -10,13 +10,12 @@
 
 - **前置故事**：US-MEM-01（访问管理页的框架）
 - **平台能力**：无
-- **范围外**：审核（US-SA-02）；生成 Key（US-SA-03）；「直接创建」和「仅平台管理员」两种管理方式（US-SA-06）；删除已生效的服务账号（US-SA-05）
+- **范围外**：审核（US-SA-02）；生成 Key（US-SA-03）；平台管理员自己创建（US-SA-03）；删除已生效的服务账号（US-SA-05）
 - **原型参照**：`pSa()`、`saTable()`；弹窗 `newSa`；动作 `doNewSa`、`withdrawSa`；函数 `needApproval()`
 
 ```gherkin
 Background:
-  Given 服务账号管理方式为「工作区管理者申请，平台管理员审批」
-  And 李娜是 rd-agent-platform 的管理者
+  Given 李娜是 rd-agent-platform 的管理者
 
 Scenario: 服务账号分页的说明和列表
   When 李娜打开「访问管理 → 服务账号」
@@ -118,7 +117,7 @@ Scenario: 只有平台管理员能审核
 - **前置故事**：US-SA-02
 - **平台能力**：无
 - **范围外**：Key 被 Opik 接受或拒绝（US-SA-04）；删除整个服务账号（US-SA-05）
-- **原型参照**：弹窗 `keys`；动作 `addKey`、`delKey`、`copy`
+- **原型参照**：弹窗 `keys`；动作 `addKey`、`delKey`、`copy`；`doNewSa` 里平台管理员的分支
 
 ```gherkin
 Background:
@@ -151,6 +150,11 @@ Scenario: 复制
 Scenario: 平台管理员也能管理 Key
   When 张伟在管理后台的「服务账号」里点击 online-assistant-feedback 的「管理 Key」并新增一把
   Then 新增成功，周婷在 cs-chatbot 里看到它的 Key 数为 2
+
+Scenario: 平台管理员自己创建时直接生效
+  When 张伟为 rd-agent-platform 创建服务账号 search-eval-ci，角色「读写」，用途「搜索组流水线写入评测结果」
+  Then search-eval-ci 的状态是「已生效」，不需要审批
+  And 同时得到它的第一把完整 Key
 
 Scenario: 非管理者不能生成 Key
   When 王磊直接请求接口为 support-agent-prod 新增 Key

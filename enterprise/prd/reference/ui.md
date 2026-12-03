@@ -14,7 +14,7 @@
 | 页面 | 原型位置 | 故事 |
 |---|---|---|
 | 登录页 | `vLogin()` | US-AUTH-01、EN-02 |
-| 没有工作区、账号等待审批 | `vNoWs()` | US-AUTH-02、US-USR-04 |
+| 没有工作区 | `vNoWs()` | US-AUTH-02 |
 | 账号已停用 | `render()` 里的 `blocked` 分支 | US-USR-03 |
 | 头像菜单 | `userMenuBtn()` | US-AUTH-01、EN-04、US-WS-05 |
 | 工作区切换器 | `wsSelector()` | US-NAV-03 |
@@ -26,11 +26,11 @@
 | 项目、仪表盘、配置，项目内各页 | `pProjects()`、`pDash()`、`pConfig()`、`CORE` | Opik 原有页面，只由 US-NAV-02 控制按钮和访问 |
 | 管理后台 · 概览 | `aOverview()`、`trendChart()` | US-ADM-01、US-ADM-02 |
 | 管理后台 · 工作区 | `aWorkspaces()`、`aWsDetail()`，弹窗 `newWs`、`setMgr`、`archiveWs` | US-WS-01 到 US-WS-05 |
-| 管理后台 · 用户 | `aUsers()` | US-USR-01 到 US-USR-04 |
+| 管理后台 · 用户 | `aUsers()` | US-USR-01 到 US-USR-03 |
 | 管理后台 · 角色与权限 | `aRoles()`，弹窗 `role`、`delRole` | US-ROLE-01、US-ROLE-02、US-ROLE-03 |
 | 管理后台 · 服务账号 | `aSa()`，弹窗 `review` | US-SA-02 |
 | 管理后台 · 审计日志 | `aAudit()`、`auditTable()`，弹窗 `audit` | US-AUD-01、US-AUD-02、US-AUD-03、US-AUD-05 |
-| 管理后台 · 设置 | `aSettings()` | US-SET-01、US-USR-04、US-SA-06、US-AUD-03 |
+| 管理后台 · 设置 | `aSettings()` | US-SET-01、US-AUD-03 |
 
 ## 文案与展示约定
 
@@ -63,7 +63,7 @@ Opik 原有页面不写故事，但两条主线的验收要走到这里。下面
 | 原型 | 正式产品 |
 |---|---|
 | 点「使用企业账号登录」直接以上次的身份进入 | 跳到身份源的登录页，认证成功后回来 |
-| 「本地管理员登录」进的是张伟 | 是独立的内置账号 `admin`，见待确认问题 Q5 |
+| 「内置管理员账号登录」进的是张伟 | 是独立的内置账号 `admin`，见待确认问题 Q5 |
 | 「核心页面也中文化」开关在原型控制台上 | 没有这个开关。原有页面的中文由 EN-06 交付，跟随用户选的语言 |
 | 服务账号 ci-regression-eval 的申请人是王磊，而他不是管理者 | 申请人只能是工作区管理者或平台管理员。示例数据里改成了李娜 |
 | 「导出 CSV」只弹一条提示 | 真正下载文件，见 US-AUD-03 |
