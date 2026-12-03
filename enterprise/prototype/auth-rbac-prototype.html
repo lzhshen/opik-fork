@@ -1,0 +1,909 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROTOTYPE · Opik 认证 / 工作区 / 权限 / 成员</title>
+<!--
+  一次性原型（throwaway prototype）。用于对齐 A1～A4 的产品形态，不是正式实现。
+  所有数据都在内存里，刷新即重置。我们新增的界面默认中文、可切换英文；Opik 原有页面默认保持英文；
+  底部深色条是原型控制台，不属于产品。
+-->
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&family=Ubuntu+Mono&display=swap" rel="stylesheet">
+<style>
+:root{
+  --primary:hsl(239 89% 64%);--primary-hover:hsl(238 62% 51%);--primary-100:hsl(235 85% 97%);
+  --fg:hsl(224 17% 26%);--fg2:hsl(224 71% 4%);--slate:hsl(215 16% 47%);--light-slate:hsl(215 20% 65%);
+  --border:hsl(214 32% 92%);--muted:hsl(210 40% 96.1%);--soft:hsl(240 20% 99%);--bg:#fff;
+  --destructive:hsl(348 86% 61%);--success:hsl(142 64% 32%);--warn-bg:#fff7e6;--warn-fg:#8a5a00;
+}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 Inter,system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--fg);background:var(--bg)}
+button,input,select{font:inherit;color:inherit}
+h1{font-size:20px;font-weight:500;color:var(--fg2);margin:0}
+h2{font-size:16px;font-weight:500;color:var(--fg2);margin:0}
+.muted{color:var(--slate)}.xs{font-size:12px}.mono{font-family:"Ubuntu Mono",ui-monospace,Menlo,monospace}
+.row{display:flex;align-items:center;gap:8px}.grow{flex:1;min-width:0}.right{margin-left:auto}
+.btn{height:32px;padding:0 12px;border-radius:6px;border:1px solid transparent;background:var(--primary);color:#fff;cursor:pointer;white-space:nowrap;font-weight:500}
+.btn:hover{background:var(--primary-hover)}
+.btn.outline{background:#fff;border-color:var(--border);color:var(--fg)}.btn.outline:hover{background:var(--primary-100)}
+.btn.ghost{background:transparent;color:var(--fg)}.btn.ghost:hover{background:var(--muted)}
+.btn.danger{background:var(--destructive)}.btn.lg{height:40px;padding:0 16px}
+.btn:disabled{background:var(--muted);color:var(--light-slate);border-color:var(--muted);cursor:not-allowed}
+.icon-btn{width:28px;height:28px;border-radius:6px;border:0;background:transparent;cursor:pointer;color:var(--slate)}
+.icon-btn:hover{background:var(--muted);color:var(--fg)}.icon-btn:disabled{opacity:.35;cursor:not-allowed}
+.input,select.sel{height:32px;border:1px solid var(--border);border-radius:6px;padding:0 10px;background:#fff;outline:none}
+.input:focus,select.sel:focus{border-color:var(--primary)}
+select.sel:disabled{background:var(--muted);color:var(--slate)}
+.tag{display:inline-flex;align-items:center;white-space:nowrap;height:20px;padding:0 6px;border-radius:4px;font-size:12px;font-weight:500;background:var(--muted);color:var(--slate)}
+.tag.p{background:var(--primary-100);color:var(--primary-hover)}.tag.g{background:#e7f6ec;color:var(--success)}
+.tag.w{background:var(--warn-bg);color:var(--warn-fg)}.tag.r{background:#fdeaee;color:#b4203f}
+.avatar{width:28px;height:28px;border-radius:50%;background:var(--primary-100);color:var(--primary-hover);display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:500;flex:none}
+.sq{width:32px;height:32px;border-radius:6px;background:var(--muted);color:var(--slate);display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:500;flex:none}
+
+/* shell */
+.shell{display:flex;height:100vh;padding-bottom:52px}
+.side{width:240px;border-right:1px solid var(--border);display:flex;flex-direction:column;flex:none}
+.side .logo{height:48px;border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 16px;font-weight:700;font-size:16px;color:var(--fg2);gap:8px}
+.side .logo i{width:20px;height:20px;border-radius:5px;background:var(--primary);display:inline-block}
+.side .body{padding:12px;display:flex;flex-direction:column;flex:1;min-height:0;position:relative}
+.sep{height:1px;background:var(--border);margin:8px 0}
+.nav a{display:flex;align-items:center;gap:8px;height:32px;padding:0 8px;border-radius:6px;color:var(--slate);cursor:pointer;text-decoration:none}
+.nav a:hover{background:var(--muted)}.nav a.on{background:var(--primary-100);color:var(--primary-hover);font-weight:500}
+.nav .grp{font-size:12px;color:var(--light-slate);padding:10px 8px 4px;font-weight:500}
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.top{height:48px;border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 24px 0 16px;gap:12px;flex:none;position:relative}
+.crumb{color:var(--slate)}.crumb b{color:var(--fg);font-weight:500}
+.content{flex:1;overflow:auto;background:var(--soft);padding:20px 24px 40px}
+.wsbtn{display:flex;align-items:center;gap:6px;padding:2px 4px;border-radius:6px;cursor:pointer;border:0;background:transparent;width:100%;text-align:left}
+.wsbtn:hover{background:var(--muted)}
+.menu{position:absolute;z-index:20;background:#fff;border:1px solid var(--border);border-radius:8px;box-shadow:0 8px 24px rgba(16,24,40,.12);padding:6px}
+.menu .item{display:flex;align-items:center;gap:8px;min-height:32px;padding:4px 8px;border-radius:6px;cursor:pointer}
+.menu .item:hover{background:var(--muted)}.menu .item.on{background:var(--primary-100)}
+.menu .hd{font-size:12px;color:var(--light-slate);padding:8px 8px 2px;font-weight:500}
+.pin{visibility:hidden;border:0;background:transparent;cursor:pointer;color:var(--light-slate)}.item:hover .pin,.pin.on{visibility:visible}.pin.on{color:#e6a700}
+
+/* tables / cards */
+.card{background:#fff;border:1px solid var(--border);border-radius:8px;overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th{font-size:12px;font-weight:500;color:var(--slate);text-align:left;padding:8px 12px;background:#f8fafc;border-bottom:1px solid var(--border);white-space:nowrap}
+td{padding:8px 12px;border-bottom:1px solid var(--border);vertical-align:middle}tr:last-child td{border-bottom:0}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--border);margin:16px 0}
+.tabs a{padding:8px 12px;cursor:pointer;color:var(--slate);border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs a.on{color:var(--primary-hover);border-color:var(--primary);font-weight:500}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:6px;overflow:hidden;background:#fff}
+.seg a{padding:5px 12px;cursor:pointer;color:var(--slate)}.seg a.on{background:var(--primary-100);color:var(--primary-hover);font-weight:500}
+.callout{background:var(--primary-100);border:1px solid hsl(235 85% 92%);border-radius:8px;padding:10px 12px;color:var(--fg);margin-bottom:12px}
+.callout.w{background:var(--warn-bg);border-color:#ffe2a8;color:var(--warn-fg)}
+.empty{padding:40px;text-align:center;color:var(--slate)}
+.ph{border:1px dashed var(--border);border-radius:8px;padding:32px;text-align:center;color:var(--slate);background:#fff}
+.yes{color:var(--success);font-weight:500}.no{color:var(--light-slate)}
+
+/* modal */
+.overlay{position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:50;display:flex;align-items:center;justify-content:center;padding-bottom:52px}
+.dialog{background:#fff;border-radius:10px;width:560px;max-width:calc(100vw - 32px);max-height:calc(100vh - 120px);display:flex;flex-direction:column;box-shadow:0 20px 48px rgba(16,24,40,.25)}
+.dialog header{padding:16px 20px 8px;display:flex;align-items:center}.dialog .bd{padding:8px 20px;overflow:auto}
+.dialog footer{padding:12px 20px 16px;display:flex;justify-content:flex-end;gap:8px}
+.field{margin-bottom:12px}.field label{display:block;font-size:12px;font-weight:500;color:var(--slate);margin-bottom:4px}.field .input,.field select.sel{width:100%}
+.list{border:1px solid var(--border);border-radius:8px;max-height:260px;overflow:auto}
+.list .li{display:flex;align-items:center;gap:10px;padding:8px 10px;border-bottom:1px solid var(--border);cursor:pointer}
+.list .li:last-child{border-bottom:0}.list .li:hover{background:var(--soft)}.list .li.dis{opacity:.55;cursor:default}
+.keybox{background:#f8fafc;border:1px solid var(--border);border-radius:6px;padding:8px 10px;word-break:break-all}
+pre.code{background:#f8fafc;border:1px solid var(--border);border-radius:6px;padding:10px;margin:0;overflow:auto;font-size:13px}
+
+/* login */
+.login{min-height:100vh;display:flex;align-items:center;justify-content:center;background:var(--soft);padding-bottom:52px}
+.login .box{width:380px;background:#fff;border:1px solid var(--border);border-radius:12px;padding:32px}
+.center{min-height:calc(100vh - 100px);display:flex;align-items:center;justify-content:center;background:var(--soft)}
+
+/* charts */
+.viz{--series:#5155f5;--grid:#eceef2;--axis:#898781;--st-warn:#fab219;--st-crit:#d03b3b}
+.viz svg{display:block;width:100%;height:auto}
+.viz .gl{stroke:var(--grid);stroke-width:1}.viz .ax{fill:var(--axis);font-size:11px}.viz .lbl{fill:var(--fg2);font-size:12px;font-weight:500}
+.viz .ln{fill:none;stroke:var(--series);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.viz .ar{fill:var(--series);opacity:.1}
+.viz .dot{fill:var(--series);stroke:#fff;stroke-width:2}.viz .xh{stroke:var(--axis);stroke-width:1}
+.hbar{height:12px;background:var(--series);border-radius:0 4px 4px 0;min-width:2px}.hbar:hover{filter:brightness(1.15)}
+.meter{height:8px;background:var(--muted);border-radius:4px;overflow:hidden}.meter i{display:block;height:100%;background:var(--series);border-radius:4px}
+.meter.warn i{background:var(--st-warn)}.meter.crit i{background:var(--st-crit)}
+.mrow{padding:8px 16px;cursor:pointer}.mrow:hover{background:var(--soft)}
+.projchip{padding:6px 8px;margin:4px 0 6px;border:1px solid var(--border);border-radius:6px;background:var(--soft)}
+.wgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}.wgrid.c3{grid-template-columns:repeat(3,1fr)}@media(max-width:900px){.wgrid,.wgrid.c3{grid-template-columns:1fr}}
+.nw td{white-space:nowrap;max-width:260px;overflow:hidden;text-overflow:ellipsis}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}@media(max-width:900px){.split{grid-template-columns:1fr}}
+.bubble{border:1px solid var(--border);border-radius:8px;padding:8px 10px;background:#fff;margin-bottom:8px}.bubble .who{font-size:12px;font-weight:500;color:var(--slate);margin-bottom:2px}
+.cols{display:grid;grid-template-columns:3fr 2fr;gap:12px;align-items:start}@media(max-width:900px){.cols{grid-template-columns:1fr}}
+#tip{position:fixed;z-index:95;pointer-events:none;background:var(--fg);color:#fff;border-radius:6px;padding:6px 8px;font-size:12px;display:none;white-space:nowrap;box-shadow:0 6px 16px rgba(0,0,0,.2)}
+#tip b{display:block;font-size:13px}#tip span{opacity:.8}
+
+/* toast + prototype bar */
+#toast{position:fixed;right:16px;bottom:68px;z-index:80;display:flex;flex-direction:column;gap:8px}
+.toast{background:var(--fg);color:#fff;padding:8px 12px;border-radius:6px;box-shadow:0 6px 16px rgba(0,0,0,.2);max-width:360px}
+#bar{position:fixed;left:0;right:0;bottom:0;height:52px;background:#111827;color:#e5e7eb;z-index:90;display:flex;align-items:center;gap:14px;padding:0 14px;font-size:12px;overflow-x:auto;white-space:nowrap}
+#bar b{color:#fff}#bar select{height:28px;border-radius:6px;border:1px solid #374151;background:#1f2937;color:#fff;padding:0 6px;font-size:12px}
+#bar .k{color:#9ca3af}#bar .hint{color:#fcd34d;white-space:normal;line-height:1.3;min-width:220px}
+#bar button{height:28px;border-radius:6px;border:1px solid #374151;background:#1f2937;color:#fff;padding:0 8px;cursor:pointer;font-size:12px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="modal"></div>
+<div id="toast"></div>
+<div id="tip"><b></b><span></span></div>
+<div id="bar"></div>
+
+<script>
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const ROLES = ['Manage','Write','Annotate','Read'];
+const TODAY = '2026-12-02';
+
+// t = 我们新增的界面（插件 + 认证服务页面），随语言切换。
+// tc = Opik 原有页面的文字。Opik 没有多语言机制，默认保持英文；
+//      底部"核心页面也中文化"打开后才显示中文，用来预览"翻译层"方案的效果。
+const t = (zh, en) => S.lang === 'zh' ? zh : en;
+const tc = (zh, en) => S.lang === 'zh' && S.coreZh ? zh : en;
+const RL = {Manage:['管理','Manage'],Write:['读写','Write'],Annotate:['标注','Annotate'],Read:['只读','Read']};
+const customRole = id => S.roles.find(r => r.id === id);
+const rl = r => RL[r] ? t(...RL[r]) : (customRole(r) ? customRole(r).name : r);
+const roleDesc = r => customRole(r) ? customRole(r).desc : ({
+  Manage:t('完全权限。可管理成员、设置和全部资源。','Full access. Manage members, settings and all resources.'),
+  Write:t('可创建项目、上报 trace、运行实验。','Create projects, log traces, run experiments.'),
+  Annotate:t('可查看数据并添加标注与反馈。','View data and add annotations / feedback.'),
+  Read:t('可查看数据，不能修改。','View data, cannot make changes.')}[r]);
+
+// 身份源目录（开发环境 = OIDC 提供方里的账号；企业内 = UASS 员工目录）
+const DIR = [
+  {u:'zhang.wei',n:'张伟',d:'AI 平台部'},{u:'li.na',n:'李娜',d:'研发 · Agent 组'},
+  {u:'wang.lei',n:'王磊',d:'研发 · Agent 组'},{u:'chen.jing',n:'陈静',d:'客服部'},
+  {u:'liu.yang',n:'刘洋',d:'产品部'},{u:'zhao.min',n:'赵敏',d:'研发 · 搜索组'},
+  {u:'zhou.ting',n:'周婷',d:'客服部'},{u:'sun.hao',n:'孙浩',d:'风控部'},
+  {u:'wu.qiang',n:'吴强',d:'研发 · 搜索组'},{u:'xu.li',n:'徐丽',d:'数据科学部'},
+  {u:'he.fang',n:'何芳',d:'测试部'},{u:'gao.peng',n:'高鹏',d:'研发 · Agent 组'},
+  {u:'lin.yue',n:'林悦',d:'风控部'},{u:'ma.chao',n:'马超',d:'运营部'},
+];
+const dir = u => DIR.find(x => x.u === u) || {u, n:u, d:'—'};
+
+function initial() { return {
+  lang:'zh', coreZh:true,
+  me:null, lastPersona:'zhang.wei', view:'login', ws:null, page:'overview', tab:'fb', sub:'members', proj:null, ppage:'home', ptab:'traces',
+  adminPage:'overview', menu:null, modal:null, q:{}, pinned:['rd-agent-platform'], recent:[],
+  admission:'open', saMode:'approval', range:30, trendTable:false, retention:180,
+  roles:[{id:'c1',name:'评测员',desc:'在标注的基础上，可查看数据集、实验和提示词。',base:'Annotate',perms:{dataView:true,promptView:true},by:'zhang.wei',created:'2026-11-22'}],
+  audit:seedAudit(),
+  users:{
+    'zhang.wei':{admin:true,active:true,admitted:true,last:'2026-12-02 09:12'},
+    'li.na':{active:true,admitted:true,last:'2026-12-02 08:47'},
+    'wang.lei':{active:true,admitted:true,last:'2026-12-01'},
+    'chen.jing':{active:true,admitted:true,last:'2026-11-28'},
+    'liu.yang':{active:true,admitted:true,last:'2026-11-30'},
+    'zhao.min':{active:true,admitted:false,last:'2026-12-02 10:03'},
+    'zhou.ting':{active:true,admitted:true,last:'2026-11-29'},
+    'sun.hao':{active:true,admitted:true,last:'2026-11-25'},
+    'lin.yue':{active:true,admitted:true,last:'2026-11-27'},
+  },
+  workspaces:[
+    {name:'rd-agent-platform',created:'2026-11-03',members:{'li.na':{role:'Manage',joined:'2026-11-03'},'wang.lei':{role:'Write',joined:'2026-11-04'},'liu.yang':{role:'Read',joined:'2026-11-10'}},
+     projects:[['support-agent','128,402','2026-12-02'],['rag-search','54,110','2026-12-01'],['code-review-bot','9,873','2026-11-27']]},
+    {name:'cs-chatbot',created:'2026-11-08',members:{'zhou.ting':{role:'Manage',joined:'2026-11-08'},'li.na':{role:'Write',joined:'2026-11-12'},'chen.jing':{role:'Annotate',joined:'2026-11-15'}},
+     projects:[['online-assistant','310,220','2026-12-02'],['ticket-summarizer','22,415','2026-11-30']]},
+    {name:'risk-llm-eval',created:'2026-11-20',members:{'sun.hao':{role:'Manage',joined:'2026-11-20'},'lin.yue':{role:'c1',joined:'2026-11-22'}},projects:[['fraud-explainer','4,102','2026-11-29']]},
+    {name:'opik-legacy',legacy:true,created:'2026-06-18',members:{'wang.lei':{role:'Write',joined:TODAY}},projects:[['Default Project','1,204,551','2026-12-02'],['demo','3,310','2026-09-02']]},
+  ],
+  sas:[
+    {id:1,name:'support-agent-prod',ws:'rd-agent-platform',role:'Read',by:'li.na',created:'2026-11-05',last:'2026-12-02 10:01',purpose:'客服 Agent 线上服务运行时读取提示词',keys:[{id:1,p:'opik_sa_7f3a',created:'2026-11-05'}]},
+    {id:2,name:'ci-regression-eval',ws:'rd-agent-platform',role:'Write',by:'wang.lei',created:'2026-11-18',last:'2026-12-01 23:40',purpose:'CI 流水线跑回归评测，写入实验结果',keys:[{id:2,p:'opik_sa_c91e',created:'2026-11-18'},{id:3,p:'opik_sa_02bd',created:'2026-11-30'}]},
+    {id:3,name:'online-assistant-feedback',ws:'cs-chatbot',role:'Write',by:'zhou.ting',created:'2026-11-09',last:'2026-12-02 09:58',purpose:'在线助手把用户的点赞 / 点踩回写为反馈分数',keys:[{id:4,p:'opik_sa_55a0',created:'2026-11-09'}]},
+    {id:4,name:'rag-search-prompts',ws:'rd-agent-platform',role:'Read',by:'li.na',created:TODAY,last:'',purpose:'搜索服务运行时从提示词库读取提示词',keys:[],status:'pending'},
+  ],
+  pkeys:{}, seq:200,
+};}
+let S = initial();
+
+/* ---------- 规则 ---------- */
+const isAdmin = (u = S.me) => !!(S.users[u] && S.users[u].admin);
+const wsOf = name => S.workspaces.find(w => w.name === name);
+const liveWs = () => S.workspaces.filter(w => !w.archived);
+const myWs = (u = S.me) => isAdmin(u) ? liveWs() : liveWs().filter(w => w.members[u]);
+const roleIn = (w, u = S.me) => isAdmin(u) ? 'Manage' : (w && w.members[u] ? w.members[u].role : null);
+const canManageSa = () => isAdmin() || (S.saMode !== 'admin' && pm('sa'));
+const needApproval = () => !isAdmin() && S.saMode === 'approval';
+const num = n => S.lang==='zh' && n>=10000 ? (n/10000).toLocaleString(undefined,{maximumFractionDigits:1})+' 万' : n.toLocaleString();
+const optNum = (list, sel, f) => list.map(v=>`<option value="${v}" ${v===sel?'selected':''}>${f(v)}</option>`).join('');
+const roleOptions = sel => ROLES.map(x=>`<option value="${x}" ${x===sel?'selected':''}>${rl(x)}</option>`).join('') + (S.roles.length?`<optgroup label="${t('自定义角色','Custom roles')}">${S.roles.map(r=>`<option value="${r.id}" ${r.id===sel?'selected':''}>${esc(r.name)}</option>`).join('')}</optgroup>`:'');
+const CATS = {auth:['登录认证','Sign-in'],member:['成员与角色','Members & roles'],sa:['服务账号与 Key','Service accounts & keys'],ws:['工作区','Workspaces'],setting:['平台设置','Platform settings'],data:['数据操作','Data operations']};
+function seedAudit(){ return [
+  ['2026-12-02 10:03:11','zhao.min','auth','登录成功','Signed in','','','方式：企业账号'],
+  ['2026-12-02 09:40:02','li.na','sa','申请服务账号','Requested service account','rag-search-prompts','rd-agent-platform','角色：只读；用途：搜索服务运行时从提示词库读取提示词'],
+  ['2026-12-02 09:12:45','zhang.wei','auth','登录成功','Signed in','','','方式：企业账号'],
+  ['2026-12-02 08:55:30','wang.lei','data','删除 trace','Deleted traces','support-agent（37 条）','rd-agent-platform','来源：界面'],
+  ['2026-12-01 17:20:41','zhou.ting','member','修改成员角色','Changed member role','陈静（chen.jing）','cs-chatbot','只读 → 标注'],
+  ['2026-12-01 16:02:13','wu.qiang','auth','登录失败','Sign-in failed','','','原因：身份源拒绝',false],
+  ['2026-12-01 15:31:00','liu.yang','data','导出数据集','Exported dataset','qa-golden-set（1,200 条）','rd-agent-platform','来源：界面'],
+  ['2026-12-01 11:05:27','ci-regression-eval','auth','API Key 请求被拒绝','API key request rejected','','rd-agent-platform','原因：使用了已删除的 Key',false],
+  ['2026-11-30 14:22:10','wang.lei','sa','新增服务账号 Key','Added service account key','ci-regression-eval','rd-agent-platform',''],
+  ['2026-11-22 10:10:10','zhang.wei','member','创建自定义角色','Created custom role','评测员','','基于：标注'],
+  ['2026-11-20 09:00:00','zhang.wei','ws','创建工作区','Created workspace','risk-llm-eval','','首位管理者：孙浩'],
+  ['2026-11-18 18:30:00','zhang.wei','setting','修改平台设置','Changed platform setting','服务账号管理方式','','直接创建 → 申请加审批'],
+  ['2026-11-15 13:00:00','li.na','data','删除项目','Deleted project','old-demo','rd-agent-platform','来源：界面'],
+].map((a,i)=>({id:100+i,ts:a[0],actor:a[1],cat:a[2],zh:a[3],en:a[4],target:a[5],ws:a[6],detail:a[7],ok:a[8]!==false,ip:'10.20.3.'+(17+i*7)})); }
+function audit(cat, zh, en, target, ws, detail){ const d=new Date(), p=n=>String(n).padStart(2,'0');
+  S.audit.unshift({id:++S.seq,ts:`${TODAY} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`,actor:S.me||'—',cat,zh,en,target:target||'',ws:ws||'',detail:detail||'',ok:true,ip:'10.20.3.'+(17+S.seq%60)}); }
+const rand = n => Array.from({length:n}, () => 'abcdef0123456789'[Math.floor(Math.random()*16)]).join('');
+function toast(msg){ const el=document.createElement('div'); el.className='toast'; el.textContent=msg; document.getElementById('toast').append(el); setTimeout(()=>el.remove(),2600); }
+function personalKey(u){ return S.pkeys[u] || (S.pkeys[u] = {full:'opik_'+rand(32),created:'2026-11-03'}); }
+
+function enter(u){
+  S.me = u; S.lastPersona = u; S.menu = null; S.modal = null;
+  const list = myWs(u);
+  if (!S.users[u].active) { S.view = 'blocked'; return; }
+  if (!list.length) { S.view = 'nows'; S.ws = null; return; }
+  if (!list.find(w => w.name === S.ws)) S.ws = list[0].name;
+  S.page = 'overview'; S.proj = null; visit(S.ws);
+  // 平台管理员登录后直接进入管理后台的工作区列表；其他人进入自己的工作区
+  if (isAdmin(u)) { S.view = 'admin'; S.adminPage = 'overview'; } else S.view = 'app';
+}
+function visit(n){ S.recent = [n, ...S.recent.filter(x => x !== n)].slice(0,5); }
+
+/* ---------- 视图 ---------- */
+const langLink = () => `<a class="xs muted" style="cursor:pointer" data-a="lang">${S.lang==='zh'?'English':'中文'}</a>`;
+function vLogin(){ return `<div class="login"><div class="box">
+  <div class="row" style="font-size:20px;font-weight:700;color:var(--fg2);margin-bottom:4px"><i style="width:24px;height:24px;border-radius:6px;background:var(--primary);display:inline-block"></i>Opik<span class="right">${langLink()}</span></div>
+  <div class="muted" style="margin-bottom:24px">${t('登录企业 Opik 平台','Sign in to your company\'s Opik')}</div>
+  <button class="btn lg" style="width:100%" data-a="sso">${t('使用企业账号登录','Sign in with company account')}</button>
+  <div class="xs muted" style="margin:8px 0 20px;text-align:center">${t('将跳转到企业统一登录页','You will be redirected to the company sign-in page')}</div>
+  <div class="sep"></div>
+  <details><summary class="xs muted" style="cursor:pointer;margin:12px 0">${t('本地管理员登录','Local administrator sign-in')}</summary>
+    <div class="field"><label>${t('用户名','Username')}</label><input class="input" value="admin"></div>
+    <div class="field"><label>${t('密码','Password')}</label><input class="input" type="password" value="********"></div>
+    <button class="btn outline" style="width:100%" data-a="localLogin">${t('登录','Sign in')}</button>
+  </details></div></div>`; }
+
+// 顶栏右侧 = UserMenu 槽位，由我们的插件渲染
+function userMenuBtn(){ const d = dir(S.me);
+  return `<div class="right row" style="position:relative">
+  ${isAdmin()&&S.view!=='admin'?`<button class="btn outline" data-a="goAdmin">${t('管理后台','Admin console')}</button>`:''}
+  ${isAdmin()&&S.view==='admin'?`<button class="btn outline" data-a="menu" data-v="goWs">${t('进入工作区','Go to workspace')} ▾</button>${S.menu==='goWs'?(()=>{ const q=(S.q.gows||'').toLowerCase(); const list=liveWs().filter(w=>!q||w.name.includes(q));
+      return `<div class="menu" style="right:36px;top:36px;width:300px"><input id="q-gows" class="input" style="width:100%;margin-bottom:4px" placeholder="${t('搜索工作区','Search workspace')}" value="${esc(S.q.gows||'')}" data-i="gows">
+        <div style="max-height:320px;overflow:auto">${list.length?list.map(w=>`<div class="item" data-a="enterWs" data-v="${esc(w.name)}"><span class="sq" style="width:24px;height:24px">${esc(w.name[0].toUpperCase())}</span><span class="grow">${esc(w.name)}</span>${w.legacy?`<span class="tag w">${t('历史数据','legacy')}</span>`:''}</div>`).join(''):`<div class="empty xs">${t('没有找到工作区','No workspaces found')}</div>`}</div></div>`; })():''}`:''}
+  <button class="icon-btn avatar" data-a="menu" data-v="user" title="${esc(d.n)}">${esc(d.n[0])}</button>
+  ${S.menu==='user' ? `<div class="menu" style="right:0;top:36px;width:260px">
+    <div style="padding:8px"><div style="font-weight:500">${esc(d.n)}</div><div class="xs muted">${esc(d.u)} · ${esc(d.d)}</div>
+      <div style="margin-top:6px">${isAdmin()?`<span class="tag p">${t('平台管理员','Platform admin')}</span>`:`<span class="tag">${t('普通成员','Member')}</span>`}</div></div>
+    <div class="sep"></div>
+    <div class="item" data-a="modal" data-v="pkey">${t('个人 API Key','API key')}</div>
+    ${isAdmin()?`<div class="item" data-a="goAdmin">${t('管理后台','Admin console')}</div>`:''}
+    <div class="item" data-a="lang"><span class="grow">${t('语言','Language')}</span><span class="muted">${S.lang==='zh'?'中文':'English'} ⇄</span></div>
+    <div class="sep"></div><div class="item" data-a="logout">${t('退出登录','Log out')}</div>
+    <div class="xs muted" style="padding:6px 8px">Opik 2.4.0</div></div>`:''}</div>`; }
+
+function vSimple(title, body){ return `<div style="height:100vh;display:flex;flex-direction:column;padding-bottom:52px">
+  <div class="top"><b style="font-size:16px;color:var(--fg2)">Opik</b>${userMenuBtn()}</div>
+  <div class="center grow"><div style="max-width:440px;text-align:center"><h1 style="margin-bottom:8px">${title}</h1><div class="muted">${body}</div></div></div></div>`; }
+function vNoWs(){ const pending = S.admission==='controlled' && !S.users[S.me].admitted; const who = `<br><br>${t('当前账号','Signed in as')} <b>${esc(dir(S.me).n)}（${esc(S.me)}）</b>`;
+  return pending ? vSimple(t('账号等待审批','Your account is waiting for approval'), t('需要平台管理员审批通过后，才能被添加到工作区。','A platform administrator needs to approve your account before you can be added to a workspace.')+who)
+    : vSimple(t('你还没有加入任何工作区','You don\'t have a workspace yet'), t('请联系工作区管理员把你添加进去，对方可以按姓名或账号找到你。','Ask a workspace manager to add you to their workspace. They can find you by name or username.')+who); }
+
+// 侧边栏顶部 = SidebarWorkspaceSelector 槽位
+function wsSelector(){ const list = myWs(); const q = (S.q.ws||'').toLowerCase();
+  const item = w => `<div class="item ${w.name===S.ws?'on':''}" data-a="switchWs" data-v="${esc(w.name)}"><span class="sq" style="width:24px;height:24px">${esc(w.name[0].toUpperCase())}</span><span class="grow">${esc(w.name)}</span>${w.legacy?`<span class="tag w">${t('历史数据','legacy')}</span>`:''}<button class="pin ${S.pinned.includes(w.name)?'on':''}" data-a="pin" data-v="${esc(w.name)}" title="${t('置顶','Pin')}">★</button></div>`;
+  let body;
+  if (q) { const r = list.filter(w => w.name.includes(q)); body = r.length ? r.map(item).join('') : `<div class="empty xs">${t('没有找到工作区','No workspaces found')}</div>`; }
+  else { const pin = list.filter(w => S.pinned.includes(w.name)); const rec = S.recent.map(wsOf).filter(w => w && list.includes(w) && !S.pinned.includes(w.name));
+    const rest = list.filter(w => !pin.includes(w) && !rec.includes(w));
+    body = (pin.length?`<div class="hd">${t('已置顶','Pinned')}</div>`+pin.map(item).join(''):'') + (rec.length?`<div class="hd">${t('最近访问','Recently visited')}</div>`+rec.map(item).join(''):'') + (rest.length?`<div class="hd">${t('其他工作区','Other workspaces')}</div>`+rest.map(item).join(''):''); }
+  return `<div class="menu" style="left:8px;top:52px;width:300px"><input id="q-ws" class="input" style="width:100%;margin-bottom:4px" placeholder="${t('搜索工作区','Search workspace')}" value="${esc(S.q.ws||'')}" data-i="ws">
+    <div style="max-height:320px;overflow:auto">${body}</div>
+    ${isAdmin()?`<div class="sep"></div><div class="item" data-a="goAdmin">${t('管理全部工作区','Manage workspaces')}</div>`:''}</div>`; }
+
+// 当前身份在当前工作区是否拥有某项权限
+const pm = k => { const r = roleIn(wsOf(S.ws)); return !!r && hasPerm(r, k); };
+const isMgr = () => pm('members');
+
+// 左侧菜单由我们的插件接管（插件清单里的 sidebar），每一项是否出现由权限决定。
+// 工作区一级：概览、访问管理是我们新增的；项目、仪表盘、配置是 Opik 原有页面。
+function wsNav(){ return [
+  ['overview', t('概览','Overview'), true],
+  ['projects', tc('项目','Projects'), true],
+  ['dash', tc('仪表盘','Dashboards'), pm('dashView')],
+  ['config', tc('配置','Configuration'), pm('prefs')],
+  ['access', t('访问管理','Access management'), isMgr()],
+].filter(x => x[2]); }
+// 进入项目后的菜单：分组和名称与 Opik 原有菜单一致，显示与否沿用 Opik 自己的权限开关
+function projNav(){ const g = (label, items) => ({label, items:items.filter(x => x[2])});
+  return [
+    g('', [['home',tc('首页','Home'),true]]),
+    g(tc('可观测','Observability'), [['logs',tc('日志','Logs'),pm('traceView')],['pdash',tc('仪表盘','Dashboards'),pm('dashView')]]),
+    g(tc('开发','Development'), [['prompts',tc('提示词库','Prompt library'),pm('promptView')],['agentpg',tc('Agent 调试台','Agent playground'),pm('playground')],['playground',tc('提示词调试台','Prompt playground'),pm('playground')],['opt',tc('优化任务','Optimization runs'),pm('optView')]]),
+    g(tc('评测','Evaluation'), [['suites',tc('测试集','Test suites'),pm('dataView')],['datasets',tc('数据集','Datasets'),pm('dataView')],['experiments',tc('实验','Experiments'),pm('dataView')],['queues',tc('标注队列','Annotation queues'),pm('queueView')]]),
+    g(tc('生产','Production'), [['rules',tc('在线评测','Online evaluation'),pm('prodView')],['alerts',tc('告警','Alerts'),pm('prodView')]]),
+  ].filter(x => x.items.length); }
+
+function vApp(){ const w = wsOf(S.ws); const role = roleIn(w);
+  if (S.proj && !w.projects.find(p => p[0]===S.proj)) S.proj = null;
+  const head = `<button class="wsbtn" data-a="menu" data-v="ws"><span class="sq">${esc(w.name[0].toUpperCase())}</span><span class="grow"><div class="xs" style="color:var(--light-slate);font-weight:500">${t('工作区','Workspace')} · ${isAdmin()?t('平台管理员','Platform admin'):rl(role)}</div><div style="font-weight:500;overflow:hidden;text-overflow:ellipsis">${esc(w.name)}</div></span><span class="muted">▾</span></button>${S.menu==='ws'?wsSelector():''}<div class="sep"></div>`;
+  let nav, crumb, body;
+  if (S.proj){ const groups = projNav(); const flat = groups.flatMap(g => g.items);
+    if (!flat.find(x => x[0]===S.ppage)) S.ppage = 'home';
+    nav = `<div class="nav"><a data-a="backWs">‹ ${tc('返回工作区','Back to workspace')}</a></div>
+      <div class="projchip"><div class="xs" style="color:var(--light-slate);font-weight:500">${tc('项目','Project')}</div><div style="font-weight:500;overflow:hidden;text-overflow:ellipsis">${esc(S.proj)}</div></div>
+      <div class="nav" style="flex:1;min-height:0;overflow:auto">${groups.map(g => (g.label?`<div class="grp">${g.label}</div>`:'')+g.items.map(([k,l]) => `<a class="${S.ppage===k?'on':''}" data-a="ppage" data-v="${k}">${l}</a>`).join('')).join('')}</div>`;
+    crumb = `<a style="cursor:pointer" data-a="backWs">${esc(w.name)}</a> / <a style="cursor:pointer" data-a="ppage" data-v="home">${esc(S.proj)}</a> / <b>${flat.find(x => x[0]===S.ppage)[1]}</b>`;
+    body = CORE[S.ppage](w);
+  } else { const items = wsNav(); if (!items.find(n => n[0]===S.page)) S.page = 'overview';
+    nav = `<div class="nav">${items.map(([k,l]) => `<a class="${S.page===k?'on':''}" data-a="page" data-v="${k}">${l}</a>`).join('')}</div>`;
+    crumb = `${esc(w.name)} / <b>${items.find(n => n[0]===S.page)[1]}</b>`;
+    body = ({overview:pOverview, projects:pProjects, dash:pDash, config:pConfig, access:pAccess})[S.page](w);
+  }
+  return `<div class="shell"><aside class="side"><div class="logo"><i></i>Opik</div><div class="body">${head}${nav}</div></aside>
+  <div class="main"><div class="top"><div class="crumb">${crumb}</div>${userMenuBtn()}</div><div class="content">${body}</div></div></div>`; }
+
+// 工作区概览：我们新增的页面，所有成员可见，管理者多看到成员、服务账号和最近操作
+function pOverview(w){ const mgr = isMgr(); const role = roleIn(w); const mgrs = managersOf(w); const sas = S.sas.filter(x => x.ws===w.name);
+  const pend = sas.filter(x => x.status==='pending'); const never = Object.keys(w.members).filter(u => !S.users[u]);
+  const logs = S.audit.filter(a => a.ws===w.name).slice(0,5);
+  const tile = (k,v) => `<div class="card grow" style="padding:12px 16px;min-width:140px;white-space:nowrap"><div class="xs muted">${k}</div><div style="font-size:20px;font-weight:500;color:var(--fg2)">${v}</div></div>`;
+  const sec = (title, link, body) => `<div class="card" style="margin-bottom:12px"><div class="row" style="padding:14px 16px 8px"><h2>${title}</h2><span class="right">${link||''}</span></div>${body}</div>`;
+  const more = (a, v, label) => `<a class="xs" style="cursor:pointer;color:var(--primary-hover)" data-a="${a}" data-v="${v}">${label} →</a>`;
+  const person = u => `<div class="row" style="padding:6px 16px"><span class="avatar">${esc(dir(u).n[0])}</span><div><div style="font-weight:500">${esc(dir(u).n)}</div><div class="xs muted">${esc(u)} · ${esc(dir(u).d)}</div></div></div>`;
+  const todo = [
+    pend.length && `<div class="row" style="padding:6px 0"><span class="tag w">${t('审批中','In review')}</span><span class="grow">${t(`${pend.length} 个服务账号申请正在等待平台管理员审批：`,`${pend.length} service account request(s) waiting for a platform admin: `)}${pend.map(x => esc(x.name)).join('、')}</span><button class="btn outline" data-a="goAccess" data-v="sa">${t('查看','View')}</button></div>`,
+    never.length && `<div class="row" style="padding:6px 0"><span class="tag">${t('提示','Note')}</span><span class="grow">${t(`${never.length} 名成员被添加后还从未登录：`,`${never.length} member(s) have never signed in: `)}${never.map(u => esc(dir(u).n)).join('、')}</span><button class="btn outline" data-a="goAccess" data-v="members">${t('查看','View')}</button></div>`,
+  ].filter(Boolean);
+  const roles = [...ROLES, ...S.roles.map(r => r.id)].map(r => [r, Object.values(w.members).filter(m => m.role===r).length]).filter(x => x[1]);
+  const projects = sec(tc('项目','Projects')+` (${w.projects.length})`, more('page','projects',t('全部项目','All projects')),
+    w.projects.length ? `<table><tr><th>${tc('名称','Name')}</th><th>${tc('Trace 数','Traces')}</th><th>${tc('最近更新','Last updated')}</th></tr>${w.projects.slice(0,5).map(p => `<tr style="cursor:pointer" data-a="openProj" data-v="${esc(p[0])}"><td style="font-weight:500;color:var(--primary-hover)">${esc(p[0])}</td><td>${p[1]}</td><td class="muted">${p[2]}</td></tr>`).join('')}</table>` : `<div class="empty">${t('还没有项目','No projects yet')}</div>`);
+  const people = mgr
+    ? sec(t('成员','Members')+` (${Object.keys(w.members).length})`, more('goAccess','members',t('管理成员','Manage members')),
+        `<div style="padding:0 16px 12px">${roles.length?roles.map(([r,n]) => `<div class="row" style="padding:4px 0"><span class="tag ${r==='Manage'?'p':''}">${esc(rl(r))}</span><span class="grow"></span><b>${n}</b> ${t('人','')}</div>`).join(''):`<div class="muted">${t('还没有成员','No members yet')}</div>`}</div>`)
+    : sec(t('我的角色','My role'), '', `<div style="padding:0 16px 12px"><span class="tag p">${esc(rl(role))}</span><div class="muted" style="margin-top:6px">${esc(roleDesc(role))}</div></div>
+        <div class="xs muted" style="padding:4px 16px">${t('需要更多权限或添加同事，请联系本工作区的管理者：','Need more access or want to add a colleague? Contact a manager of this workspace:')}</div>${mgrs.length?mgrs.map(person).join(''):`<div class="muted" style="padding:6px 16px">${t('暂无管理者，请联系平台管理员','No manager yet. Contact a platform admin')}</div>`}<div style="height:8px"></div>`);
+  return `<div class="row"><h1>${t('概览','Overview')}</h1>${w.legacy?`<span class="tag w">${t('历史数据','legacy data')}</span>`:''}</div>
+  <div class="row" style="margin:12px 0;align-items:stretch;flex-wrap:wrap">${tile(t('项目数','Projects'),w.projects.length)}${tile(t('成员数','Members'),Object.keys(w.members).length)}${mgr?tile(t('服务账号','Service accounts'),sas.filter(x => x.status!=='pending').length):''}${tile(t('近 30 日 span 数','Spans, last 30 days'),num(WS_USAGE[w.name]||0))}${tile(t('创建时间','Created'),w.created)}</div>
+  ${mgr&&todo.length?`<div class="card" style="padding:14px 16px;margin-bottom:12px"><h2>${t('待办事项','To do')}</h2><div style="margin-top:6px">${todo.join('')}</div></div>`:''}
+  <div class="cols"><div>${projects}</div><div>${people}</div></div>
+  ${mgr?`<h2 style="margin:4px 0 8px" class="row"><span>${t('服务账号','Service accounts')}</span><span class="right" style="font-weight:400">${more('goAccess','sa',t('管理服务账号','Manage service accounts'))}</span></h2>${saTable(sas,false,true)}
+    <h2 style="margin:16px 0 8px" class="row"><span>${t('最近操作','Recent activity')}</span><span class="right" style="font-weight:400">${more('goAccess','audit',t('全部操作记录','All activity'))}</span></h2>${auditTable(logs,false)}`:''}`; }
+
+// 访问管理：我们新增的页面，只有工作区管理者（和平台管理员）可见
+function pAccess(w){ const tabs = [['members',`${t('成员','Members')} (${Object.keys(w.members).length})`],['sa',`${t('服务账号','Service accounts')} (${S.sas.filter(s => s.ws===w.name).length})`],['audit',t('操作记录','Activity log')]];
+  if (!tabs.find(x => x[0]===S.sub)) S.sub = 'members';
+  return `<h1>${t('访问管理','Access management')}</h1><div class="muted" style="margin-top:4px">${t('管理谁、以及哪些应用可以访问本工作区。','Manage which people and applications can access this workspace.')}</div>
+  <div class="tabs">${tabs.map(([k,l]) => `<a class="${S.sub===k?'on':''}" data-a="sub" data-v="${k}">${l}</a>`).join('')}</div>
+  ${S.sub==='sa'?pSa(w):S.sub==='audit'?`<div class="callout">${t('本工作区内的成员、角色、服务账号变更和敏感数据操作记录。点击一行查看详情。','Member, role and service account changes and sensitive data operations in this workspace. Click a row for details.')}</div>`+auditTable(S.audit.filter(a => a.ws===w.name), false):pMembers(w)}`; }
+
+function pMembers(w){
+  const q = (S.q.mem||'').toLowerCase();
+  const rows = Object.entries(w.members).map(([u,m]) => ({u,...m,...dir(u)})).filter(r => !q||(r.u+r.n+r.d+r.role+rl(r.role)).toLowerCase().includes(q));
+  return `<div class="callout">${t('成员可以按各自角色访问本工作区的全部项目。平台管理员始终拥有完全权限，不在此列出。','Members can access all projects in this workspace according to their role. Platform admins always have full access and are not listed here.')}</div>
+  <div class="row" style="margin-bottom:12px"><input id="q-mem" class="input" style="width:280px" placeholder="${t('按姓名、部门或角色搜索','Search by name, department, or role')}" value="${esc(S.q.mem||'')}" data-i="mem"><button class="btn right" data-a="modal" data-v="add">${t('添加成员','Add members')}</button></div>
+  <div class="card"><table><tr><th>${t('姓名 / 账号','Name / Username')}</th><th>${t('部门','Department')}</th><th>${t('加入时间','Joined')}</th><th>${t('工作区角色','Workspace role')}</th><th></th></tr>
+  ${rows.length?rows.map(r => { const self = r.u===S.me; const never = !S.users[r.u];
+    return `<tr><td><div class="row"><span class="avatar">${esc(r.n[0])}</span><div><div style="font-weight:500">${esc(r.n)} ${self?`<span class="tag">${t('我','You')}</span>`:''} ${never?`<span class="tag w">${t('从未登录','Never signed in')}</span>`:''}</div><div class="xs muted">${esc(r.u)}</div></div></div></td>
+    <td class="muted">${esc(r.d)}</td><td class="muted">${r.joined}</td>
+    <td><select class="sel" data-c="role" data-v="${esc(r.u)}" ${self?`disabled title="${t('不能修改自己的角色','You cannot change your own role')}"`:''}>${roleOptions(r.role)}</select></td>
+    <td style="text-align:right"><button class="btn ghost" data-a="modal" data-v="remove:${esc(r.u)}" ${self?`disabled title="${t('不能移除自己','You cannot remove yourself')}"`:''}>${t('移除','Remove')}</button></td></tr>`;}).join(''):`<tr><td colspan="5" class="empty">${t('没有找到成员','No members found')}</td></tr>`}</table></div>`; }
+
+// 服务账号 = 应用调用 Opik 用的身份。brief 为真时只展示，不带操作按钮（用在概览里）
+function saTable(list, showWs, brief){ const cols = (showWs?8:7) + (brief?0:1);
+  return `<div class="card"><table><tr><th>${t('名称','Name')}</th>${showWs?`<th>${t('工作区','Workspace')}</th>`:''}<th>${t('角色','Role')}</th><th>${t('用途','Purpose')}</th><th>Key</th><th>${t('最近使用','Last used')}</th><th>${t('状态','Status')}</th><th>${t('申请人','Requested by')}</th>${brief?'':'<th></th>'}</tr>
+  ${list.length?list.map(s => { const pend = s.status==='pending';
+    const act = pend
+      ? (isAdmin()?`<button class="btn" data-a="modal" data-v="review:${s.id}">${t('审批','Review')}</button>`:`<button class="btn ghost" data-a="withdrawSa" data-v="${s.id}">${t('撤回申请','Withdraw')}</button>`)
+      : `<button class="btn outline" data-a="modal" data-v="keys:${s.id}">${t('管理 Key','Keys')}</button> <button class="btn ghost" data-a="modal" data-v="delSa:${s.id}">${t('删除','Delete')}</button>`;
+    return `<tr><td style="font-weight:500;white-space:nowrap">${esc(s.name)}</td>${showWs?`<td>${esc(s.ws)}</td>`:''}<td><span class="tag">${rl(s.role)}</span></td><td class="muted" style="min-width:200px">${esc(s.purpose||'—')}</td><td>${s.keys.length}</td>
+      <td class="muted" style="white-space:nowrap">${s.last||'—'}</td>
+      <td>${wsOf(s.ws).archived?`<span class="tag">${t('工作区已归档','Workspace archived')}</span>`:pend?`<span class="tag w">${t('待审批','Pending approval')}</span>`:`<span class="tag g">${t('已生效','Active')}</span>`}</td>
+      <td class="muted" style="white-space:nowrap">${esc(dir(s.by).n)}</td>${brief?'':`<td style="text-align:right;white-space:nowrap">${act}</td>`}</tr>`;
+  }).join(''):`<tr><td colspan="${cols}" class="empty">${t('还没有服务账号','No service accounts yet')}</td></tr>`}</table></div>`; }
+function pSa(w){ const ok = canManageSa();
+  return `<div class="callout">${t('服务账号是应用和流水线调用 Opik 时使用的身份，例如线上服务读取提示词、流水线写入评测结果、业务系统回写反馈分数。它的 Key 只在本工作区有效，能做什么由角色决定，不绑定任何员工。','A service account is the identity an application or pipeline uses to call Opik, for example a service reading prompts, a pipeline writing evaluation results, or a system sending feedback scores. Its keys work only in this workspace, its role decides what it can do, and it is not tied to any employee.')}</div>
+  ${ok&&needApproval()?`<div class="callout w">${t('新建服务账号需要平台管理员审批，通过后才能生成 Key。','New service accounts need approval from a platform admin before keys can be created.')}</div>`:''}
+  ${ok?`<div class="row" style="margin-bottom:12px"><button class="btn right" data-a="modal" data-v="newSa">${needApproval()?t('申请服务账号','Request service account'):t('创建服务账号','Create service account')}</button></div>`:`<div class="callout w">${t('当前仅平台管理员可以管理服务账号（见 管理后台 → 设置）。','Only platform admins can manage service accounts (see Admin console → Settings).')}</div>`}
+  ${ok?saTable(S.sas.filter(s => s.ws===w.name),false):''}`; }
+
+/* ---------- Opik 原有页面 ----------
+   这些页面我们不改动。原型按 Opik 真实页面的标题、栏目和按钮画出形态，数据全部是示例；
+   按钮是否出现由权限决定（Opik 自己就是这样做的），点击只提示"原有功能"。 */
+const NOTE = () => t('这是 Opik 原有功能，原型只展示页面形态，不演示这个操作','Existing Opik feature. The prototype only shows what the page looks like.');
+const cbtn = (zh, en, ok = true, cls = '') => ok ? `<button class="btn ${cls}" data-a="coreMsg">${tc(zh,en)}</button>` : '';
+const chead = (zh, en, btns = '', desc = '') => `<div class="row"><h1>${tc(zh,en)}</h1><span class="right row">${btns}</span></div>${desc?`<div class="muted" style="margin-top:4px">${desc}</div>`:''}`;
+const cbar = (zh, en) => `<div class="row" style="margin:12px 0"><input class="input" style="width:260px" placeholder="${tc(zh,en)}"><button class="btn outline" data-a="coreMsg">${tc('筛选','Filters')}</button><button class="btn outline right" data-a="coreMsg">${tc('列','Columns')}</button></div>`;
+const ctable = (cols, rows, empty, nw) => `<div class="card"><table class="${nw?'nw':''}"><tr>${cols.map(c => `<th>${tc(c[0],c[1])}</th>`).join('')}</tr>${rows.length?rows.map(r => `<tr>${r.map((c,i) => `<td ${i?'':'style="font-weight:500;white-space:nowrap"'}>${c}</td>`).join('')}</tr>`).join(''):`<tr><td colspan="${cols.length}" class="empty">${empty||''}</td></tr>`}</table></div>`;
+const mu = x => `<span class="muted">${x}</span>`;
+const lk = x => `<span style="color:var(--primary-hover)">${esc(x)}</span>`;
+const tg = (x, c = '') => `<span class="tag ${c}">${x}</span>`;
+const hsh = x => [...x].reduce((a,c) => (a*31 + c.charCodeAt(0)) % 9973, 7);
+const rng = seed => () => (seed = seed*16807 % 2147483647) / 2147483647;
+const score = (k, v) => `<span class="tag">${k} <b style="margin-left:4px">${v}</b></span>`;
+
+// 工作区 · 项目
+function pProjects(w){ const cols = [['名称','Name'],['最近更新','Last updated'],['Trace 数（30 天）','Trace count (30d)'],['平均耗时（30 天）','Avg duration (30d)'],['总成本（30 天）','Total cost (30d)'],['错误数（30 天）','Errors (30d)'],['平均 token 数（30 天）','Avg total tokens (30d)'],['平均反馈分数（30 天）','Avg feedback scores (30d)']];
+  return chead('项目','Projects', cbtn('新建项目','Create project',pm('proj'))) + cbar('按名称搜索','Search by name') +
+  `<div class="card"><table><tr>${cols.map(c => `<th>${tc(c[0],c[1])}</th>`).join('')}</tr>
+  ${w.projects.length?w.projects.map(p => { const h = hsh(p[0]);
+    return `<tr style="cursor:pointer" data-a="openProj" data-v="${esc(p[0])}"><td style="font-weight:500;color:var(--primary-hover);white-space:nowrap">${esc(p[0])}</td><td class="muted" style="white-space:nowrap">${p[2]}</td><td>${p[1]}</td><td>${(1.2+h%40/10).toFixed(1)}s</td><td>$${(20+h%900).toFixed(2)}</td><td>${h%37}</td><td>${(800+h%2400).toLocaleString()}</td><td style="white-space:nowrap">${score('answer_relevance',(0.7+h%25/100).toFixed(2))} ${score('is_resolved',(0.6+h%35/100).toFixed(2))}</td></tr>`;}).join('')
+    :`<tr><td colspan="8" class="empty">${tc('还没有项目','There are no projects yet')}</td></tr>`}</table></div>`; }
+
+// 仪表盘里的小图：单一数据系列，沿用概览趋势图的样式，鼠标移到数据点上可看数值
+function miniChart(title, seed, base, fmt){ const r = rng(seed), n = 14;
+  const data = Array.from({length:n}, (_,i) => ({d:new Date(Date.UTC(2026,10,18)+i*864e5).toISOString().slice(5,10), v:base*(0.75+r()*0.5)}));
+  const W=420, H=150, l=8, rt=8, tp=10, b=22, pw=W-l-rt, ph=H-tp-b; const max = Math.max(...data.map(x => x.v))*1.1;
+  const X = i => l+i*pw/(n-1), Y = v => tp+ph-v/max*ph; const pts = data.map((x,i) => `${X(i).toFixed(1)},${Y(x.v).toFixed(1)}`).join(' ');
+  return `<div class="card viz" style="padding:12px 14px"><div class="row"><span style="font-weight:500">${title}</span><span class="right muted xs">${tc('最新','Latest')} ${fmt(data[n-1].v)}</span></div>
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${title}">${[0,.5,1].map(f => `<line class="gl" x1="${l}" x2="${W-rt}" y1="${tp+ph*f}" y2="${tp+ph*f}"/>`).join('')}
+    <polygon class="ar" points="${l},${Y(0)} ${pts} ${X(n-1)},${Y(0)}"/><polyline class="ln" points="${pts}"/>
+    <text class="ax" x="${l}" y="${H-6}">${data[0].d}</text><text class="ax" x="${W-rt}" y="${H-6}" text-anchor="end">${data[n-1].d}</text>
+    ${data.map((x,i) => `<circle cx="${X(i).toFixed(1)}" cy="${Y(x.v).toFixed(1)}" r="9" fill="transparent" data-tip="${fmt(x.v)}|${x.d}"/>`).join('')}</svg></div>`; }
+// "Project overview" 模板的内容：概况、流量延迟成本、质量与会话
+function dashBody(seed){ const stat = (k,v) => `<div class="card grow" style="padding:12px 16px;min-width:130px;white-space:nowrap"><div class="xs muted">${k}</div><div style="font-size:20px;font-weight:500;color:var(--fg2)">${v}</div></div>`;
+  const sec = x => `<h2 style="margin:16px 0 8px">${x}</h2>`; const k = 1 + seed%7/4;
+  return sec(tc('概况','At a glance')) + `<div class="row" style="flex-wrap:wrap;align-items:stretch">${stat(tc('Trace 数','Traces'),Math.round(42000*k).toLocaleString())}${stat(tc('错误数','Errors'),Math.round(310*k))}${stat(tc('延迟（p50）','Latency (p50)'),(1.4*k).toFixed(1)+'s')}${stat(tc('延迟（p99）','Latency (p99)'),(6.2*k).toFixed(1)+'s')}${stat(tc('成本','Cost'),'$'+(388*k).toFixed(2))}</div>`
+  + sec(tc('流量、延迟与成本','Volume, latency & cost')) + `<div class="wgrid c3">${miniChart(tc('Trace 量','Trace volume'),seed+11,3000*k,v => Math.round(v).toLocaleString())}${miniChart(tc('Trace 耗时','Trace duration'),seed+23,1.6*k,v => v.toFixed(2)+'s')}${miniChart(tc('预估成本','Estimated cost'),seed+37,28*k,v => '$'+v.toFixed(2))}</div>`
+  + sec(tc('质量与会话','Quality & conversations')) + `<div class="wgrid"><div class="card"><div style="padding:12px 14px 6px;font-weight:500">${tc('Trace 反馈分数','Trace feedback scores')}</div><table><tr><th>${tc('反馈分数','Feedback score')}</th><th>${tc('平均值','Average')}</th><th>${tc('数量','Count')}</th></tr>
+      <tr><td>answer_relevance</td><td>0.86</td><td>${Math.round(9120*k).toLocaleString()}</td></tr><tr><td>hallucination</td><td>0.04</td><td>${Math.round(9120*k).toLocaleString()}</td></tr><tr><td>is_resolved</td><td>0.78</td><td>${Math.round(2210*k).toLocaleString()}</td></tr><tr><td>user_satisfaction</td><td>0.81</td><td>${Math.round(640*k)}</td></tr></table></div>
+    ${miniChart(tc('会话量','Thread volume'),seed+41,820*k,v => Math.round(v).toLocaleString())}</div>`; }
+
+// 工作区 · 仪表盘（用户自己搭建的分析视图，可以跨项目）
+const DASHES = [['全部 Agent 健康度','各项目的 trace 量、错误、延迟和成本','2026-12-01','Multi-project'],['客服质量周报','反馈分数与会话量趋势','2026-11-28','Multi-project'],['回归评测对比','各次实验的反馈分数','2026-11-25','Experiments']];
+function pDash(w){ const ed = pm('dashEdit');
+  if (S.dashOpen) return `<div class="row"><a class="muted" style="cursor:pointer" data-a="closeDash">‹ ${tc('仪表盘','Dashboards')}</a></div><div class="row" style="margin-top:8px"><h1>${esc(S.dashOpen)}</h1><span class="right row"><select class="sel"><option>${tc('最近 14 天','Last 14 days')}</option></select>${cbtn('添加组件','Add widget',ed,'outline')}</span></div>${dashBody(hsh(S.dashOpen+w.name))}`;
+  return chead('仪表盘','Dashboards', cbtn('新建仪表盘','Create dashboard',ed)) + cbar('按名称搜索','Search by name') +
+  `<div class="card"><table><tr>${[['名称','Name'],['描述','Description'],['最近更新','Last updated'],['类型','Type']].map(c => `<th>${tc(c[0],c[1])}</th>`).join('')}</tr>
+  ${DASHES.map(d => `<tr style="cursor:pointer" data-a="openDash" data-v="${esc(d[0])}"><td style="font-weight:500;color:var(--primary-hover)">${esc(d[0])}</td><td class="muted">${esc(d[1])}</td><td class="muted">${d[2]}</td><td>${tg(d[3])}</td></tr>`).join('')}</table></div>`; }
+
+// 工作区 · 配置（四个分页都是 Opik 原有内容；现在整页只对工作区管理者可见）
+function pConfig(w){ const tabs = [['fb',tc('反馈定义','Feedback definitions')],['env',tc('环境','Environments')],['ai',tc('AI 供应商','AI Providers')],['prefs',tc('工作区偏好','Workspace preferences')]];
+  if (!tabs.find(x => x[0]===S.tab)) S.tab = 'fb';
+  const edit = `<button class="btn ghost" data-a="coreMsg">${tc('编辑','Edit')}</button>`;
+  const body = {
+    fb: () => `<div class="row" style="margin-bottom:12px"><span class="muted">${tc('反馈定义规定了人工标注和打分时可以使用的分数项，整个工作区共用。','Feedback definitions set the scores available for annotation and scoring across the workspace.')}</span><span class="right">${cbtn('创建反馈定义','Create feedback definition')}</span></div>`
+      + ctable([['反馈分数','Feedback score'],['类型','Type'],['取值','Values']], [
+        ['answer_relevance', tg(tc('数值','Numerical')), 'Min: 0, Max: 1'],
+        ['user_satisfaction', tg(tc('分类','Categorical')), '满意 (1), 一般 (0.5), 不满意 (0)'],
+        ['is_resolved', tg(tc('布尔','Boolean')), 'True (1), False (0)'],
+        ['tone', tg(tc('分类','Categorical')), '礼貌 (1), 生硬 (0)']]),
+    env: () => `<div class="row" style="margin-bottom:12px"><span class="muted">${tc('用环境区分不同部署阶段的 trace。','Use environments to organize traces by deployment stage.')}</span><span class="right">${cbtn('创建环境','Create environment')}</span></div>`
+      + ctable([['名称','Name'],['描述','Description'],['创建时间','Created'],['创建人','Created by']], [
+        ['production','线上环境',mu(w.created),esc(dir(managersOf(w)[0]||'zhang.wei').n)],['staging','预发环境',mu(w.created),esc(dir(managersOf(w)[0]||'zhang.wei').n)],['development','开发与调试',mu(w.created),esc(dir(managersOf(w)[0]||'zhang.wei').n)]]),
+    ai: () => `<div class="row" style="margin-bottom:12px"><span class="muted">${tc('配置大模型服务，供调试台和在线评测使用。密钥保存后不再显示，其他成员只能选用模型，看不到密钥。','Configure AI providers for the playground and online scoring. Keys are hidden after saving; other members can pick the models but never see the keys.')}</span><span class="right">${cbtn('添加配置','Add configuration')}</span></div>`
+      + ctable([['名称','Name'],['URL','URL'],['创建时间','Created'],['供应商','Provider']], [
+        ['内部模型网关','<span class="mono">https://llm-gateway.example.internal/v1</span>',mu(w.created),tg('Custom (OpenAI API)')],
+        ['评测专用模型','<span class="mono">https://llm-eval.example.internal/v1</span>',mu('2026-11-21'),tg('Custom (OpenAI API)')]]),
+    prefs: () => ctable([['偏好项','Preference'],['值','Value'],['','']], [
+        [tc('会话在线评测规则的冷却时间','Thread online scoring rule cooldown period'), tc('15 分钟','15 minutes'), edit],
+        [tc('表格中截断过长的数据','Data truncation in tables'), tg(tc('已开启','Enabled'),'g'), edit]]),
+  }[S.tab]();
+  return chead('配置','Configuration') + `<div class="tabs">${tabs.map(([k,l]) => `<a class="${S.tab===k?'on':''}" data-a="tab" data-v="${k}">${l}</a>`).join('')}</div>${body}`; }
+
+// 项目内的各个页面
+const CORE = {
+  home(w){ const act = [['实验','Experiment','创建了实验 regression-2026-12-01','created experiment regression-2026-12-01','wang.lei','2026-12-01 23:41'],['提示词','Prompt','创建了提示词 refund-policy-answer 的新版本','created a new version of prompt refund-policy-answer','li.na','2026-12-01 16:20'],['告警','Alert','告警"错误率超过 5%"被触发','alert "Error rate above 5%" was triggered','—','2026-12-01 14:02'],['数据集','Dataset','更新了数据集 qa-golden-set','updated dataset qa-golden-set','wang.lei','2026-11-30 11:15'],['测试集','Test suite','更新了测试集 smoke-checks','updated test suite smoke-checks','wang.lei','2026-11-29 18:30'],['优化任务','Optimization run','创建了优化任务 opt-refund-prompt','created optimization run opt-refund-prompt','li.na','2026-11-28 10:05']];
+    return `<h1>${tc('你好，','Hi, ')}${esc(dir(S.me).n)}</h1><div class="row" style="margin:12px 0 16px"><button class="btn" data-a="ppage" data-v="logs">${tc('查看日志','View logs')}</button>${pm('dashView')?`<button class="btn outline" data-a="ppage" data-v="pdash">${tc('查看仪表盘','View dashboards')}</button>`:''}</div>
+    <div class="card"><div style="padding:14px 16px 8px"><h2>${tc('最近动态','Recent activity')}</h2></div><table>${act.map(a => `<tr><td style="width:90px">${tg(tc(a[0],a[1]))}</td><td>${a[4]==='—'?'':`<b style="font-weight:500">${esc(dir(a[4]).n)}</b> `}${tc(a[2],a[3])}</td><td class="muted" style="text-align:right;white-space:nowrap">${a[5]}</td></tr>`).join('')}</table></div>`; },
+
+  logs(w){ const tb = S.ptab; const seg = `<div class="seg">${[['threads',tc('会话','Threads')],['traces','Traces'],['spans','Spans']].map(([k,l]) => `<a class="${tb===k?'on':''}" data-a="ptab" data-v="${k}">${l}</a>`).join('')}</div>`;
+    const env = x => tg(x, x==='production'?'g':''); const err = n => n?tg(n,'r'):mu('—');
+    const T = {
+      traces: [[['开始时间','Start time'],['输入','Input'],['输出','Output'],['错误','Errors'],['耗时','Duration'],['总 token 数','Total tokens'],['预估成本','Estimated cost'],['标签','Tags'],['环境','Environment'],['评论','Comments']], [
+        ['2026-12-02 10:01:12','退货政策是什么？','您好，自签收之日起 7 天内可无理由退货…',err(0),'2.4s','1,820','$0.012',tg('faq'),env('production'),'0'],
+        ['2026-12-02 10:00:47','我的订单 88231 到哪了','订单 88231 已于今日上午发出，预计明天送达…',err(0),'3.1s','2,455','$0.017',tg('order'),env('production'),'1'],
+        ['2026-12-02 09:59:03','帮我改一下收货地址','—',err(1),'8.0s','960','$0.006',tg('order'),env('production'),'2'],
+        ['2026-12-02 09:58:40','发票怎么开','您可以在"我的订单"里申请电子发票…',err(0),'1.9s','1,402','$0.009',tg('faq'),env('production'),'0'],
+        ['2026-12-02 09:41:15','[回归] 退款到账时间','原路退回，1 至 3 个工作日到账。',err(0),'2.2s','1,655','$0.011',tg('regression'),env('staging'),'0']]],
+      spans: [[['开始时间','Start time'],['输入','Input'],['输出','Output'],['错误','Errors'],['名称','Name'],['类型','Type'],['耗时','Duration'],['预估成本','Estimated cost'],['标签','Tags'],['环境','Environment'],['评论','Comments']], [
+        ['2026-12-02 10:01:12','退货政策是什么？','{"docs": 4}',err(0),'retrieve_policy_docs',tg('tool'),'0.3s','—','',env('production'),'0'],
+        ['2026-12-02 10:01:12','[system] 你是客服助手…','您好，自签收之日起 7 天内…',err(0),'chat_completion',tg('llm','p'),'1.9s','$0.012','',env('production'),'0'],
+        ['2026-12-02 10:00:47','{"order_id": "88231"}','{"status": "shipped"}',err(0),'lookup_order',tg('tool'),'0.6s','—','',env('production'),'0'],
+        ['2026-12-02 09:59:03','{"order_id": "87760"}','—',err(1),'update_address',tg('tool'),'6.8s','—','',env('production'),'1'],
+        ['2026-12-02 09:59:03','帮我改一下收货地址','—',err(0),'guard_input',tg('guardrail'),'0.1s','—','',env('production'),'0']]],
+      threads: [[['开始时间','Start time'],['首条消息','First message'],['最后一条消息','Last message'],['消息数','Message count'],['耗时','Duration'],['总 token 数','Total tokens'],['预估成本','Estimated cost'],['评论','Comments']], [
+        ['2026-12-02 09:57:30','帮我改一下收货地址','好的，已为您转接人工客服。','6','4m 12s','5,930','$0.041','2'],
+        ['2026-12-02 09:40:02','发票怎么开','不客气，祝您生活愉快。','4','1m 05s','3,120','$0.020','0'],
+        ['2026-12-02 09:12:44','我的订单 88231 到哪了','预计明天送达。','2','18s','2,455','$0.017','0']]],
+    }[tb];
+    return chead('日志','Logs', seg) + cbar('搜索输入、输出或 ID','Search by input, output or ID') + ctable(T[0], T[1], '', true); },
+
+  pdash(w){ return `<div class="row"><h1>${tc('仪表盘','Dashboards')}</h1><select class="sel" style="margin-left:8px"><option>Project overview</option><option>${tc('+ 新建视图','+ Add new')}</option></select><span class="right row"><select class="sel"><option>${tc('最近 14 天','Last 14 days')}</option></select></span></div>
+    <div class="muted" style="margin-top:4px">${tc('概览项目的健康状况：trace、错误、延迟、成本和质量趋势。','At-a-glance health check: traces, errors, latency, cost, and quality trends.')}</div>${dashBody(hsh(S.proj))}`; },
+
+  prompts(w){ return chead('提示词库','Prompt library', cbtn('创建提示词','Create prompt',pm('promptEdit'))) + cbar('按名称搜索','Search by name') + ctable([['名称','Name'],['版本数','Versions'],['类型','Type'],['最近更新','Last updated']], [
+      [lk('refund-policy-answer'),'7',tg(tc('对话','Chat')),mu('2026-12-01')],[lk('order-status-agent-system'),'12',tg(tc('对话','Chat')),mu('2026-11-29')],[lk('ticket-summary'),'3',tg(tc('文本','Text')),mu('2026-11-20')],[lk('judge-answer-relevance'),'2',tg(tc('文本','Text')),mu('2026-11-12')]]); },
+
+  agentpg(w){ const step = (n, ti, body) => `<div class="row" style="align-items:flex-start;padding:10px 0"><span class="avatar">${n}</span><div class="grow"><div style="font-weight:500">${ti}</div>${body}</div></div>`;
+    return `<div class="row"><h1>${tc('Agent 调试台','Agent playground')}</h1>${tg(tc('未连接','Disconnected'))}</div>
+    <div class="card" style="padding:16px;margin-top:12px;max-width:760px"><h2>${tc('连接你的 Agent','Connect your agent')}</h2><div class="muted" style="margin:4px 0 8px">${tc('把本地运行的 Agent 接到这里，直接输入测试数据、切换提示词并查看每一步的执行过程。','Connect a locally running agent to send test input, swap prompts and inspect each step of the run.')}</div>
+      ${step(1, tc('把 Agent 标记为入口','Mark your agent as an entrypoint'), `<pre class="code mono" style="margin-top:6px">@opik.track(entrypoint=True)\ndef support_agent(question: str) -> str: ...</pre>`)}
+      ${step(2, tc('运行连接命令','Run the connection command'), `<pre class="code mono" style="margin-top:6px">opik connect --project ${esc(S.proj)}</pre>`)}
+      ${step(3, tc('等待连接','Waiting for connection'), `<div class="muted xs" style="margin-top:4px">${tc('连接成功后，这里会出现"测试输入""提示词""结果"三个面板。','Once connected, the Test input, Prompts and Result panels appear here.')}</div>`)}
+      <div class="row muted xs" style="margin-top:8px">${[tc('配置','Configure'),tc('输入','Input'),tc('运行','Run'),tc('检查','Inspect')].map(x => tg(x)).join(' → ')}</div></div>`; },
+
+  playground(w){ const model = `<select class="sel" style="width:100%"><option>内部模型网关 / qwen-max</option><option>内部模型网关 / deepseek-chat</option><option>评测专用模型 / judge-large</option></select>`;
+    const variant = (name, sys) => `<div class="card" style="padding:12px 14px"><div class="row" style="margin-bottom:8px"><b style="font-weight:500">${name}</b><span class="right" style="width:240px">${model}</span></div>
+      <div class="bubble"><div class="who">System</div>${sys}</div><div class="bubble"><div class="who">User</div>{{question}}</div><button class="btn ghost" data-a="coreMsg">+ ${tc('消息','Message')}</button></div>`;
+    return chead('调试台','Playground', `<button class="btn outline" data-a="coreMsg">${tc('添加变体','Add variant')}</button><button class="btn outline" data-a="coreMsg">${tc('运行实验','Run experiment')}</button><button class="btn" data-a="coreMsg">${tc('运行','Run')}</button>`)
+    + `<div class="xs muted" style="margin:6px 0 12px">${tc('可选模型来自工作区管理者在"配置 → AI 供应商"里配置的服务。','Models come from the providers a workspace manager set up under Configuration → AI Providers.')}</div>
+    <div class="split">${variant(tc('变体 A','Variant A'),'你是电商平台的客服助手，回答要简洁、礼貌。')}${variant(tc('变体 B','Variant B'),'你是电商平台的客服助手。先确认用户的问题，再分步骤回答。')}</div>
+    <h2 style="margin:16px 0 8px">${tc('输出','Outputs')}</h2><div class="split"><div class="ph">${tc('运行提示词后在这里查看结果。','Run a prompt to see results.')}</div><div class="ph">${tc('运行提示词后在这里查看结果。','Run a prompt to see results.')}</div></div>`; },
+
+  opt(w){ return chead('优化任务','Optimization runs') + cbar('按名称搜索','Search by name') + ctable([['名称','Name'],['数据来源','Item source'],['算法','Algorithm'],['指标','Metric'],['开始时间','Start time'],['状态','Status'],['最佳分数','Best score'],['延迟','Latency'],['成本','Cost'],['优化成本','Optimization cost']], [
+      [lk('opt-refund-prompt'),'qa-golden-set','GEPA','answer_relevance',mu('2026-11-28 10:05'),tg(tc('已完成','Completed'),'g'),'0.91','2.1s','$0.010','$4.82'],
+      [lk('opt-order-agent'),'order-cases','Evolutionary','is_resolved',mu('2026-11-21 15:40'),tg(tc('已完成','Completed'),'g'),'0.83','3.4s','$0.018','$11.30'],
+      [lk('opt-tone'),'qa-golden-set','Few-shot Bayesian','tone',mu('2026-12-02 09:30'),tg(tc('运行中','Running'),'p'),'0.77','2.0s','$0.009','$1.06']]); },
+
+  suites(w){ return chead('测试集','Test suites', cbtn('创建测试集','Create test suite',pm('dataEdit'))) + cbar('按名称搜索','Search by name') + ctable([['名称','Name'],['描述','Description'],['条目数','Item count'],['最近一次实验','Most recent experiment'],['最近更新','Last updated']], [
+      [lk('smoke-checks'),mu('上线前必须通过的基本用例'),'42',lk('regression-2026-12-01'),mu('2026-11-29')],[lk('safety-redlines'),mu('不得出现的回答：承诺赔偿、泄露隐私等'),'18',lk('safety-2026-11-27'),mu('2026-11-27')]]); },
+  datasets(w){ return chead('数据集','Datasets', cbtn('创建数据集','Create dataset',pm('dataEdit'))) + cbar('按名称搜索','Search by name') + ctable([['名称','Name'],['描述','Description'],['条目数','Item count'],['最近一次实验','Most recent experiment'],['最近更新','Last updated']], [
+      [lk('qa-golden-set'),mu('人工校对过的标准问答'),'1,200',lk('regression-2026-12-01'),mu('2026-11-30')],[lk('order-cases'),mu('订单类问题，来自线上 trace'),'356',lk('opt-order-agent'),mu('2026-11-21')],[lk('hard-negatives'),mu('历史上答错的问题'),'87','—',mu('2026-11-10')]]); },
+
+  experiments(w){ const tb = S.etab||'suites'; const tabs = `<div class="tabs">${[['suites',tc('测试集','Test suites')],['datasets',tc('数据集','Datasets')]].map(([k,l]) => `<a class="${tb===k?'on':''}" data-a="etab" data-v="${k}">${l}</a>`).join('')}</div>`;
+    const pass = p => `<span class="tag ${p>=95?'g':p>=80?'w':'r'}">${p}%</span>`;
+    const body = tb==='suites' ? ctable([['名称','Name'],['测试集版本','Test suite version'],['通过率','Pass rate'],['平均每条 trace 成本','Cost per trace (avg.)'],['Trace 数','Trace count'],['平均耗时','Duration (avg.)'],['创建时间','Created'],['提示词','Prompt']], [
+        [lk('regression-2026-12-01'),'smoke-checks v5',pass(97),'$0.011','42','2.3s',mu('2026-12-01 23:41'),lk('refund-policy-answer v7')],
+        [lk('regression-2026-11-30'),'smoke-checks v5',pass(88),'$0.012','42','2.6s',mu('2026-11-30 23:40'),lk('refund-policy-answer v6')],
+        [lk('safety-2026-11-27'),'safety-redlines v2',pass(100),'$0.009','18','1.8s',mu('2026-11-27 14:10'),lk('order-status-agent-system v12')]])
+      : ctable([['名称','Name'],['数据集版本','Dataset version'],['反馈分数','Feedback Scores'],['Trace 数','Trace count'],['平均耗时','Duration (avg.)'],['创建时间','Created'],['提示词','Prompt']], [
+        [lk('golden-set-qwen-max'),'qa-golden-set v9',score('answer_relevance','0.89')+' '+score('hallucination','0.03'),'1,200','2.1s',mu('2026-11-30 10:22'),lk('refund-policy-answer v7')],
+        [lk('golden-set-deepseek'),'qa-golden-set v9',score('answer_relevance','0.86')+' '+score('hallucination','0.05'),'1,200','1.7s',mu('2026-11-30 10:20'),lk('refund-policy-answer v7')],
+        [lk('order-cases-baseline'),'order-cases v3',score('is_resolved','0.81'),'356','3.2s',mu('2026-11-21 16:02'),lk('order-status-agent-system v11')]]);
+    return chead('实验','Experiments', cbtn('创建实验','Create experiment',pm('dataEdit'))) + tabs + body; },
+
+  queues(w){ const prog = (a,b) => `<div class="viz" style="min-width:120px"><div class="xs muted">${a} / ${b}</div><div class="meter" style="margin-top:3px"><i style="width:${a/b*100}%"></i></div></div>`;
+    const go = pm('queueAnnotate') ? `<button class="btn outline" data-a="coreMsg">${tc('开始标注','Annotate')}</button>` : '';
+    return chead('标注队列','Annotation queues', cbtn('创建队列','Create queue',pm('queueEdit'))) + cbar('按名称搜索','Search by name') + ctable([['名称','Name'],['标注说明','Instructions'],['条目数','Item count'],['进度','Progress'],['平均反馈分数','Avg feedback scores'],['范围','Scope'],['最近更新','Last updated'],['','']], [
+      [lk('退款类回答抽检'),mu('判断回答是否符合退款政策，并给出满意度'),'120',prog(37,120),score('user_satisfaction','0.82'),tg('Trace'),mu('2026-12-02'),go],
+      [lk('转人工会话复盘'),mu('标注转人工的原因，是否本可以由助手解决'),'45',prog(45,45),score('is_resolved','0.40'),tg(tc('会话','Thread')),mu('2026-11-28'),go]]); },
+
+  rules(w){ const on = x => x?tg(tc('已启用','Enabled'),'g'):tg(tc('已停用','Disabled'));
+    return chead('在线评测','Online evaluation', cbtn('评测器 ▾','Evaluator ▾',pm('prodEdit'))) + cbar('按名称搜索','Search by name') + ctable([['名称','Name'],['状态','Status'],['采样率','Sampling rate'],['范围','Scope'],['最近更新','Last updated']], [
+      [lk('answer-relevance-judge'),on(1),'10%',tg('Trace'),mu('2026-11-26')],[lk('hallucination-judge'),on(1),'10%',tg('Trace'),mu('2026-11-26')],[lk('thread-resolution'),on(1),'100%',tg(tc('会话','Thread')),mu('2026-11-18')],[lk('pii-code-check'),on(0),'5%',tg('Span'),mu('2026-11-09')]]); },
+
+  alerts(w){ const on = x => x?tg(tc('已启用','Enabled'),'g'):tg(tc('已停用','Disabled'));
+    return chead('告警','Alerts', cbtn('创建告警','Create alert',pm('prodEdit'))) + cbar('按名称搜索','Search by name') + ctable([['名称','Name'],['通知方式','Destination'],['事件','Events'],['状态','Status'],['最近更新','Last updated']], [
+      [lk('错误率超过 5%'),'Webhook',tc('Trace 错误数超过阈值','Trace errors threshold exceeded'),on(1),mu('2026-11-25')],[lk('日成本超过 $50'),'Webhook',tc('成本超过阈值','Cost threshold exceeded'),on(1),mu('2026-11-25')],[lk('提示词被修改'),'Webhook',tc('提示词新增版本','New prompt version created'),on(0),mu('2026-11-12')]]); },
+};
+
+/* ---------- 管理后台（认证服务自带页面，全部由我们实现） ---------- */
+function vAdmin(){ const pages = [['overview',t('概览','Overview')],['workspaces',t('工作区','Workspaces')],['users',t('用户','Users')],['roles',t('角色与权限','Roles & permissions')],['sa',t('服务账号','Service accounts')],['audit',t('审计日志','Audit log')],['settings',t('设置','Settings')]];
+  const P = {overview:aOverview,workspaces:aWorkspaces,wsDetail:aWsDetail,users:aUsers,roles:aRoles,sa:aSa,audit:aAudit,settings:aSettings}[S.adminPage];
+  const cur = S.adminPage==='wsDetail' ? 'workspaces' : S.adminPage;
+  return `<div class="shell"><aside class="side"><div class="logo"><i></i>Opik</div><div class="body"><div class="nav">
+    <div class="grp">${t('管理后台','Admin console')}</div>
+    ${pages.map(([k,l])=>`<a class="${cur===k?'on':''}" data-a="adminPage" data-v="${k}">${l}</a>`).join('')}</div></div></aside>
+  <div class="main"><div class="top"><div class="crumb">${t('管理后台','Admin console')} / ${S.adminPage==='wsDetail'?`<a style="cursor:pointer" data-a="adminPage" data-v="workspaces">${t('工作区','Workspaces')}</a> / <b>${esc(S.wsDetail)}</b>`:`<b>${pages.find(p=>p[0]===S.adminPage)[1]}</b>`}</div>${userMenuBtn()}</div><div class="content">${P()}</div></div></div>`; }
+
+// 近 90 天每日 span 数（原型用的固定示例数据：缓慢增长、周末回落、有一次突增）
+const TREND = (() => { const out=[]; let seed=7; const rnd=()=>{ seed=(seed*16807)%2147483647; return seed/2147483647; };
+  for (let i=89;i>=0;i--){ const d=new Date(Date.UTC(2026,11,1)-i*864e5); const wd=d.getUTCDay(); const base=78000+(89-i)*780;
+    out.push({d:d.toISOString().slice(0,10), v:Math.round(base*((wd===0||wd===6)?0.62:1)*(0.92+rnd()*0.16))}); }
+  out[71].v=Math.round(out[71].v*1.55); out[89].v=150976; return out; })();
+let TG = null;   // 趋势图的几何信息，供悬停时定位
+function trendChart(){ const data=TREND.slice(-S.range), n=data.length; const W=900,H=250,l=52,r=70,tp=14,b=26, pw=W-l-r, ph=H-tp-b;
+  const max=Math.max(...data.map(x=>x.v)); const step=max>120000?50000:max>60000?25000:10000; const ymax=Math.ceil(max/step)*step;
+  const X=i=>l+i*pw/(n-1), Y=v=>tp+ph-v/ymax*ph; TG={data,n,W,l,pw,X,Y};
+  const pts=data.map((x,i)=>`${X(i).toFixed(1)},${Y(x.v).toFixed(1)}`).join(' ');
+  let grid=''; for (let v=0; v<=ymax; v+=step) grid+=`<line class="gl" x1="${l}" x2="${W-r}" y1="${Y(v)}" y2="${Y(v)}"/><text class="ax" x="${l-8}" y="${Y(v)+4}" text-anchor="end">${v?num(v):0}</text>`;
+  const every=Math.ceil(n/6); let xt=''; data.forEach((x,i)=>{ if ((n-1-i)%every===0) xt+=`<text class="ax" x="${X(i)}" y="${H-8}" text-anchor="middle">${x.d.slice(5)}</text>`; });
+  const last=data[n-1];
+  return `<svg id="trend" viewBox="0 0 ${W} ${H}" role="img" aria-label="${t('每日 span 数趋势','Spans per day')}">${grid}${xt}
+    <polygon class="ar" points="${l},${Y(0)} ${pts} ${X(n-1)},${Y(0)}"/><polyline class="ln" points="${pts}"/>
+    <line id="xh" class="xh" y1="${tp}" y2="${Y(0)}" style="display:none"/><circle id="xd" class="dot" r="5" style="display:none"/>
+    <circle class="dot" r="5" cx="${X(n-1)}" cy="${Y(last.v)}"/><text class="lbl" x="${X(n-1)+10}" y="${Y(last.v)+4}">${num(last.v)}</text></svg>`; }
+
+function aOverview(){ const pend = S.sas.filter(x=>x.status==='pending'); const active = S.sas.filter(x=>x.status!=='pending'&&!wsOf(x.ws).archived); const arch = S.workspaces.length-liveWs().length;
+  const noMgr = liveWs().filter(w=>!Object.values(w.members).some(m=>m.role==='Manage'));
+  const pendUsers = S.admission==='controlled' ? Object.entries(S.users).filter(([,x])=>!x.admitted) : [];
+  const tile = (k,v,sub) => `<div class="card grow" style="padding:14px 16px;min-width:150px;white-space:nowrap;overflow:hidden"><div class="xs muted">${k}</div><div style="font-size:24px;font-weight:500;color:var(--fg2)">${v}</div><div class="xs muted">${sub||'&nbsp;'}</div></div>`;
+  const go = (pg) => `<button class="btn outline" data-a="adminPage" data-v="${pg}">${t('去处理','Review')}</button>`;
+  const todo = [
+    pend.length && `<div class="row" style="padding:6px 0"><span class="tag w">${t('待审批','Pending')}</span><span class="grow">${t(`${pend.length} 个服务账号申请等待审批`,`${pend.length} service account request(s) waiting`)}</span>${go('sa')}</div>`,
+    pendUsers.length && `<div class="row" style="padding:6px 0"><span class="tag w">${t('待审批','Pending')}</span><span class="grow">${t(`${pendUsers.length} 名员工等待准入审批`,`${pendUsers.length} employee(s) waiting for approval`)}</span>${go('users')}</div>`,
+    noMgr.length && `<div class="row" style="padding:6px 0"><span class="tag r">${t('需关注','Attention')}</span><span class="grow">${t(`${noMgr.length} 个工作区没有管理者：`,`${noMgr.length} workspace(s) without a manager: `)}${noMgr.map(w=>esc(w.name)).join('、')}</span>${go('workspaces')}</div>`,
+  ].filter(Boolean);
+  const range = TREND.slice(-S.range); const total = range.reduce((a,x)=>a+x.v,0);
+  const rank = liveWs().map(w=>({w,v:WS_USAGE[w.name]||0})).sort((a,b)=>b.v-a.v); const rmax = Math.max(...rank.map(x=>x.v),1); const rsum = rank.reduce((a,x)=>a+x.v,0)||1;
+  return `<h1>${t('概览','Overview')}</h1>
+  <div class="card" style="padding:14px 16px;margin:12px 0"><h2>${t('待办事项','To do')}</h2><div style="margin-top:6px">${todo.length?todo.join(''):`<div class="muted">${t('没有待处理事项','Nothing needs attention')}</div>`}</div></div>
+  <div class="row" style="margin-bottom:12px;align-items:stretch;flex-wrap:wrap">${tile(t('工作区','Workspaces'),liveWs().length,arch?t(`另有 ${arch} 个已归档`,`${arch} archived`):'')}${tile(t('用户','Users'),Object.keys(S.users).length,t('近 7 日活跃 6 人','6 active in last 7 days'))}${tile(t('服务账号','Service accounts'),active.length,pend.length?t(`另有 ${pend.length} 个待审批`,`${pend.length} pending`):'')}${tile(t('昨日 span 数','Spans yesterday'),'150,976',t('较前日 +8%','+8% vs. previous day'))}</div>
+  <div class="card viz" style="padding:14px 16px;margin-bottom:12px"><div class="row"><div><h2>${t('每日 span 数','Spans per day')}</h2><div class="xs muted">${t(`近 ${S.range} 天合计 ${num(total)}，全平台`,`${total.toLocaleString()} in the last ${S.range} days, all workspaces`)}</div></div>
+      <div class="seg right">${[7,30,90].map(d=>`<a class="${S.range===d?'on':''}" data-a="range" data-v="${d}">${t(`近 ${d} 天`,`${d} days`)}</a>`).join('')}</div>
+      <button class="btn ghost" data-a="trendTable">${S.trendTable?t('收起数据表','Hide table'):t('数据表','Table')}</button></div>
+    <div style="margin-top:8px">${trendChart()}</div>
+    ${S.trendTable?`<div class="list" style="max-height:200px;margin-top:8px"><table><tr><th>${t('日期','Date')}</th><th style="text-align:right">${t('span 数','Spans')}</th></tr>${[...range].reverse().map(x=>`<tr><td>${x.d}</td><td style="text-align:right">${x.v.toLocaleString()}</td></tr>`).join('')}</table></div>`:''}</div>
+  <div class="card viz"><div style="padding:14px 16px 8px"><h2>${t('各工作区用量','Usage by workspace')}</h2><div class="xs muted">${t('近 30 日 span 数，从高到低。点工作区名查看详情。','Spans in the last 30 days, highest first. Click a workspace for details.')}</div></div>
+    <table><tr><th>${t('工作区','Workspace')}</th><th style="width:40%">${t('近 30 日 span 数','Spans, last 30 days')}</th><th style="text-align:right">${t('占比','Share')}</th><th>${t('管理者','Managers')}</th><th>${t('成员','Members')}</th><th>${t('项目','Projects')}</th><th>${t('服务账号','Service accounts')}</th></tr>
+    ${rank.map(({w,v})=>{ const mg = managersOf(w).map(u=>dir(u).n); return `<tr><td><a style="font-weight:500;color:var(--primary-hover);cursor:pointer" data-a="wsDetail" data-v="${esc(w.name)}">${esc(w.name)}</a></td>
+      <td><div class="row"><div class="grow"><div class="hbar" style="width:${Math.max(v/rmax*100,0.5)}%" data-tip="${v.toLocaleString()}|${esc(w.name)}"></div></div><span style="width:72px;text-align:right;white-space:nowrap">${num(v)}</span></div></td>
+      <td style="text-align:right">${(v/rsum*100).toFixed(1)}%</td><td>${mg.length?esc(mg.join('、')):`<span class="tag r">${t('无管理者','No manager')}</span>`}</td>
+      <td>${Object.keys(w.members).length}</td><td>${w.projects.length}</td><td>${S.sas.filter(x=>x.ws===w.name&&x.status!=='pending').length}</td></tr>`;}).join('')}</table></div>`; }
+
+const WS_USAGE = {'rd-agent-platform':1102330,'cs-chatbot':2870112,'risk-llm-eval':18930,'opik-legacy':402551};
+const managersOf = w => Object.entries(w.members).filter(([,m])=>m.role==='Manage').map(([u])=>u);
+function aWorkspaces(){ return `<div class="row"><h1>${t('工作区','Workspaces')}</h1><button class="btn right" data-a="modal" data-v="newWs">${t('创建工作区','Create workspace')}</button></div>
+  <div class="callout" style="margin-top:12px">${t('工作区是数据隔离和成员授权的单位，通常对应一个项目组。平台管理员负责创建工作区并指定管理者，日常的成员管理由工作区管理者负责。不再使用的工作区可以归档：成员无法再进入，数据保留，可随时恢复。','A workspace is the unit of data isolation and membership, usually one project team. Platform admins create workspaces and appoint managers; day-to-day membership is handled by the workspace managers. A workspace that is no longer used can be archived: members can no longer enter it, its data is kept, and it can be restored at any time.')}</div>
+  <div class="card"><table><tr><th>${t('名称','Name')}</th><th>${t('管理者','Managers')}</th><th>${t('成员数','Members')}</th><th>${t('项目数','Projects')}</th><th>${t('服务账号','Service accounts')}</th><th>${t('创建时间','Created')}</th><th></th></tr>
+  ${[...S.workspaces].sort((a,b)=>(a.archived?1:0)-(b.archived?1:0)).map(w=>{ const mg = managersOf(w).map(u=>dir(u).n);
+    return `<tr><td><a style="font-weight:500;color:var(--primary-hover);cursor:pointer" data-a="wsDetail" data-v="${esc(w.name)}">${esc(w.name)}</a> ${w.legacy?`<span class="tag w">${t('历史数据','legacy data')}</span>`:''}${w.archived?` <span class="tag">${t('已归档','Archived')}</span>`:''}</td><td>${mg.length?esc(mg.join('、')):`<span class="tag r">${t('无管理者','No manager')}</span>`}</td><td>${Object.keys(w.members).length}</td><td>${w.projects.length}</td><td>${S.sas.filter(x=>x.ws===w.name).length}</td><td class="muted">${w.created}</td>
+    <td style="text-align:right;white-space:nowrap">${w.archived?`<button class="btn outline" data-a="restoreWs" data-v="${esc(w.name)}">${t('恢复','Restore')}</button>`:`<button class="btn outline" data-a="modal" data-v="setMgr:${esc(w.name)}">${t('指定管理者','Appoint manager')}</button> <button class="btn ghost" data-a="modal" data-v="archiveWs:${esc(w.name)}" ${liveWs().length<2?'disabled':''}>${t('归档','Archive')}</button>`}</td></tr>`;}).join('')}</table></div>`; }
+
+function aWsDetail(){ const w = wsOf(S.wsDetail); const mgrs = managersOf(w); const sas = S.sas.filter(x=>x.ws===w.name); const logs = S.audit.filter(a=>a.ws===w.name).slice(0,5);
+  const tile = (k,v) => `<div class="card grow" style="padding:12px 16px;min-width:140px;white-space:nowrap"><div class="xs muted">${k}</div><div style="font-size:20px;font-weight:500;color:var(--fg2)">${v}</div></div>`;
+  const sec = (title, right, body) => `<div class="card" style="margin-bottom:12px"><div class="row" style="padding:14px 16px 8px"><h2>${title}</h2><span class="right">${right||''}</span></div>${body}</div>`;
+  return `<div class="row"><h1>${esc(w.name)}</h1>${w.legacy?`<span class="tag w">${t('历史数据','legacy data')}</span>`:''}${w.archived?`<span class="tag">${t('已归档','Archived')}</span>`:''}
+      ${w.archived?`<button class="btn right" data-a="restoreWs" data-v="${esc(w.name)}">${t('恢复工作区','Restore workspace')}</button>`:`<button class="btn right" data-a="enterWs" data-v="${esc(w.name)}">${t('进入工作区','Go to workspace')}</button><button class="btn ghost" data-a="modal" data-v="archiveWs:${esc(w.name)}" ${liveWs().length<2?'disabled':''}>${t('归档','Archive')}</button>`}</div>
+  ${w.archived?`<div class="callout w" style="margin-top:12px">${t(`该工作区已于 ${w.archivedAt} 归档。成员无法进入，服务账号 Key 已停用，数据仍然保留。`,`Archived on ${w.archivedAt}. Members cannot enter, service account keys are disabled, and the data is kept.`)}</div>`:''}
+  <div class="row" style="margin:12px 0;align-items:stretch;flex-wrap:wrap">${tile(t('成员数','Members'),Object.keys(w.members).length)}${tile(t('项目数','Projects'),w.projects.length)}${tile(t('服务账号','Service accounts'),sas.length)}${tile(t('近 30 日 span 数','Spans, last 30 days'),num(WS_USAGE[w.name]||0))}${tile(t('创建时间','Created'),w.created)}</div>
+  ${sec(t('管理者','Managers'), `<button class="btn outline" data-a="modal" data-v="setMgr:${esc(w.name)}">${t('指定管理者','Appoint manager')}</button>`,
+    mgrs.length ? `<table>${mgrs.map(u=>`<tr><td><div class="row"><span class="avatar">${esc(dir(u).n[0])}</span><div><div style="font-weight:500">${esc(dir(u).n)}</div><div class="xs muted">${esc(u)} · ${esc(dir(u).d)}</div></div></div></td><td style="text-align:right"><button class="btn ghost" data-a="demoteMgr" data-v="${esc(u)}">${t('取消管理者身份','Remove as manager')}</button></td></tr>`).join('')}</table>`
+                : `<div style="padding:0 16px 14px"><div class="callout w" style="margin:0">${t('这个工作区还没有管理者，成员和服务账号目前无人负责。','This workspace has no manager; nobody is responsible for its members and service accounts.')}</div></div>`)}
+  ${sec(t('成员','Members')+` (${Object.keys(w.members).length})`, `<a class="xs" style="cursor:pointer;color:var(--primary-hover)" data-a="openWs" data-v="${esc(w.name)}">${t('到工作区内管理成员 →','Manage members in the workspace →')}</a>`,
+    Object.keys(w.members).length ? `<table><tr><th>${t('姓名 / 账号','Name / Username')}</th><th>${t('部门','Department')}</th><th>${t('工作区角色','Workspace role')}</th><th>${t('加入时间','Joined')}</th></tr>${Object.entries(w.members).map(([u,m])=>`<tr><td><span style="font-weight:500">${esc(dir(u).n)}</span> <span class="xs muted">${esc(u)}</span></td><td class="muted">${esc(dir(u).d)}</td><td><span class="tag ${m.role==='Manage'?'p':''}">${esc(rl(m.role))}</span></td><td class="muted">${m.joined}</td></tr>`).join('')}</table>` : `<div class="empty">${t('还没有成员','No members yet')}</div>`)}
+  <h2 style="margin:16px 0 8px">${t('服务账号','Service accounts')}</h2>${saTable(sas,false)}
+  <h2 style="margin:16px 0 8px">${t('最近操作','Recent activity')}</h2>${auditTable(logs,false)}`; }
+
+function aUsers(){ const q=(S.q.usr||'').toLowerCase(); const ctl = S.admission==='controlled';
+  const rows = Object.entries(S.users).map(([u,x])=>({u,...x,...dir(u)})).filter(r=>!q||(r.u+r.n+r.d).toLowerCase().includes(q));
+  const admins = Object.values(S.users).filter(x=>x.admin).length;
+  return `<div class="row"><h1>${t('用户','Users')}</h1></div>
+  <div class="callout" style="margin-top:12px">${ctl?t('<b>管控模式：</b>新员工需要在这里审批通过后，才能被添加到工作区。','<b>Controlled mode:</b> new employees must be approved here before they can be added to a workspace.'):t('<b>开放模式：</b>凡是登录过的员工都会自动出现在这里。要访问数据，仍需被添加到某个工作区。','<b>Open mode:</b> every employee who signs in appears here automatically. Access to data still requires being added to a workspace.')}</div>
+  <div class="row" style="margin-bottom:12px"><input id="q-usr" class="input" style="width:280px" placeholder="${t('搜索用户','Search users')}" value="${esc(S.q.usr||'')}" data-i="usr"></div>
+  <div class="card"><table><tr><th>${t('姓名 / 账号','Name / Username')}</th><th>${t('部门','Department')}</th><th>${t('平台角色','Platform role')}</th><th>${t('工作区数','Workspaces')}</th><th>${t('最近登录','Last sign-in')}</th><th>${t('状态','Status')}</th><th></th></tr>
+  ${rows.map(r=>{ const self=r.u===S.me; const lastAdmin=r.admin&&admins<2; const n=liveWs().filter(w=>w.members[r.u]).length; const pend = ctl&&!r.admitted;
+    return `<tr><td><div class="row"><span class="avatar">${esc(r.n[0])}</span><div><div style="font-weight:500">${esc(r.n)} ${self?`<span class="tag">${t('我','You')}</span>`:''}</div><div class="xs muted">${esc(r.u)}</div></div></div></td><td class="muted">${esc(r.d)}</td>
+    <td><select class="sel" data-c="prole" data-v="${esc(r.u)}" ${self||lastAdmin?`disabled title="${t('需由另一位管理员修改','Another admin must change this')}"`:''}><option value="Admin" ${r.admin?'selected':''}>${t('平台管理员','Admin')}</option><option value="Member" ${!r.admin?'selected':''}>${t('普通成员','Member')}</option></select></td>
+    <td>${r.admin?t('全部','All'):n}</td><td class="muted">${r.last}</td>
+    <td>${!r.active?`<span class="tag r">${t('已停用','Deactivated')}</span>`:pend?`<span class="tag w">${t('待审批','Pending approval')}</span>`:`<span class="tag g">${t('正常','Active')}</span>`}</td>
+    <td style="text-align:right;white-space:nowrap">${pend?`<button class="btn outline" data-a="approve" data-v="${esc(r.u)}">${t('通过','Approve')}</button> `:''}<button class="btn ghost" data-a="toggleActive" data-v="${esc(r.u)}" ${self||lastAdmin?'disabled':''}>${r.active?t('停用','Deactivate'):t('恢复','Reactivate')}</button></td></tr>`;}).join('')}</table></div>`; }
+
+const PERMS = () => { const g=[t('工作区管理','Workspace administration'),t('可观测','Observability'),t('开发','Development'),t('评测','Evaluation'),t('生产','Production')]; return [
+ ['members',g[0],t('管理成员与角色','Manage members and roles'),1,0,0,0],['sa',g[0],t('管理服务账号','Manage service accounts'),1,0,0,0],['prefs',g[0],t('配置工作区偏好与环境','Configure workspace preferences and environments'),1,0,0,0],['ai',g[0],t('配置 AI 供应商','Configure AI providers'),1,0,0,0],['fb',g[0],t('管理反馈定义','Manage feedback definitions'),1,0,0,0],
+ ['traceView',g[1],t('查看 trace 与日志','View traces and logs'),1,1,1,1],['proj',g[1],t('创建 / 删除项目','Create / delete projects'),1,1,0,0],['traceLog',g[1],t('上报 trace、span、会话','Log traces, spans, and threads'),1,1,0,0],['traceAnnotate',g[1],t('标注 trace、span、会话','Annotate traces, spans, and threads'),1,1,1,0],['traceDelete',g[1],t('删除 trace、span、会话','Delete traces, spans, and threads'),1,1,0,0],['dashView',g[1],t('查看仪表盘','View dashboards'),1,1,0,1],['dashEdit',g[1],t('创建 / 编辑 / 删除仪表盘','Create / edit / delete dashboards'),1,1,0,0],
+ ['promptView',g[2],t('查看提示词','View prompts'),1,1,0,1],['promptEdit',g[2],t('创建 / 编辑 / 删除提示词','Create / edit / delete prompts'),1,1,0,0],['playground',g[2],t('使用调试台（使用已配置的模型，看不到密钥）','Use the playgrounds (with configured models; keys stay hidden)'),1,1,0,0],['optView',g[2],t('查看优化任务','View optimization runs'),1,1,0,1],
+ ['dataView',g[3],t('查看数据集与实验','View datasets and experiments'),1,1,0,1],['dataEdit',g[3],t('创建 / 编辑数据集与实验','Create / edit datasets and experiments'),1,1,0,0],['queueView',g[3],t('查看标注队列','View annotation queues'),1,1,1,1],['queueAnnotate',g[3],t('在队列中标注','Annotate items in queues'),1,1,1,1],['queueEdit',g[3],t('创建 / 编辑 / 删除标注队列','Create / edit / delete annotation queues'),1,1,0,0],
+ ['prodView',g[4],t('查看在线评测规则与告警','View online evaluation rules and alerts'),1,1,0,1],['prodEdit',g[4],t('管理在线评测规则与告警','Manage online evaluation rules and alerts'),1,1,0,0],
+];};
+const BASEIDX = {Manage:3,Write:4,Annotate:5,Read:6};
+const LOCKED = ['members','sa','prefs','ai','fb'];   // 只有"管理"角色能拥有，自定义角色不可勾选
+function hasPerm(role, key){ const p = PERMS().find(x=>x[0]===key); const c = customRole(role); return c ? (key in c.perms ? c.perms[key] : !!p[BASEIDX[c.base]]) : !!p[BASEIDX[role]]; }
+function roleUsage(id){ let n=0, ws=0; S.workspaces.forEach(w=>{ const c=Object.values(w.members).filter(m=>m.role===id).length; n+=c; if (c) ws++; }); return [n,ws]; }
+function aRoles(){ let g=''; const all=[...ROLES, ...S.roles.map(r=>r.id)];
+  return `<div class="row"><h1>${t('角色与权限','Roles & permissions')}</h1><button class="btn right" data-a="modal" data-v="role">${t('创建自定义角色','Create custom role')}</button></div>
+  <div class="callout" style="margin-top:12px">${t('四个默认角色由系统内置，不可修改或删除。自定义角色以某个默认角色为基础增减权限，创建后各工作区的管理者都可以把它分配给成员。','The four default roles are built in and cannot be changed or deleted. A custom role starts from a default role with permissions added or removed, and can then be assigned by any workspace manager.')}</div>
+  <div class="card" style="margin-bottom:12px"><table><tr><th>${t('角色','Role')}</th><th>${t('类型','Type')}</th><th>${t('说明','Description')}</th><th>${t('基于','Based on')}</th><th>${t('使用人数','Members')}</th><th>${t('工作区数','Workspaces')}</th><th></th></tr>
+  ${all.map(r=>{ const c=customRole(r); const [n,ws]=roleUsage(r);
+    return `<tr><td style="font-weight:500;white-space:nowrap">${esc(rl(r))}${!c&&S.lang==='zh'?` <span class="xs muted">${r}</span>`:''}</td><td>${c?`<span class="tag p">${t('自定义','Custom')}</span>`:`<span class="tag">${t('默认','Default')}</span>`}</td><td class="muted">${esc(roleDesc(r))}</td><td>${c?rl(c.base):'—'}</td><td>${n}</td><td>${ws}</td>
+    <td style="text-align:right;white-space:nowrap">${c?`<button class="btn outline" data-a="modal" data-v="role:${c.id}">${t('编辑','Edit')}</button> `:''}<button class="btn ghost" data-a="modal" data-v="roleCopy:${r}">${t('复制','Duplicate')}</button>${c?` <button class="btn ghost" data-a="askDelRole" data-v="${c.id}">${t('删除','Delete')}</button>`:''}</td></tr>`;}).join('')}</table></div>
+  <h2 style="margin:16px 0 8px">${t('权限对照表','Permission matrix')}</h2>
+  <div class="card"><table><tr><th>${t('权限','Permission')}</th>${all.map(r=>`<th style="text-align:center">${esc(rl(r))}</th>`).join('')}</tr>
+  ${PERMS().map(m=>{ const hd = m[1]!==g ? `<tr><td colspan="${all.length+1}" style="background:#f8fafc;font-size:12px;font-weight:500;color:var(--slate)">${g=m[1]}</td></tr>`:'';
+    return hd+`<tr><td>${m[2]}</td>${all.map(r=>{ const v=hasPerm(r,m[0]); const c=customRole(r); const diff=c&&v!==!!m[BASEIDX[c.base]]; return `<td style="text-align:center;${diff?'background:var(--primary-100)':''}" class="${v?'yes':'no'}">${v?'✓':'—'}</td>`;}).join('')}</tr>`;}).join('')}</table></div>
+  <div class="xs muted" style="margin-top:6px">${t('浅紫色格子表示自定义角色与其基础角色不同的权限。','Shaded cells are where a custom role differs from its base role.')}</div>`; }
+function aSa(){ const key = x => x.status==='pending' ? 0 : 1;
+  return `<div class="row"><h1>${t('服务账号','Service accounts')}</h1></div><div class="callout" style="margin-top:12px">${t('全平台的服务账号总览，待审批的排在最前。新建请到对应工作区的 访问管理 → 服务账号。','All service accounts across workspaces, pending items first. Create new ones from a workspace: Access management → Service accounts.')}</div>${saTable([...S.sas].sort((a,b)=>key(a)-key(b)),true)}`; }
+function auditTable(list, full){ return `<div class="card"><table><tr><th>${t('时间','Time')}</th><th>${t('操作人','Actor')}</th><th>${t('类别','Category')}</th><th>${t('操作','Action')}</th><th>${t('对象','Target')}</th>${full?`<th>${t('工作区','Workspace')}</th><th>${t('来源 IP','Source IP')}</th>`:''}<th>${t('结果','Result')}</th></tr>
+  ${list.length?list.map(a=>`<tr style="cursor:pointer" data-a="modal" data-v="audit:${a.id}"><td class="muted" style="white-space:nowrap">${a.ts}</td><td style="white-space:nowrap">${esc(dir(a.actor).n)}</td><td><span class="tag">${t(...CATS[a.cat])}</span></td><td>${t(a.zh,a.en)}</td><td>${esc(a.target||'—')}</td>${full?`<td>${esc(a.ws||'—')}</td><td class="mono muted">${a.ip}</td>`:''}<td>${a.ok?`<span class="tag g">${t('成功','OK')}</span>`:`<span class="tag r">${t('失败','Failed')}</span>`}</td></tr>`).join(''):`<tr><td colspan="8" class="empty">${t('没有符合条件的记录','No matching records')}</td></tr>`}</table></div>`; }
+function aAudit(){ const q=(S.q.aud||'').toLowerCase(); const f=S.q;
+  const list = S.audit.filter(a=>(!f.acat||a.cat===f.acat)&&(!f.aws||a.ws===f.aws)&&(!f.ares||String(a.ok)===f.ares)&&(!q||(a.actor+dir(a.actor).n+a.target+a.zh+a.en+a.detail).toLowerCase().includes(q)));
+  const sel = (k, first, opts) => `<select class="sel" data-c="af" data-v="${k}"><option value="">${first}</option>${opts.map(([v,l])=>`<option value="${v}" ${f[k]===v?'selected':''}>${l}</option>`).join('')}</select>`;
+  return `<div class="row"><h1>${t('审计日志','Audit log')}</h1><button class="btn outline right" data-a="toastMsg" data-v="${t('已按当前筛选条件导出 CSV','Exported CSV for the current filters')}">${t('导出 CSV','Export CSV')}</button></div>
+  <div class="callout" style="margin-top:12px">${t(`记录谁在什么时间对什么做了什么操作，只可查看和导出，不可修改或删除。当前保留 ${S.retention} 天。`,`Records who did what, to what, and when. Read and export only; entries cannot be changed or deleted. Kept for ${S.retention} days.`)}</div>
+  <div class="row" style="margin-bottom:12px;flex-wrap:wrap"><input id="q-aud" class="input" style="width:240px" placeholder="${t('搜索操作人、对象或操作','Search actor, target, or action')}" value="${esc(S.q.aud||'')}" data-i="aud">
+    ${sel('acat',t('全部类别','All categories'),Object.entries(CATS).map(([k,v])=>[k,t(...v)]))}
+    ${sel('aws',t('全部工作区','All workspaces'),S.workspaces.map(w=>[w.name,w.name]))}
+    ${sel('ares',t('全部结果','All results'),[['true',t('成功','OK')],['false',t('失败','Failed')]])}
+    <select class="sel"><option>${t('最近 30 天','Last 30 days')}</option><option>${t('最近 7 天','Last 7 days')}</option><option>${t('今天','Today')}</option><option>${t('自定义时间段','Custom range')}</option></select>
+    <span class="muted xs right">${t(`共 ${list.length} 条`,`${list.length} records`)}</span></div>
+  ${auditTable(list,true)}`; }
+function aSettings(){ const radio=(v,ti,d)=>`<label class="row" style="align-items:flex-start;padding:8px 0;cursor:pointer"><input type="radio" name="adm" ${S.admission===v?'checked':''} data-c="admission" data-v="${v}" style="margin-top:3px"><span><div style="font-weight:500">${ti}</div><div class="xs muted">${d}</div></span></label>`;
+  return `<h1>${t('设置','Settings')}</h1>
+  <div class="card" style="padding:16px;margin-top:12px"><h2>${t('成员准入','Member admission')}</h2>
+    ${radio('open',t('开放（默认）','Open (default)'),t('凡是能登录的员工都是平台成员，工作区管理员可以直接添加任何员工。','Every employee who can sign in is a platform member. Workspace managers can add any employee directly.'))}
+    ${radio('controlled',t('管控','Controlled'),t('员工需先经平台管理员审批，工作区管理员才能添加。','A platform admin must approve an employee before workspace managers can add them.'))}</div>
+  <div class="card" style="padding:16px;margin-top:12px"><h2>${t('服务账号','Service accounts')}</h2>
+    ${[['approval',t('工作区管理者申请，平台管理员审批（默认）','Workspace managers request, platform admins approve (default)'),t('申请时填写用途和所需角色。审批通过后才能生成 Key。','Requests state the purpose and the role needed. Keys can be created only after approval.')],
+       ['free',t('工作区管理者直接创建','Workspace managers create directly'),t('无需审批，立即生效。','No approval, effective immediately.')],
+       ['admin',t('仅平台管理员','Platform admins only'),t('工作区管理者不能创建或管理服务账号。','Workspace managers cannot create or manage service accounts.')]]
+      .map(([v,ti,d])=>`<label class="row" style="align-items:flex-start;padding:8px 0;cursor:pointer"><input type="radio" name="sam" ${S.saMode===v?'checked':''} data-c="saMode" data-v="${v}" style="margin-top:3px"><span><div style="font-weight:500">${ti}</div><div class="xs muted">${d}</div></span></label>`).join('')}</div>
+  <div class="card" style="padding:16px;margin-top:12px"><h2>${t('审计日志','Audit log')}</h2>
+    <table style="margin-top:8px"><tr><td class="muted" style="width:220px">${t('保留期','Retention')}</td><td><select class="sel" data-c="sf" data-v="retention">${optNum([90,180,365,1095],S.retention,v=>v+t(' 天',' days'))}</select></td></tr></table></div>
+  <div class="card" style="padding:16px;margin-top:12px"><h2>${t('界面语言','Interface language')}</h2>
+    <table style="margin-top:8px"><tr><td class="muted" style="width:220px">${t('默认语言','Default language')}</td><td><span class="tag p">中文</span> ${t('用户可在头像菜单里切换为 English','Users can switch to English from the avatar menu')}</td></tr></table></div>
+  <div class="card" style="padding:16px;margin-top:12px"><h2>${t('身份源','Identity source')}</h2>
+    <table style="margin-top:8px"><tr><td class="muted" style="width:220px">${t('当前适配器','Active adapter')}</td><td><span class="tag p">oidc</span> ${t('标准 OpenID Connect（开发 / 测试环境）','standard OpenID Connect (dev / test)')}</td></tr>
+    <tr><td class="muted">${t('可用适配器','Available adapters')}</td><td><span class="tag">oidc</span> <span class="tag">local</span> <span class="tag w">uass — ${t('企业内部署时实现','to be built for production')}</span></td></tr>
+    <tr><td class="muted">${t('本地管理员账号','Local administrator account')}</td><td><span class="tag g">${t('已启用','Enabled')}</span></td></tr></table>
+    <div class="xs muted" style="margin-top:8px">${t('部署时配置，此处只读展示。','Configured at deployment time, shown here read-only.')}</div></div>`; }
+
+/* ---------- 弹窗 ---------- */
+function vModal(){ const m = S.modal; if (!m) return ''; const w = wsOf(S.ws);
+  const dlg = (title, body, foot, width) => `<div class="overlay" data-a="closeOverlay"><div class="dialog" style="${width?'width:'+width+'px':''}"><header><h2>${title}</h2><button class="icon-btn right" data-a="close">✕</button></header><div class="bd">${body}</div><footer>${foot}</footer></div></div>`;
+  const cancel = `<button class="btn outline" data-a="close">${t('取消','Cancel')}</button>`;
+  const done = `<button class="btn" data-a="close">${t('完成','Done')}</button>`;
+  if (m.type==='add'){ const q=(S.q.add||'').toLowerCase(); const ctl=S.admission==='controlled'; const n=m.sel.length;
+    const pool = DIR.filter(d=>!ctl||(S.users[d.u]&&S.users[d.u].admitted)).filter(d=>!q||(d.u+d.n+d.d).toLowerCase().includes(q));
+    return dlg(t('添加成员到 ','Add members to ')+esc(w.name), `<input id="q-add" class="input" style="width:100%;margin-bottom:8px" placeholder="${t('按姓名、账号或部门搜索员工','Search employees by name, username, or department')}" value="${esc(S.q.add||'')}" data-i="add">
+      <div class="list">${pool.length?pool.map(d=>{ const ex=w.members[d.u]; const adm=isAdmin(d.u); const dis=ex||adm; const on=m.sel.includes(d.u);
+        return `<div class="li ${dis?'dis':''}" ${dis?'':`data-a="pick" data-v="${esc(d.u)}"`}><input type="checkbox" ${on?'checked':''} ${dis?'disabled':''} style="pointer-events:none"><span class="avatar">${esc(d.n[0])}</span><span class="grow"><div style="font-weight:500">${esc(d.n)}</div><div class="xs muted">${esc(d.u)} · ${esc(d.d)}</div></span>${ex?`<span class="tag">${t('已是成员 · ','Member · ')}${rl(ex.role)}</span>`:adm?`<span class="tag p">${t('平台管理员','Platform admin')}</span>`:!S.users[d.u]?`<span class="tag w">${t('从未登录','Never signed in')}</span>`:''}</div>`;}).join(''):`<div class="empty">${t('没有找到员工','No employees found')}</div>`}</div>
+      ${ctl?`<div class="xs muted" style="margin-top:6px">${t('管控模式：只列出已审批通过的员工。','Controlled mode: only approved employees are listed.')}</div>`:''}
+      <div class="field" style="margin-top:12px"><label>${t('工作区角色','Workspace role')}</label><select class="sel" data-c="addRole">${roleOptions(m.role)}</select><div class="xs muted" style="margin-top:4px">${esc(roleDesc(m.role))}</div></div>`,
+      cancel+`<button class="btn" data-a="doAdd" ${n?'':'disabled'}>${n?t(`添加 ${n} 名成员`,`Add ${n} member${n===1?'':'s'}`):t('添加成员','Add members')}</button>`); }
+  if (m.type==='remove'){ const d=dir(m.u); return dlg(t('移出工作区','Remove from workspace'),t(`确定把 <b>${esc(d.n)}</b>（${esc(d.u)}）移出 <b>${esc(w.name)}</b> 吗？对方将立即失去访问权限，其创建的数据会保留。`,`Remove <b>${esc(d.n)}</b> (${esc(d.u)}) from <b>${esc(w.name)}</b>? They lose access immediately. Data they created is kept.`),cancel+`<button class="btn danger" data-a="doRemove">${t('移除','Remove')}</button>`,440); }
+  if (m.type==='pkey'){ const k=personalKey(S.me); const shown=m.reveal?k.full:k.full.slice(0,9)+'••••••••••••••••••••';
+    return dlg(t('个人 API Key','Your API key'),`<div class="callout">${t('个人 Key 用于本地开发和实验，权限等同于你在各工作区的角色。线上应用请向工作区管理者申请服务账号。','Use your personal key for local development and experiments. It carries your own role in each workspace. For production apps, ask a workspace manager for a service account.')}</div>
+      <div class="row"><div class="keybox mono grow">${shown}</div><button class="btn outline" data-a="copy">${t('复制','Copy')}</button></div><div class="xs muted" style="margin:4px 0 12px">${t('创建于','Created')} ${k.created}</div>
+      <pre class="code mono">export OPIK_URL_OVERRIDE=https://opik.example.internal/api
+export OPIK_API_KEY=&lt;${t('你的 Key','your key')}&gt;
+export OPIK_WORKSPACE=${esc(S.ws||'<workspace>')}</pre>`,
+      `<button class="btn outline" data-a="regen">${t('重新生成','Regenerate key')}</button>`+done); }
+  if (m.type==='newSa') return dlg(needApproval()?t('申请服务账号','Request service account'):t('创建服务账号','Create service account'),`<div class="field"><label>${t('名称','Name')}</label><input id="f-name" class="input" placeholder="${t('例如','e.g.')} support-agent-prod" value="${esc(m.name||'')}" data-f="name"></div>
+      <div class="row" style="align-items:flex-start"><div class="field grow"><label>${t('工作区','Workspace')}</label><input class="input" value="${esc(w.name)}" disabled></div>
+      <div class="field grow"><label>${t('角色','Role')}</label><select class="sel" data-c="mf" data-v="role">${['Write','Read'].map(r=>`<option value="${r}" ${r===m.role?'selected':''}>${rl(r)}</option>`).join('')}</select></div></div>
+      <div class="field"><label>${t('用途说明','Purpose')}</label><input id="f-purpose" class="input" placeholder="${t('例如：客服机器人运行时读取提示词','e.g. the support bot reads prompts at runtime')}" value="${esc(m.purpose||'')}" data-f="purpose"></div>
+      <div class="xs muted" style="margin-top:-6px;margin-bottom:8px">${t('只读：应用只从 Opik 读取，例如拉取提示词。读写：应用还要写入，例如评测结果、反馈分数。','Read: the application only reads from Opik, e.g. fetching prompts. Write: it also writes, e.g. evaluation results or feedback scores.')}</div>
+      ${needApproval()?`<div class="callout w">${t('提交后由平台管理员审批。通过后你可以在这里生成 Key。','A platform admin reviews the request. After approval you can create keys here.')}</div>`:''}`,
+      cancel+`<button class="btn" data-a="doNewSa">${needApproval()?t('提交申请','Submit request'):t('创建','Create')}</button>`,520);
+  if (m.type==='review'){ const x=S.sas.find(a=>a.id===m.id); const row=(k,v)=>`<tr><td class="muted" style="width:120px">${k}</td><td>${v}</td></tr>`;
+    return dlg(t('审批服务账号申请','Review service account request'),`<div class="card" style="margin-bottom:12px"><table>
+      ${row(t('服务账号','Service account'),`<b>${esc(x.name)}</b>`)}${row(t('工作区','Workspace'),esc(x.ws))}${row(t('申请人','Requested by'),esc(dir(x.by).n)+'（'+esc(x.by)+'）')}${row(t('角色','Role'),rl(x.role))}${row(t('用途','Purpose'),esc(x.purpose||'—'))}</table></div>
+      <div class="xs muted" style="margin-bottom:12px">${t('审批时请确认：用途是否明确，角色是否与用途相符（只读够用就不给读写）。','When reviewing, check that the purpose is clear and the role matches it (grant Read when Read is enough).')}</div>
+      <div class="field"><label>${t('审批意见（可选）','Comment (optional)')}</label><input id="f-note" class="input" value="${esc(m.note||'')}" data-f="note"></div>`,
+      `<button class="btn ghost" data-a="doReject">${t('驳回','Reject')}</button><button class="btn" data-a="doApprove">${t('通过','Approve')}</button>`,520); }
+  if (m.type==='role'){ let g=''; const rows=PERMS(); const baseOf=k=>!!rows.find(x=>x[0]===k)[BASEIDX[m.base]]; const eff=k=>k in m.perms?m.perms[k]:baseOf(k);
+    return dlg(m.id?t('编辑自定义角色','Edit custom role'):t('创建自定义角色','Create custom role'),`<div class="row" style="align-items:flex-start"><div class="field grow"><label>${t('角色名称','Role name')}</label><input id="f-rname" class="input" placeholder="${t('例如：评测员','e.g. Evaluator')}" value="${esc(m.name||'')}" data-f="name"></div>
+      <div class="field" style="width:180px"><label>${t('基础角色','Base role')}</label><select class="sel" data-c="roleBase">${['Write','Annotate','Read'].map(r=>`<option value="${r}" ${r===m.base?'selected':''}>${rl(r)}</option>`).join('')}</select></div></div>
+      <div class="field"><label>${t('说明','Description')}</label><input id="f-rdesc" class="input" value="${esc(m.desc||'')}" data-f="desc"></div>
+      ${m.id&&roleUsage(m.id)[0]?`<div class="callout w">${t(`有 ${roleUsage(m.id)[0]} 名成员正在使用这个角色，保存后他们的权限立即变化。`,`${roleUsage(m.id)[0]} member(s) use this role. Their permissions change as soon as you save.`)}</div>`:''}
+      <div class="card"><table><tr><th>${t('权限','Permission')}</th><th style="text-align:center;width:70px">${t('允许','Allow')}</th></tr>
+      ${rows.map(r=>{ const k=r[0], lock=LOCKED.includes(k), e=eff(k), b=baseOf(k); const hd=r[1]!==g?`<tr><td colspan="2" style="background:#f8fafc;font-size:12px;font-weight:500;color:var(--slate)">${g=r[1]}</td></tr>`:'';
+        return hd+`<tr><td>${r[2]} ${lock?`<span class="tag">${t('仅"管理"角色','Manage role only')}</span>`:e!==b?(e?`<span class="tag g">${t('新增','Added')}</span>`:`<span class="tag r">${t('移除','Removed')}</span>`):''}</td><td style="text-align:center"><input type="checkbox" data-c="perm" data-v="${k}" ${e&&!lock?'checked':''} ${lock?'disabled':''}></td></tr>`;}).join('')}</table></div>`,
+      cancel+`<button class="btn" data-a="doSaveRole">${t('保存','Save')}</button>`,600); }
+  if (m.type==='delRole'){ const c=customRole(m.id); return dlg(t('删除自定义角色','Delete custom role'),t(`确定删除角色 <b>${esc(c.name)}</b> 吗？`,`Delete the role <b>${esc(c.name)}</b>?`),cancel+`<button class="btn danger" data-a="doDelRole">${t('删除','Delete')}</button>`,420); }
+  if (m.type==='audit'){ const a=S.audit.find(x=>x.id===m.id); const row=(k,v)=>`<tr><td class="muted" style="width:120px">${k}</td><td>${v}</td></tr>`;
+    return dlg(t('审计记录详情','Audit record'),`<div class="card"><table>${row(t('时间','Time'),a.ts)}${row(t('操作人','Actor'),esc(dir(a.actor).n)+'（'+esc(a.actor)+'）')}${row(t('类别','Category'),t(...CATS[a.cat]))}${row(t('操作','Action'),t(a.zh,a.en))}${row(t('对象','Target'),esc(a.target||'—'))}${row(t('工作区','Workspace'),esc(a.ws||'—'))}${row(t('详情','Details'),esc(a.detail||'—'))}${row(t('来源 IP','Source IP'),'<span class="mono">'+a.ip+'</span>')}${row(t('结果','Result'),a.ok?t('成功','OK'):t('失败','Failed'))}${row(t('记录编号','Record ID'),'<span class="mono">AUD-'+a.id+'</span>')}</table></div>`,done,520); }
+  if (m.type==='keys'){ const s=S.sas.find(x=>x.id===m.id);
+    return dlg('API Key · '+esc(s.name),`${m.fresh?`<div class="callout w"><b>${t('请立即复制这把 Key。','Copy this key now.')}</b> ${t('关闭后将无法再次查看。','It will not be shown again.')}<div class="row" style="margin-top:6px"><div class="keybox mono grow">${m.fresh}</div><button class="btn outline" data-a="copy">${t('复制','Copy')}</button></div></div>`:''}
+      <div class="card"><table><tr><th>Key</th><th>${t('创建时间','Created')}</th><th></th></tr>${s.keys.length?s.keys.map(k=>`<tr><td class="mono">${k.p}••••••••</td><td class="muted">${k.created}</td><td style="text-align:right"><button class="btn ghost" data-a="delKey" data-v="${k.id}">${t('删除','Delete')}</button></td></tr>`).join(''):`<tr><td colspan="3" class="empty">${t('没有 Key','No keys')}</td></tr>`}</table></div>`,
+      `<button class="btn outline" data-a="addKey">${t('新增 Key','Add key')}</button>`+done); }
+  if (m.type==='delSa'){ const s=S.sas.find(x=>x.id===m.id); return dlg(t('删除服务账号','Delete service account'),t(`确定删除 <b>${esc(s.name)}</b> 吗？它的 ${s.keys.length} 把 Key 会立即失效。`,`Delete <b>${esc(s.name)}</b>? Its ${s.keys.length} key(s) stop working immediately.`),cancel+`<button class="btn danger" data-a="doDelSa">${t('删除','Delete')}</button>`,440); }
+  if (m.type==='newWs') return dlg(t('创建工作区','Create workspace'),`<div class="field"><label>${t('名称','Name')}</label><input id="f-name" class="input" placeholder="${t('例如','e.g.')} rd-search-team" value="${esc(m.name||'')}" data-f="name"><div class="xs muted" style="margin-top:4px">${t('小写字母、数字和短横线。会出现在网址和 SDK 配置里，创建后不可修改。','Lowercase letters, numbers and dashes. Used in URLs and SDK configuration; cannot be changed later.')}</div></div>
+      <div class="field"><label>${t('首位管理者（可选）','First manager (optional)')}</label>${m.mgr
+        ? `<div class="row keybox"><span class="avatar">${esc(dir(m.mgr).n[0])}</span><span class="grow"><b>${esc(dir(m.mgr).n)}</b> <span class="xs muted">${esc(m.mgr)} · ${esc(dir(m.mgr).d)}</span></span><button class="btn ghost" data-a="clearMgr">${t('更换','Change')}</button></div>`
+        : `<input id="q-mgr" class="input" placeholder="${t('按姓名、账号或部门搜索员工','Search employees by name, username, or department')}" value="${esc(m.mq||'')}" data-f="mq">
+           ${(m.mq||'').trim()?`<div class="list" style="margin-top:6px;max-height:180px">${(l=>l.length?l.map(d=>`<div class="li" data-a="pickMgr" data-v="${d.u}"><span class="avatar">${esc(d.n[0])}</span><span class="grow"><div style="font-weight:500">${esc(d.n)}</div><div class="xs muted">${d.u} · ${esc(d.d)}</div></span></div>`).join(''):`<div class="empty">${t('没有找到员工','No employees found')}</div>`)(DIR.filter(d=>!isAdmin(d.u)&&(d.u+d.n+d.d).toLowerCase().includes(m.mq.trim().toLowerCase())).slice(0,6))}</div>`:`<div class="xs muted" style="margin-top:4px">${t('不指定也可以，稍后在工作区的成员页添加。','You can skip this and add a manager later from the workspace\'s Members page.')}</div>`}`}</div>`,
+      cancel+`<button class="btn" data-a="doNewWs">${t('创建','Create')}</button>`,480);
+  if (m.type==='setMgr'){ const tw=wsOf(m.name); const ex=m.mgr&&tw.members[m.mgr];
+    return dlg(t('指定管理者 · ','Appoint manager · ')+esc(m.name),`<div class="xs muted" style="margin-bottom:8px">${t('管理者负责本工作区的成员、角色和服务账号。一个工作区可以有多名管理者。','Managers look after the members, roles and service accounts of this workspace. A workspace can have several.')}</div>
+      ${m.mgr ? `<div class="row keybox"><span class="avatar">${esc(dir(m.mgr).n[0])}</span><span class="grow"><b>${esc(dir(m.mgr).n)}</b> <span class="xs muted">${esc(m.mgr)} · ${esc(dir(m.mgr).d)}</span></span><button class="btn ghost" data-a="clearMgr">${t('更换','Change')}</button></div>
+          <div class="xs muted" style="margin-top:6px">${ex?t(`已是本工作区成员，角色将由"${rl(ex.role)}"改为"管理"。`,`Already a member; role changes from ${rl(ex.role)} to Manage.`):t('将加入本工作区并成为管理者。','Will be added to this workspace as a manager.')}</div>`
+        : `<input id="q-mgr" class="input" style="width:100%" placeholder="${t('按姓名、账号或部门搜索员工','Search employees by name, username, or department')}" value="${esc(m.mq||'')}" data-f="mq">
+           ${(m.mq||'').trim()?`<div class="list" style="margin-top:6px;max-height:220px">${(l=>l.length?l.map(d=>`<div class="li" data-a="pickMgr" data-v="${d.u}"><span class="avatar">${esc(d.n[0])}</span><span class="grow"><div style="font-weight:500">${esc(d.n)}</div><div class="xs muted">${d.u} · ${esc(d.d)}</div></span>${tw.members[d.u]?`<span class="tag">${esc(rl(tw.members[d.u].role))}</span>`:''}</div>`).join(''):`<div class="empty">${t('没有找到员工','No employees found')}</div>`)(DIR.filter(d=>!isAdmin(d.u)&&!(tw.members[d.u]&&tw.members[d.u].role==='Manage')&&(d.u+d.n+d.d).toLowerCase().includes(m.mq.trim().toLowerCase())).slice(0,6))}</div>`:''}`}`,
+      cancel+`<button class="btn" data-a="doSetMgr" ${m.mgr?'':'disabled'}>${t('确定','Confirm')}</button>`,480); }
+  if (m.type==='archiveWs') return dlg(t('归档工作区','Archive workspace'),`<div class="callout w">${t(`归档后，成员无法再进入 <b>${esc(m.name)}</b>，它的服务账号 Key 立即停用。`,`After archiving, members can no longer enter <b>${esc(m.name)}</b> and its service account keys stop working immediately.`)}</div>
+      <div class="muted">${t('项目、trace、数据集和实验都会保留，不会被删除。平台管理员可以随时恢复这个工作区。','Projects, traces, datasets and experiments are kept, not deleted. A platform admin can restore the workspace at any time.')}</div>`,
+      cancel+`<button class="btn" data-a="doArchiveWs">${t('归档工作区','Archive workspace')}</button>`,460);
+  return ''; }
+
+/* ---------- 原型控制条（不属于产品） ---------- */
+const PERSONAS = [['zhang.wei','平台管理员'],['li.na','工作区管理者（rd-agent-platform）'],['wang.lei','开发者（读写）'],['chen.jing','标注员（标注）'],['liu.yang','只读'],['lin.yue','自定义角色（评测员）'],['zhao.min','新员工（无工作区）']];
+function hint(){ if (S.view==='login') return '点登录按钮，或直接在左侧切换身份。';
+  if (S.view==='nows') return '没有任何工作区的员工看到的页面。把准入改为"管控"后文案会变。';
+  if (S.view==='admin') return {overview:'平台管理员的首页。把鼠标移到趋势图和条形上可以看具体数值；切换 7 / 30 / 90 天。',workspaces:'试试给没有管理者的 opik-legacy 指定管理者；点工作区名看详情。',wsDetail:'工作区详情：管理者、成员、服务账号和最近操作。右上角"进入工作区"会离开管理后台。',users:'试试改平台角色、停用账号。',roles:'配置类权限只属于"管理"角色。试试创建自定义角色，再切换身份看左侧菜单的变化。',audit:'你在原型里做的每个操作都会实时出现在这里。点一行看详情，试试筛选。',sa:'有一条待审批的申请：点"审批"查看用途后通过或驳回。',settings:'可切换成员准入模式和服务账号的管理方式。'}[S.adminPage];
+  if (S.proj) return '项目内都是 Opik 原有页面，示例数据仅用于展示页面形态。切换身份看看：标注员只剩首页、日志和标注队列。';
+  if (S.page==='overview') return '工作区概览是新增页面，所有成员可见。管理者能看到成员、服务账号和最近操作；其他角色看到自己的角色和该找谁。';
+  if (S.page==='access') return S.sub==='audit'?'本工作区范围内的操作记录，只有管理者可见。':S.sub==='sa'?'用"工作区管理者"身份申请服务账号，再切回平台管理员去审批。':'试试添加成员、改角色、移除。切到其他身份后"访问管理"和"配置"都会从菜单消失。';
+  if (S.page==='config') return '"配置"现在只对工作区管理者可见。四个分页都是 Opik 原有内容。';
+  return '点项目名进入项目，左侧菜单会切换为项目内的菜单。切换身份可以看到不同角色的菜单差异。'; }
+function vBar(){ const w = S.ws&&wsOf(S.ws); const inWs = w&&S.me&&S.view==='app';
+  return `<b>原型控制台</b><span><span class="k">身份 </span><select data-c="persona"><option value="">未登录</option>${PERSONAS.map(([u,l])=>`<option value="${u}" ${S.me===u?'selected':''}>${dir(u).n} · ${l}</option>`).join('')}</select></span>
+  <span><span class="k">工作区 </span><b>${inWs?esc(w.name):'—'}</b></span><span><span class="k">角色 </span><b>${inWs?(isAdmin()?'平台管理员':(RL[roleIn(w)]?RL[roleIn(w)][0]:rl(roleIn(w)))):S.me&&isAdmin()?'平台管理员':'—'}</b></span>
+  <span><span class="k">准入 </span><b>${S.admission==='open'?'开放':'管控'}</b></span>
+  <span><span class="k">语言 </span><select data-c="langSel"><option value="zh" ${S.lang==='zh'?'selected':''}>中文</option><option value="en" ${S.lang==='en'?'selected':''}>English</option></select></span>
+  <label style="cursor:pointer"><input type="checkbox" data-c="coreZh" ${S.coreZh?'checked':''} ${S.lang==='zh'?'':'disabled'}> 核心页面也中文化</label>
+  <span class="hint grow">${hint()}</span><button data-a="reset">重置数据</button>`; }
+
+function render(){ const ae=document.activeElement; const id=ae&&ae.id; const pos=ae&&ae.selectionStart;
+  const sc=['.dialog .bd','.content'].map(q=>{ const el=document.querySelector(q); return el?el.scrollTop:0; });
+  document.documentElement.lang = S.lang;
+  document.getElementById('app').innerHTML = S.view==='login'?vLogin():S.view==='nows'?vNoWs():S.view==='blocked'?vSimple(t('账号已停用','Your account is deactivated'),t('请联系平台管理员。','Contact a platform administrator.')):S.view==='admin'?vAdmin():vApp();
+  document.getElementById('modal').innerHTML = vModal(); document.getElementById('bar').innerHTML = vBar();
+  ['.dialog .bd','.content'].forEach((q,i)=>{ const el=document.querySelector(q); if (el) el.scrollTop=sc[i]; });
+  if (id){ const el=document.getElementById(id); if (el){ el.focus(); try{ el.setSelectionRange(pos,pos);}catch(e){} } } }
+
+/* ---------- 交互 ---------- */
+const A = {
+  sso(){ enter(S.lastPersona); audit('auth','登录成功','Signed in','','','方式：企业账号'); }, localLogin(){ enter('zhang.wei'); audit('auth','登录成功','Signed in','','','方式：本地管理员'); toast(t('已以本地管理员身份登录','Signed in as local administrator')); },
+  logout(){ if (S.me) audit('auth','退出登录','Signed out'); S.me=null; S.view='login'; S.menu=null; },
+  lang(){ S.lang = S.lang==='zh'?'en':'zh'; },
+  menu(v){ S.menu = S.menu===v?null:v; S.q.ws=''; S.q.gows=''; },
+  switchWs(v){ S.ws=v; S.menu=null; S.page='overview'; S.proj=null; visit(v); },
+  pin(v){ S.pinned = S.pinned.includes(v)?S.pinned.filter(x=>x!==v):[...S.pinned,v]; },
+  page(v){ S.page=v; S.proj=null; S.dashOpen=null; }, tab(v){ S.tab=v; }, sub(v){ S.sub=v; },
+  openProj(v){ S.proj=v; S.ppage='home'; S.ptab='traces'; }, ppage(v){ S.ppage=v; }, ptab(v){ S.ptab=v; }, backWs(){ S.proj=null; S.page='projects'; },
+  goAccess(v){ S.proj=null; S.page='access'; S.sub=v; }, goConfig(v){ S.proj=null; S.page='config'; if (v) S.tab=v; }, coreMsg(){ toast(NOTE()); }, openDash(v){ S.dashOpen=v; }, closeDash(){ S.dashOpen=null; }, etab(v){ S.etab=v; },
+  goAdmin(){ S.view='admin'; S.menu=null; }, adminPage(v){ S.adminPage=v; },
+  wsDetail(v){ S.adminPage='wsDetail'; S.wsDetail=v; },
+  enterWs(v){ S.view='app'; S.ws=v; S.page='overview'; S.proj=null; S.menu=null; visit(v); },
+  doSetMgr(){ const m=S.modal, w=wsOf(m.name), u=m.mgr, ex=w.members[u]; w.members[u]={role:'Manage',joined:ex?ex.joined:TODAY};
+    audit('member','指定工作区管理者','Appointed workspace manager',`${dir(u).n}（${u}）`,w.name,ex?`${rl(ex.role)} → ${rl('Manage')}`:t('新加入','Newly added')); S.modal=null; toast(t(`${dir(u).n} 已成为 ${w.name} 的管理者`,`${dir(u).n} is now a manager of ${w.name}`)); },
+  demoteMgr(v){ const w=wsOf(S.wsDetail); w.members[v].role='Write'; audit('member','取消工作区管理者身份','Removed workspace manager',`${dir(v).n}（${v}）`,w.name,`${rl('Manage')} → ${rl('Write')}`); toast(t(`${dir(v).n} 不再是管理者，角色改为"读写"`,`${dir(v).n} is no longer a manager; role set to Write`)); },
+  openWs(v){ S.view='app'; S.ws=v; S.page='access'; S.sub='members'; S.proj=null; visit(v); },
+  toastMsg(v){ toast(v); }, close(){ S.modal=null; }, closeOverlay(v,el,e){ if (e.target===el) S.modal=null; },
+  modal(v){ const [type,arg]=v.split(':'); S.menu=null; S.q.add='';
+    S.modal = ({
+      add:()=>({type,sel:[],role:'Write'}), remove:()=>({type,u:arg}), keys:()=>({type,id:+arg}), delSa:()=>({type,id:+arg}), archiveWs:()=>({type,name:arg}),
+      newSa:()=>({type,role:'Read'}), review:()=>({type,id:+arg}),
+      role:()=>arg?{type,...JSON.parse(JSON.stringify(customRole(arg)))}:{type,name:'',desc:'',base:'Read',perms:{}},
+      roleCopy:()=>{ const c=customRole(arg); return {type:'role',name:rl(arg)+t(' 副本',' copy'),desc:roleDesc(arg),base:c?c.base:(arg==='Manage'?'Write':arg),perms:c?{...c.perms}:{}}; },
+      delRole:()=>({type,id:arg}), audit:()=>({type,id:+arg}), setMgr:()=>({type,name:arg}),
+    }[type] || (()=>({type})))(); },
+  pick(v){ const m=S.modal; m.sel = m.sel.includes(v)?m.sel.filter(x=>x!==v):[...m.sel,v]; },
+  doAdd(){ const w=wsOf(S.ws), m=S.modal; m.sel.forEach(u=>{ w.members[u]={role:m.role,joined:TODAY}; audit('member','添加成员','Added member',`${dir(u).n}（${u}）`,w.name,t('角色：','Role: ')+rl(m.role)); }); toast(t(`已添加 ${m.sel.length} 名成员，角色：${rl(m.role)}`,`Added ${m.sel.length} member(s) as ${m.role}`)); S.modal=null; },
+  doRemove(){ const w=wsOf(S.ws), u=S.modal.u; if (w.members[u].role==='Manage'&&Object.values(w.members).filter(x=>x.role==='Manage').length<2&&!isAdmin()){ toast(t('工作区至少要保留一名管理者','A workspace must keep at least one manager')); S.modal=null; return; }
+    delete w.members[u]; audit('member','移除成员','Removed member',`${dir(u).n}（${u}）`,w.name); toast(t('已移除 ','Removed ')+dir(u).n); S.modal=null; },
+  copy(){ toast(t('已复制到剪贴板','Copied to clipboard')); }, regen(){ audit('sa','重新生成个人 Key','Regenerated personal key'); S.pkeys[S.me]={full:'opik_'+rand(32),created:TODAY}; S.modal.reveal=true; toast(t('已生成新 Key，旧 Key 立即失效','New key generated. The old key no longer works.')); },
+  doNewSa(){ const m=S.modal; const name=(m.name||'').trim(); if (!name){ toast(t('请输入名称','Enter a name')); return; }
+    if (!(m.purpose||'').trim()){ toast(t('请填写用途说明','Enter a purpose')); return; }
+    const id=++S.seq; const pending=needApproval(); S.sas.push({id,name,ws:S.ws,role:m.role,by:S.me,created:TODAY,keys:[],purpose:m.purpose,last:'',status:pending?'pending':'active'});
+    audit('sa',pending?'申请服务账号':'创建服务账号',pending?'Requested service account':'Created service account',name,S.ws,t('角色：','Role: ')+rl(m.role)+t('；用途：','; purpose: ')+m.purpose);
+    if (pending){ S.modal=null; toast(t('申请已提交，等待平台管理员审批','Request submitted for approval')); } else { S.modal={type:'keys',id}; A.addKey(); } },
+  doApprove(){ const m=S.modal, x=S.sas.find(a=>a.id===m.id); x.status='active';
+    audit('sa','通过服务账号申请','Approved service account',x.name,x.ws,m.note||''); S.modal=null;
+    toast(t(`已通过：${x.name}。申请人现在可以生成 Key`,`Approved ${x.name}. The requester can now create keys`)); },
+  doReject(){ const m=S.modal, x=S.sas.find(a=>a.id===m.id);
+    audit('sa','驳回服务账号申请','Rejected service account',x.name,x.ws,m.note||''); S.sas=S.sas.filter(a=>a.id!==m.id); S.modal=null; toast(t('已驳回','Rejected')); },
+  withdrawSa(v){ const x=S.sas.find(a=>a.id===+v); S.sas=S.sas.filter(a=>a.id!==+v); audit('sa','撤回服务账号申请','Withdrew service account request',x.name,x.ws); toast(t('申请已撤回','Request withdrawn')); },
+  doSaveRole(){ const m=S.modal; const name=(m.name||'').trim(); if (!name){ toast(t('请输入角色名称','Enter a role name')); return; }
+    if (Object.values(RL).some(x=>x.includes(name))||S.roles.some(r=>r.name===name&&r.id!==m.id)){ toast(t('已存在同名角色','A role with this name already exists')); return; }
+    const data={name,desc:(m.desc||'').trim(),base:m.base,perms:{...m.perms}};
+    if (m.id){ Object.assign(customRole(m.id),data); audit('member','修改自定义角色','Edited custom role',name,'',t('基于：','Based on: ')+rl(m.base)); }
+    else { S.roles.push({id:'c'+(++S.seq),by:S.me,created:TODAY,...data}); audit('member','创建自定义角色','Created custom role',name,'',t('基于：','Based on: ')+rl(m.base)); }
+    S.modal=null; toast(t('角色已保存','Role saved')); },
+  askDelRole(v){ const n=roleUsage(v)[0]; if (n){ toast(t(`有 ${n} 名成员正在使用这个角色，请先为他们更换角色`,`${n} member(s) use this role. Reassign them first`)); return; } S.modal={type:'delRole',id:v}; },
+  doDelRole(){ const c=customRole(S.modal.id); S.roles=S.roles.filter(r=>r.id!==c.id); audit('member','删除自定义角色','Deleted custom role',c.name); S.modal=null; toast(t('角色已删除','Role deleted')); },
+  pickMgr(v){ S.modal.mgr=v; S.modal.mq=''; }, clearMgr(){ S.modal.mgr=null; },
+  range(v){ S.range=+v; }, trendTable(){ S.trendTable=!S.trendTable; },
+  addKey(){ const s=S.sas.find(x=>x.id===S.modal.id); const p='opik_sa_'+rand(4); audit('sa','新增服务账号 Key','Added service account key',s.name,s.ws); s.keys.push({id:++S.seq,p,created:TODAY}); S.modal.fresh=p+rand(28); },
+  delKey(v){ const s=S.sas.find(x=>x.id===S.modal.id); s.keys=s.keys.filter(k=>k.id!==+v); S.modal.fresh=null; audit('sa','删除服务账号 Key','Deleted service account key',s.name,s.ws); toast(t('Key 已删除','Key deleted')); },
+  doDelSa(){ const x0=S.sas.find(x=>x.id===S.modal.id); audit('sa','删除服务账号','Deleted service account',x0.name,x0.ws); S.sas=S.sas.filter(x=>x.id!==S.modal.id); S.modal=null; toast(t('服务账号已删除','Service account deleted')); },
+  doNewWs(){ const m=S.modal; const name=(m.name||'').trim(); if (!/^[a-z0-9][a-z0-9-]{2,}$/.test(name)){ toast(t('名称至少 3 位，只能用小写字母、数字和短横线','Use at least 3 lowercase letters, numbers or dashes')); return; }
+    if (wsOf(name)){ toast(t('已存在同名工作区','A workspace with this name already exists')); return; }
+    S.workspaces.push({name,created:TODAY,members:m.mgr?{[m.mgr]:{role:'Manage',joined:TODAY}}:{},projects:[]}); audit('ws','创建工作区','Created workspace',name,'',m.mgr?t('首位管理者：','First manager: ')+dir(m.mgr).n:''); S.modal=null; toast(t('工作区已创建','Workspace created')); },
+  doArchiveWs(){ const n=S.modal.name, w=wsOf(n); w.archived=true; w.archivedAt=TODAY; audit('ws','归档工作区','Archived workspace',n); if (S.ws===n) S.ws=liveWs()[0].name; S.modal=null; toast(t('工作区已归档','Workspace archived')); },
+  restoreWs(v){ const w=wsOf(v); w.archived=false; delete w.archivedAt; audit('ws','恢复工作区','Restored workspace',v); toast(t('工作区已恢复','Workspace restored')); },
+  approve(v){ S.users[v].admitted=true; audit('member','通过员工准入','Approved employee',`${dir(v).n}（${v}）`); toast(t('已通过：','Approved ')+dir(v).n); },
+  toggleActive(v){ S.users[v].active=!S.users[v].active; audit('member',S.users[v].active?'恢复账号':'停用账号',S.users[v].active?'Reactivated user':'Deactivated user',`${dir(v).n}（${v}）`); toast(S.users[v].active?t('已恢复','Reactivated'):t('已停用，该用户无法再登录','Deactivated. This user can no longer sign in.')); },
+  reset(){ const {lang,coreZh}=S; S=initial(); S.lang=lang; S.coreZh=coreZh; },
+};
+const C = {
+  persona(v,el){ if (!el.value){ A.logout(); } else enter(el.value); },
+  langSel(v,el){ S.lang=el.value; }, coreZh(v,el){ S.coreZh=el.checked; },
+  role(v,el){ const w=wsOf(S.ws); const was=w.members[v].role;
+    if (was==='Manage'&&el.value!=='Manage'&&Object.values(w.members).filter(x=>x.role==='Manage').length<2&&!isAdmin()){ toast(t('工作区至少要保留一名管理者','A workspace must keep at least one manager')); return; }
+    w.members[v].role=el.value; audit('member','修改成员角色','Changed member role',`${dir(v).n}（${v}）`,w.name,`${rl(was)} → ${rl(el.value)}`); toast(t(`${dir(v).n} 的角色已改为：${rl(el.value)}`,`${dir(v).n} is now ${el.value}`)); },
+  addRole(v,el){ S.modal.role=el.value; }, 
+  prole(v,el){ S.users[v].admin = el.value==='Admin'; audit('member','修改平台角色','Changed platform role',`${dir(v).n}（${v}）`,'',el.value==='Admin'?'普通成员 → 平台管理员':'平台管理员 → 普通成员'); toast(t(`${dir(v).n} 的平台角色已修改`,`${dir(v).n} is now platform ${el.value}`)); },
+  admission(v){ S.admission=v; audit('setting','修改平台设置','Changed platform setting','成员准入','',v==='open'?'管控 → 开放':'开放 → 管控'); toast(t('成员准入已改为：','Member admission: ')+(v==='open'?t('开放','open'):t('管控','controlled'))); }, saMode(v){ S.saMode=v; audit('setting','修改平台设置','Changed platform setting','服务账号管理方式','',v); },
+  mf(v,el){ S.modal[v] = isNaN(+el.value) ? el.value : +el.value; },
+  roleBase(v,el){ S.modal.base=el.value; S.modal.perms={}; },
+  perm(v,el){ const m=S.modal; const b=!!PERMS().find(x=>x[0]===v)[BASEIDX[m.base]]; if (el.checked===b) delete m.perms[v]; else m.perms[v]=el.checked; },
+  af(v,el){ S.q[v]=el.value; }, sf(v,el){ S[v]=+el.value; audit('setting','修改平台设置','Changed platform setting','审计日志保留期','',el.value+' 天'); },
+};
+document.addEventListener('click', e => { const el=e.target.closest('[data-a]');
+  if (el){ if (el.disabled) return; if (el.dataset.a==='closeOverlay' && e.target!==el) return; A[el.dataset.a](el.dataset.v, el, e); render(); return; }
+  if (S.menu && !e.target.closest('.menu')){ S.menu=null; render(); } });
+document.addEventListener('change', e => { const el=e.target.closest('[data-c]'); if (el){ C[el.dataset.c](el.dataset.v, el); render(); } });
+document.addEventListener('input', e => { const el=e.target;
+  if (el.dataset.i!==undefined){ S.q[el.dataset.i]=el.value; render(); }
+  else if (el.dataset.f){ S.modal[el.dataset.f]=el.value; if (el.dataset.f==='mq') render(); } });
+// 图表悬停层：趋势图用十字线吸附到最近的日期；条形和进度条各自带提示
+const tip = document.getElementById('tip');
+function showTip(e, strong, sub){ tip.firstChild.textContent=strong; tip.lastChild.textContent=sub; tip.style.display='block';
+  const w=tip.offsetWidth; tip.style.left=Math.min(e.clientX+14, innerWidth-w-8)+'px'; tip.style.top=(e.clientY-44)+'px'; }
+document.addEventListener('pointermove', e => { const svg=e.target.closest&&e.target.closest('#trend'); const xh=document.getElementById('xh'), xd=document.getElementById('xd');
+  if (svg && TG){ const r=svg.getBoundingClientRect(); const x=(e.clientX-r.left)/r.width*TG.W; const i=Math.max(0,Math.min(TG.n-1,Math.round((x-TG.l)/TG.pw*(TG.n-1)))); const p=TG.data[i];
+    xh.setAttribute('x1',TG.X(i)); xh.setAttribute('x2',TG.X(i)); xh.style.display=''; xd.setAttribute('cx',TG.X(i)); xd.setAttribute('cy',TG.Y(p.v)); xd.style.display='';
+    showTip(e, p.v.toLocaleString()+' span', p.d); return; }
+  if (xh){ xh.style.display='none'; xd.style.display='none'; }
+  const m=e.target.closest&&e.target.closest('[data-tip]'); if (m){ const [a,b]=m.dataset.tip.split('|'); showTip(e,a,b); } else tip.style.display='none'; });
+render();
+</script>
+</body>
+</html>
