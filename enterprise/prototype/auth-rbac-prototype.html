@@ -136,7 +136,7 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;
 const ROLES = ['Manage','Write','Annotate','Read'];
 const TODAY = '2026-12-02';
 
-// t = 我们新增的界面（插件 + 认证服务页面），随语言切换。
+// t = 我们新增的界面（插件 + 管理服务页面），随语言切换。
 // tc = Opik 原有页面的文字。Opik 没有多语言机制，默认保持英文；
 //      底部"核心页面也中文化"打开后才显示中文，用来预览"翻译层"方案的效果。
 const t = (zh, en) => S.lang === 'zh' ? zh : en;
@@ -557,7 +557,7 @@ const CORE = {
       [lk('错误率超过 5%'),'Webhook',tc('Trace 错误数超过阈值','Trace errors threshold exceeded'),on(1),mu('2026-11-25')],[lk('日成本超过 $50'),'Webhook',tc('成本超过阈值','Cost threshold exceeded'),on(1),mu('2026-11-25')],[lk('提示词被修改'),'Webhook',tc('提示词新增版本','New prompt version created'),on(0),mu('2026-11-12')]]); },
 };
 
-/* ---------- 管理后台（认证服务自带页面，全部由我们实现） ---------- */
+/* ---------- 管理后台（管理服务自带页面，全部由我们实现） ---------- */
 function vAdmin(){ const pages = [['overview',t('概览','Overview')],['workspaces',t('工作区','Workspaces')],['users',t('用户','Users')],['roles',t('角色与权限','Roles & permissions')],['sa',t('服务账号','Service accounts')],['audit',t('审计日志','Audit log')],['settings',t('设置','Settings')]];
   const P = {overview:aOverview,workspaces:aWorkspaces,wsDetail:aWsDetail,users:aUsers,roles:aRoles,sa:aSa,audit:aAudit,settings:aSettings}[S.adminPage];
   const cur = S.adminPage==='wsDetail' ? 'workspaces' : S.adminPage;
