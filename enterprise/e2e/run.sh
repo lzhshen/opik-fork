@@ -41,7 +41,7 @@ run_on_stack() {
 
 npx playwright test --project=boundary
 run_on_stack "" \
-  "--project=enterprise --project=enterprise-locale --project=enterprise-roles --project=enterprise-onboarding" \
+  "--project=enterprise --project=enterprise-locale --project=enterprise-roles --project=enterprise-onboarding --project=enterprise-keys" \
   "--project=enterprise-onboarding" \
   "--project=enterprise-fail-closed --no-deps"
 run_on_stack --open-source "--project=open-source"
