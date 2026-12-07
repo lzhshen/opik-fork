@@ -41,6 +41,10 @@ interface UserMapper {
     @Select("SELECT COUNT(*) FROM identity_user WHERE built_in = FALSE")
     int countEmployees();
 
+    @Select("SELECT COUNT(*) FROM identity_user WHERE built_in = FALSE AND status = 'ACTIVE'"
+            + " AND platform_role = 'PLATFORM_ADMIN' AND account <> #{account}")
+    int countOtherActivePlatformAdmins(@Param("account") String account);
+
     @Select("SELECT COUNT(*) FROM identity_user WHERE built_in = FALSE AND last_login_at >= #{since}")
     int countEmployeesSignedInSince(@Param("since") Instant since);
 

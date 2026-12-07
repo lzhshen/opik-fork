@@ -18,6 +18,9 @@ public interface UserRepository {
 
     void save(User user);
 
+    /** Active employee platform admins other than {@code account}; the built-in admin is never one of them. */
+    int countOtherActivePlatformAdmins(String account);
+
     /** How many employees are enrolled; the built-in admin account is not one. */
     int countEmployees();
 

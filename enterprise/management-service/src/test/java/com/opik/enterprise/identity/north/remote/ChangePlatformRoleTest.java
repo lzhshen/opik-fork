@@ -1,0 +1,139 @@
+package com.opik.enterprise.identity.north.remote;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.opik.enterprise.MySqlTestcontainer;
+import com.opik.enterprise.identity.north.local.IdentityAppService;
+import com.opik.enterprise.identity.pl.PlatformRoleChanged;
+import com.opik.enterprise.identity.pl.VerifiedEmployee;
+import jakarta.servlet.http.Cookie;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+/**
+ * US-USR-02 through {@code PUT /enterprise-api/users/{account}/platform-role}: a platform admin grants or takes back
+ * someone else's platform admin role. Real MySQL; the nine people of fixtures.md sign in like a real login and li.na
+ * holds her fixtures.md memberships (rd-agent-platform Manage, cs-chatbot Write).
+ */
+@SpringBootTest(properties = {
+        "enterprise.identity.provider=stub",
+        "enterprise.identity.initial-platform-admins=zhang.wei",
+        "enterprise.identity.directory=local",
+        "enterprise.identity.directory-seed=classpath:directory/sample-employees.csv",
+        "enterprise.identity.built-in-admin.enabled=false"})
+@AutoConfigureMockMvc
+@RecordApplicationEvents
+@Import(MySqlTestcontainer.class)
+class ChangePlatformRoleTest {
+
+    static final String RD = "rd-agent-platform";
+    static final String CS = "cs-chatbot";
+
+    @Autowired
+    MockMvc mockMvc;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Autowired
+    IdentityAppService identity;
+
+    @Autowired
+    ApplicationEvents events;
+
+    Map<String, String> sessions;
+
+    @BeforeEach
+    void seedFixtures() {
+        // One Spring context shares the schema: start every test from fixtures.md.
+        jdbc.update("DELETE FROM workspace_member");
+        jdbc.update("DELETE FROM workspace");
+        jdbc.update("DELETE FROM identity_session");
+        jdbc.update("DELETE FROM identity_user");
+        workspace(RD, "2026-11-03 09:00:00");
+        workspace(CS, "2026-11-08 09:00:00");
+        member(RD, "li.na", "manage");
+        member(CS, "li.na", "write");
+        sessions = new HashMap<>();
+        UsersTest.SIGNED_IN.forEach(employee -> sessions.put(employee.account(), signIn(employee.account())));
+        events.clear();
+    }
+
+    @Test
+    void ac1ZhangWeiMakesLiNaAPlatformAdminWhoThenEntersTheAdminConsole() throws Exception {
+        changeRole("zhang.wei", "li.na", "PLATFORM_ADMIN")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.account").value("li.na"))
+                .andExpect(jsonPath("$.name").value("李娜"))
+                .andExpect(jsonPath("$.platformRole").value("PLATFORM_ADMIN"))
+                .andExpect(jsonPath("$.status").value("ACTIVE"));
+
+        assertThat(platformRoleOf("li.na")).isEqualTo("PLATFORM_ADMIN");
+        assertThat(events.stream(PlatformRoleChanged.class))
+                .extracting(PlatformRoleChanged::operatorAccount, PlatformRoleChanged::targetAccount,
+                        PlatformRoleChanged::previousRole, PlatformRoleChanged::newRole)
+                .containsExactly(tuple("zhang.wei", "li.na", "MEMBER", "PLATFORM_ADMIN"));
+
+        String again = signIn("li.na");
+        mockMvc.perform(as(again, get("/enterprise-api/auth/me")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.platformRole").value("PLATFORM_ADMIN"));
+        mockMvc.perform(as(again, get("/enterprise-api/workspaces"))).andExpect(status().isOk());
+        mockMvc.perform(as(sessions.get("li.na"), get("/enterprise-api/users"))).andExpect(status().isOk());
+    }
+
+    private ResultActions changeRole(String operator, String target, String platformRole) throws Exception {
+        return mockMvc.perform(as(sessions.get(operator), put("/enterprise-api/users/" + target + "/platform-role"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"platformRole\":\"" + platformRole + "\"}"));
+    }
+
+    private String signIn(String account) {
+        VerifiedEmployee employee = UsersTest.SIGNED_IN.stream()
+                .filter(person -> person.account().equals(account))
+                .findFirst()
+                .orElseThrow();
+        return identity.signIn(employee).token();
+    }
+
+    private String platformRoleOf(String account) {
+        return jdbc.queryForObject("SELECT platform_role FROM identity_user WHERE account = ?", String.class, account);
+    }
+
+    private List<Map<String, Object>> everyonesPlatformRole() {
+        return jdbc.queryForList("SELECT account, platform_role, status FROM identity_user ORDER BY account");
+    }
+
+    private void workspace(String name, String createdAt) {
+        jdbc.update("INSERT INTO workspace (id, name, status, created_at) VALUES (UUID(), ?, 'ACTIVE', ?)", name,
+                createdAt);
+    }
+
+    private void member(String workspace, String account, String roleId) {
+        jdbc.update("INSERT INTO workspace_member (workspace_id, account, role_id) "
+                + "SELECT id, ?, ? FROM workspace WHERE name = ?", account, roleId, workspace);
+    }
+
+    private static MockHttpServletRequestBuilder as(String sessionToken, MockHttpServletRequestBuilder request) {
+        return request.cookie(new Cookie(BrowserSignIn.SESSION_COOKIE, sessionToken));
+    }
+}

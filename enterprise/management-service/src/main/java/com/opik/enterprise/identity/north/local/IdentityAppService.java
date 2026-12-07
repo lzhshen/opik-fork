@@ -9,6 +9,7 @@ import com.opik.enterprise.identity.domain.user.UserDisabledException;
 import com.opik.enterprise.identity.pl.EmployeeDirectoryUnavailableException;
 import com.opik.enterprise.identity.pl.EmployeeRecord;
 import com.opik.enterprise.identity.pl.LookedUpAccount;
+import com.opik.enterprise.identity.pl.PlatformRoleChanged;
 import com.opik.enterprise.identity.pl.SessionPrincipal;
 import com.opik.enterprise.identity.pl.SessionTicket;
 import com.opik.enterprise.identity.pl.SignInFailed;
@@ -190,9 +191,32 @@ public class IdentityAppService {
     public List<UserSummary> listUsers(String keyword) {
         return users.findEmployees().stream()
                 .filter(user -> user.profile().matches(keyword))
-                .map(user -> new UserSummary(user.account(), user.name(), user.department(),
-                        user.platformRole().name(), user.status().name(), user.lastLoginAt().orElse(null)))
+                .map(IdentityAppService::summaryOf)
                 .toList();
+    }
+
+    /**
+     * {@code changePlatformRole}: a platform admin grants or takes back someone else's platform admin role (US-USR-02,
+     * rule 1). Takes effect on the person's next request; their workspace memberships stay as they were.
+     *
+     * @throws UserNotFoundException when nobody signed in under {@code account}
+     */
+    @Transactional
+    public UserSummary changePlatformRole(String operatorAccount, String account, PlatformRole platformRole) {
+        User user = users.findByAccount(account).orElseThrow(() -> new UserNotFoundException(account));
+        PlatformRole previous = user.platformRole();
+        user.changePlatformRole(operatorAccount, platformRole, users.countOtherActivePlatformAdmins(account));
+        users.save(user);
+        if (previous != platformRole) {
+            events.publishEvent(new PlatformRoleChanged(operatorAccount, account, previous.name(),
+                    platformRole.name(), clock.instant()));
+        }
+        return summaryOf(user);
+    }
+
+    private static UserSummary summaryOf(User user) {
+        return new UserSummary(user.account(), user.name(), user.department(), user.platformRole().name(),
+                user.status().name(), user.lastLoginAt().orElse(null));
     }
 
     /**
