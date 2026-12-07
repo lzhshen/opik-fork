@@ -417,3 +417,41 @@ describe("US-WS-04 AC-6: the last workspace in use cannot be archived", () => {
     expect(screen.queryByText("工作区已归档")).not.toBeInTheDocument();
   });
 });
+
+describe("US-WS-04 AC-3: an archived workspace's service accounts", () => {
+  const cellsOf = async (name: string) =>
+    within(await rowOf(name))
+      .getAllByRole("cell")
+      .map((cell) => cell.textContent);
+
+  it("online-assistant-feedback shows 工作区已归档 in the admin console's service accounts", async () => {
+    zhangWeiWith({ archived: [CS] });
+    await openInBrowser("/admin/service-accounts");
+
+    const cells = await cellsOf("online-assistant-feedback");
+    expect(cells).toContain("工作区已归档");
+    expect(cells).not.toContain("已生效");
+  });
+
+  it("while cs-chatbot is in use it shows 已生效", async () => {
+    zhangWeiWith();
+    await openInBrowser("/admin/service-accounts");
+
+    const cells = await cellsOf("online-assistant-feedback");
+    expect(cells).toContain("已生效");
+    expect(cells).not.toContain("工作区已归档");
+  });
+
+  it("says Workspace archived in English", async () => {
+    zhangWeiWith({ archived: [CS] });
+    await openInBrowser("/admin/service-accounts");
+    await cellsOf("online-assistant-feedback");
+    await switchToEnglish();
+
+    await waitFor(async () =>
+      expect(await cellsOf("online-assistant-feedback")).toContain(
+        "Workspace archived",
+      ),
+    );
+  });
+});
