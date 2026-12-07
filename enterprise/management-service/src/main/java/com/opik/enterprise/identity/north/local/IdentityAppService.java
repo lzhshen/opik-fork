@@ -183,9 +183,10 @@ public class IdentityAppService {
      * {@code lookupEmployees}: who these accounts are, in the order asked. Someone who never signed in has no user
      * record, only the directory's name and department; an initial platform admin counts as one before signing in.
      *
-     * @throws EmployeeDirectoryUnavailableException when the directory cannot be reached
+     * @throws EmployeeDirectoryUnavailableException when the directory cannot be reached; the caller's transaction
+     *         is left intact, so it may carry on without the names
      */
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, noRollbackFor = EmployeeDirectoryUnavailableException.class)
     public List<LookedUpAccount> lookupEmployees(Collection<String> accounts) {
         Map<String, EmployeeProfile> employees;
         try {
