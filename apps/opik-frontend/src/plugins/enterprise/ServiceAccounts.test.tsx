@@ -276,3 +276,50 @@ describe("US-SA-01 AC-2: a submitted request waits for approval", () => {
     });
   });
 });
+
+describe("US-SA-01 AC-3: a request without name or purpose, or with a taken name, is not submitted", () => {
+  it.each([
+    ["名称为空", { name: "  ", purpose: "搜索组流水线写入评测结果" }, "请输入名称"],
+    ["用途说明为空", { name: "search-eval-ci", purpose: " " }, "请填写用途说明"],
+  ])("%s: the dialog says so and nothing is sent", async (_, filled, notice) => {
+    const { fetchSpy, accounts } = liNaManagesRd();
+    await openServiceAccounts();
+
+    const dialog = await openRequestDialog();
+    submitRequest(dialog, filled);
+
+    expect(await within(dialog).findByText(notice)).toBeInTheDocument();
+    expect(
+      fetchSpy.mock.calls.some(([, init]) => init?.method === "POST"),
+    ).toBe(false);
+    expect(accounts).toHaveLength(3);
+  });
+
+  it.each([
+    ["SERVICE_ACCOUNT_NAME_REQUIRED", 400, "请输入名称"],
+    ["SERVICE_ACCOUNT_PURPOSE_REQUIRED", 400, "请填写用途说明"],
+    ["SERVICE_ACCOUNT_NAME_TAKEN", 409, "已存在同名服务账号"],
+  ])(
+    "the service refusing with %s (%i) is told in the dialog and the list gains nothing",
+    async (code, status, notice) => {
+      liNaManagesRd(
+        RD_SERVICE_ACCOUNTS.map((account) => ({ ...account })),
+        { status, body: { code, message: "refused" } },
+      );
+      await openServiceAccounts();
+
+      const dialog = await openRequestDialog();
+      submitRequest(dialog, {
+        name: "support-agent-prod",
+        purpose: "搜索组流水线写入评测结果",
+      });
+
+      expect(await within(dialog).findByText(notice)).toBeInTheDocument();
+      // The open dialog hides the page behind it from the accessibility tree.
+      expect(screen.getAllByRole("row", { hidden: true })).toHaveLength(4);
+      expect(
+        screen.queryByText("申请已提交，等待平台管理员审批"),
+      ).not.toBeInTheDocument();
+    },
+  );
+});

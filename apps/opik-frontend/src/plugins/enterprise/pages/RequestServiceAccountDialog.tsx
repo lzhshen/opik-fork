@@ -12,7 +12,7 @@ import {
 import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 import { useToast } from "@/ui/use-toast";
-import { applyServiceAccount } from "../api";
+import { ApplyServiceAccountRefusal, applyServiceAccount } from "../api";
 import { formatRoleLabel, useLocale, useMessages } from "../i18n";
 
 /** The two roles a service account may hold, as the prototype lists them (rules.md §4); Read is the default. */
@@ -39,7 +39,9 @@ const RequestServiceAccountDialog: React.FC<
   const [name, setName] = useState("");
   const [role, setRole] = useState<ServiceAccountRole>("Read");
   const [purpose, setPurpose] = useState("");
-  const [failed, setFailed] = useState(false);
+  const [refusal, setRefusal] = useState<ApplyServiceAccountRefusal | null>(
+    null,
+  );
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -47,7 +49,7 @@ const RequestServiceAccountDialog: React.FC<
     setName("");
     setRole("Read");
     setPurpose("");
-    setFailed(false);
+    setRefusal(null);
     onOpenChange(false);
   };
 
@@ -60,15 +62,37 @@ const RequestServiceAccountDialog: React.FC<
       }),
     onSuccess: async (outcome) => {
       if ("refused" in outcome) {
-        setFailed(true);
+        setRefusal(outcome.refused);
         return;
       }
       toast({ description: messages.submittedToast });
       close();
       await queryClient.invalidateQueries({ queryKey: listQueryKey });
     },
-    onError: () => setFailed(true),
+    onError: () => setRefusal("failed"),
   });
+
+  const refusalNotice: Record<ApplyServiceAccountRefusal, string> = {
+    "name-required": messages.nameRequired,
+    "purpose-required": messages.purposeRequired,
+    "name-taken": messages.nameTaken,
+    "role-not-allowed": messages.roleNotAllowed,
+    failed: messages.failed,
+  };
+
+  /** Rules.md §4, checked before asking the management service, which checks them again. */
+  const submit = () => {
+    if (name.trim() === "") {
+      setRefusal("name-required");
+      return;
+    }
+    if (purpose.trim() === "") {
+      setRefusal("purpose-required");
+      return;
+    }
+    setRefusal(null);
+    application.mutate();
+  };
 
   return (
     <Dialog
@@ -131,9 +155,9 @@ const RequestServiceAccountDialog: React.FC<
         <div className="comet-body-s rounded-md bg-[var(--tag-yellow-bg)] px-4 py-3 text-[var(--tag-yellow-text)]">
           {messages.reviewNotice}
         </div>
-        {failed && (
+        {refusal && (
           <p role="alert" className="comet-body-s text-destructive">
-            {messages.failed}
+            {refusalNotice[refusal]}
           </p>
         )}
         <DialogFooter>
@@ -142,7 +166,7 @@ const RequestServiceAccountDialog: React.FC<
           </Button>
           <Button
             type="button"
-            onClick={() => application.mutate()}
+            onClick={submit}
             disabled={application.isPending}
           >
             {messages.submit}

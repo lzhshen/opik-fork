@@ -31,6 +31,10 @@ const serviceAccounts: Record<keyof typeof zh, string> = {
     "A platform admin reviews the request. After approval you can create keys here.",
   cancel: "Cancel",
   submit: "Submit request",
+  nameRequired: "Enter a name",
+  purposeRequired: "Enter a purpose",
+  nameTaken: "A service account with this name already exists",
+  roleNotAllowed: "A service account can only be Read or Write",
   submittedToast: "Request submitted for approval",
   failed: "Something went wrong. Try again later.",
   noAccess:

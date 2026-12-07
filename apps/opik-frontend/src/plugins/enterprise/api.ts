@@ -222,9 +222,23 @@ export const fetchServiceAccounts = async (
   return response.ok ? ((await response.json()) as ServiceAccount[]) : null;
 };
 
+export type ApplyServiceAccountRefusal =
+  | "name-required"
+  | "purpose-required"
+  | "name-taken"
+  | "role-not-allowed"
+  | "failed";
+
 export type ApplyServiceAccountOutcome =
   | { applied: ServiceAccount }
-  | { refused: "failed" };
+  | { refused: ApplyServiceAccountRefusal };
+
+const APPLY_REFUSALS: Record<string, ApplyServiceAccountRefusal> = {
+  SERVICE_ACCOUNT_NAME_REQUIRED: "name-required",
+  SERVICE_ACCOUNT_PURPOSE_REQUIRED: "purpose-required",
+  SERVICE_ACCOUNT_NAME_TAKEN: "name-taken",
+  SERVICE_ACCOUNT_ROLE_NOT_ALLOWED: "role-not-allowed",
+};
 
 /** Applies for a service account in the workspace; it waits for a platform admin's approval. */
 export const applyServiceAccount = async (
@@ -239,5 +253,8 @@ export const applyServiceAccount = async (
   if (response.ok) {
     return { applied: (await response.json()) as ServiceAccount };
   }
-  return { refused: "failed" };
+  const error = (await response.json().catch(() => null)) as {
+    code?: string;
+  } | null;
+  return { refused: APPLY_REFUSALS[error?.code ?? ""] ?? "failed" };
 };
