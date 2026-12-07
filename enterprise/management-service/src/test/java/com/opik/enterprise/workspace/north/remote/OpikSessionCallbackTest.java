@@ -5,6 +5,7 @@ import static com.opik.enterprise.workspace.north.remote.AccessFixtures.RD;
 import static com.opik.enterprise.workspace.north.remote.AccessFixtures.RISK;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -171,6 +172,44 @@ class OpikSessionCallbackTest {
         allowedAs(callback(fixtures.signIn("chen.jing"), CS, "/v1/private/traces", null), "chen.jing", CS);
         callback(fixtures.signIn("liu.yang"), CS, "/v1/private/traces", null)
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void requestWithoutAValidSessionIsUnauthenticated() throws Exception {
+        expectUnauthenticated(callback(null, RD, "/v1/private/projects", List.of("project_data_view")));
+        expectUnauthenticated(callback(null, RD, "/v1/private/traces", null));
+        expectUnauthenticated(callback("not-a-session", RD, "/v1/private/projects", List.of("project_data_view")));
+        expectUnauthenticated(callback(null, RD, "/v1/private/projects", List.of("made_up_permission")));
+    }
+
+    @Test
+    void expiredSessionOrDeactivatedAccountIsUnauthenticated() throws Exception {
+        String expired = fixtures.signIn("liu.yang");
+        jdbc.update("UPDATE identity_session SET expires_at = NOW(3) - INTERVAL 1 MINUTE WHERE account = 'liu.yang'");
+        expectUnauthenticated(callback(expired, RD, "/v1/private/projects", List.of("project_data_view")));
+
+        String deactivated = fixtures.signIn("sun.hao");
+        jdbc.update("UPDATE identity_user SET status = 'DEACTIVATED' WHERE account = 'sun.hao'");
+        try {
+            expectUnauthenticated(callback(deactivated, "risk-llm-eval", "/v1/private/projects",
+                    List.of("project_data_view")));
+        } finally {
+            jdbc.update("UPDATE identity_user SET status = 'ACTIVE' WHERE account = 'sun.hao'");
+        }
+    }
+
+    @Test
+    void workspaceIdLookupStaysRefusedSoOpikNeverFallsBackToPublicReads() throws Exception {
+        mockMvc.perform(get("/workspaces/workspace-id").param("name", RD))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.workspaceId").doesNotExist());
+    }
+
+    private void expectUnauthenticated(ResultActions result) throws Exception {
+        result.andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(401))
+                .andExpect(jsonPath("$.user").doesNotExist())
+                .andExpect(jsonPath("$.workspaceId").doesNotExist());
     }
 
     ResultActions callback(String sessionToken, String workspaceName, String path, List<String> permissions)
