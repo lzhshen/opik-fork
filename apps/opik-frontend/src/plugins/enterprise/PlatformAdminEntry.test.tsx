@@ -1,0 +1,209 @@
+import {
+  act,
+  cleanup,
+  fireEvent,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import useAppStore from "@/store/AppStore";
+import usePluginsStore from "@/store/PluginsStore";
+import { useLocale } from "./i18n";
+import {
+  RD_MEMBERS,
+  ZHANG_WEI,
+  fakeEnterpriseApi,
+  myPermissions,
+  myWorkspacesWithRoles,
+} from "./testing/fakeEnterpriseApi";
+import {
+  OpikRequest,
+  fakeOpikBackend,
+  openInBrowser,
+} from "./testing/openInBrowser";
+
+const RD = "rd-agent-platform";
+const CS = "cs-chatbot";
+const RISK = "risk-llm-eval";
+
+/** cs-chatbot's members as `GET /enterprise-api/workspaces/cs-chatbot/members` lists them (fixtures.md). */
+const CS_MEMBERS = [
+  {
+    account: "zhou.ting",
+    name: "周婷",
+    department: "客服部",
+    roleId: "manage",
+    roleName: "Manage",
+    joinedAt: "2026-11-08T09:00:00Z",
+    neverSignedIn: false,
+  },
+  {
+    account: "li.na",
+    name: "李娜",
+    department: "研发 · Agent 组",
+    roleId: "write",
+    roleName: "Write",
+    joinedAt: "2026-11-09T09:00:00Z",
+    neverSignedIn: false,
+  },
+  {
+    account: "chen.jing",
+    name: "陈静",
+    department: "客服 · 质检组",
+    roleId: "annotate",
+    roleName: "Annotate",
+    joinedAt: "2026-11-10T09:00:00Z",
+    neverSignedIn: false,
+  },
+];
+
+/** The admin console's list as `GET /enterprise-api/workspaces` answers it; risk-llm-eval has been archived. */
+const ALL_WORKSPACES = [
+  { name: RD, status: "ACTIVE", createdAt: "2026-11-03T09:00:00Z" },
+  { name: CS, status: "ACTIVE", createdAt: "2026-11-08T09:00:00Z" },
+  { name: RISK, status: "ARCHIVED", createdAt: "2026-11-20T09:00:00Z" },
+].map((workspace) => ({
+  ...workspace,
+  managers: [],
+  memberCount: 3,
+  serviceAccountCount: 0,
+}));
+
+const summaryOf = (name: string) => ({
+  status: 200,
+  body: {
+    name,
+    createdAt: "2026-11-03T09:00:00Z",
+    memberCount: 3,
+    managers: [],
+  },
+});
+
+let restoreOpik: () => void;
+
+beforeEach(() => {
+  window.localStorage.clear();
+  const opikRequests: OpikRequest[] = [];
+  restoreOpik = fakeOpikBackend(opikRequests);
+  useAppStore.getState().setActiveWorkspaceName("");
+});
+
+/** Switches the page language the way the language toggle does (rule 8). */
+const switchLanguageTo = (target: "zh" | "en") => {
+  const { result, unmount } = renderHook(() => useLocale());
+  if (result.current.locale !== target)
+    act(() => result.current.toggleLocale());
+  unmount();
+};
+
+afterEach(() => {
+  cleanup();
+  switchLanguageTo("zh");
+  restoreOpik();
+  usePluginsStore.setState({
+    UserMenu: null,
+    SidebarWorkspaceSelector: null,
+    sidebarSections: [],
+  });
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  window.history.replaceState(null, "", "/");
+});
+
+/**
+ * 张伟, platform admin and member of no workspace: the management service lets him into every workspace not archived
+ * (risk-llm-eval is), as Manage, and lists only the real members there.
+ */
+const zhangWeiSignedIn = () =>
+  fakeEnterpriseApi({
+    "/enterprise-api/auth/me": { status: 200, body: ZHANG_WEI },
+    "/enterprise-api/workspaces/mine": myWorkspacesWithRoles(
+      [RD, "Manage"],
+      [CS, "Manage"],
+    ),
+    "/enterprise-api/workspaces": { status: 200, body: ALL_WORKSPACES },
+    [`/enterprise-api/workspaces/${RD}/my-permissions`]:
+      myPermissions("Manage"),
+    [`/enterprise-api/workspaces/${CS}/my-permissions`]:
+      myPermissions("Manage"),
+    [`/enterprise-api/workspaces/${RD}/members`]: {
+      status: 200,
+      body: RD_MEMBERS,
+    },
+    [`/enterprise-api/workspaces/${CS}/members`]: {
+      status: 200,
+      body: CS_MEMBERS,
+    },
+    [`/enterprise-api/workspaces/${RD}/summary`]: summaryOf(RD),
+    [`/enterprise-api/workspaces/${CS}/summary`]: summaryOf(CS),
+  });
+
+const landsOn = async (pathname: string) =>
+  waitFor(() => expect(window.location.pathname).toBe(pathname));
+
+/** Opens a Radix dropdown the way a keyboard user does, and returns it. */
+const openDropdown = async (trigger: HTMLElement) => {
+  fireEvent.keyDown(trigger, { key: "Enter" });
+  return within(await screen.findByRole("menu"));
+};
+
+describe("US-WS-05 AC-1: from the admin console, search and go to a workspace", () => {
+  it("张伟 clicks 进入工作区, searches cs, clicks cs-chatbot and is in its 概览", async () => {
+    zhangWeiSignedIn();
+    await openInBrowser("/admin/workspaces");
+
+    const menu = await openDropdown(
+      await screen.findByRole("button", { name: "进入工作区" }),
+    );
+    expect(await menu.findByRole("menuitem", { name: RD })).toBeInTheDocument();
+    expect(menu.getByRole("menuitem", { name: CS })).toBeInTheDocument();
+    expect(
+      menu.queryByRole("menuitem", { name: RISK }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.change(menu.getByRole("textbox", { name: "搜索工作区" }), {
+      target: { value: "cs" },
+    });
+    expect(menu.queryByRole("menuitem", { name: RD })).not.toBeInTheDocument();
+    fireEvent.click(menu.getByRole("menuitem", { name: CS }));
+
+    await landsOn(`/${CS}/overview`);
+    expect(
+      await screen.findByRole("heading", { name: "概览" }),
+    ).toBeInTheDocument();
+    expect(useAppStore.getState().activeWorkspaceName).toBe(CS);
+  });
+
+  it("says 没有找到工作区 when nothing matches", async () => {
+    zhangWeiSignedIn();
+    await openInBrowser("/admin/workspaces");
+
+    const menu = await openDropdown(
+      await screen.findByRole("button", { name: "进入工作区" }),
+    );
+    fireEvent.change(menu.getByRole("textbox", { name: "搜索工作区" }), {
+      target: { value: "nothing-like-this" },
+    });
+
+    expect(menu.getByText("没有找到工作区")).toBeInTheDocument();
+    expect(menu.queryByRole("menuitem")).not.toBeInTheDocument();
+  });
+
+  it("reads Go to workspace, Search workspace and No workspaces found in English", async () => {
+    switchLanguageTo("en");
+    zhangWeiSignedIn();
+    await openInBrowser("/admin/workspaces");
+
+    const menu = await openDropdown(
+      await screen.findByRole("button", { name: "Go to workspace" }),
+    );
+    fireEvent.change(menu.getByRole("textbox", { name: "Search workspace" }), {
+      target: { value: "zzz" },
+    });
+
+    expect(menu.getByText("No workspaces found")).toBeInTheDocument();
+  });
+});
