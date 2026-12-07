@@ -65,7 +65,9 @@ const managementService = (
   const isAdmin = principal.platformRole === "PLATFORM_ADMIN";
   const serviceAccountsOf = (workspace: string) =>
     `/enterprise-api/workspaces/${workspace}/service-accounts`;
-  const keyRoutes = (account: Account): [string, (init?: RequestInit) => Reply][] => [
+  const keyRoutes = (
+    account: Account,
+  ): [string, (init?: RequestInit) => Reply][] => [
     [
       `${serviceAccountsOf(account.workspaceName)}/${account.id}/keys`,
       (init) => {
@@ -85,7 +87,9 @@ const managementService = (
     ].map((keyId): [string, (init?: RequestInit) => Reply] => [
       `${serviceAccountsOf(account.workspaceName)}/${account.id}/keys/${keyId}`,
       (init) => {
-        const held = keys[account.id].find((candidate) => candidate.id === keyId);
+        const held = keys[account.id].find(
+          (candidate) => candidate.id === keyId,
+        );
         if (init?.method !== "DELETE" || !held) return { status: 404 };
         keys[account.id].splice(keys[account.id].indexOf(held), 1);
         account.keyCount = keys[account.id].length;
@@ -98,7 +102,9 @@ const managementService = (
       if (init?.method !== "POST")
         return {
           status: 200,
-          body: accounts.filter((account) => account.workspaceName === workspace),
+          body: accounts.filter(
+            (account) => account.workspaceName === workspace,
+          ),
         };
       const asked = JSON.parse(String(init.body));
       const secret = secrets.shift() as string;
@@ -120,9 +126,7 @@ const managementService = (
       keys[added.id] = isAdmin ? [first] : [];
       return {
         status: 201,
-        body: isAdmin
-          ? { ...added, initialKey: { ...first, secret } }
-          : added,
+        body: isAdmin ? { ...added, initialKey: { ...first, secret } } : added,
       };
     },
     [`/enterprise-api/workspaces/${workspace}/my-permissions`]:
@@ -195,7 +199,9 @@ const openAccess = async (workspace: string, tab: RegExp = /服务账号/) => {
 
 /** Opens 「管理 Key」 of the service account and returns the dialog. */
 const openKeys = async (name: string, button = "管理 Key") => {
-  fireEvent.click(within(await rowOf(name)).getByRole("button", { name: button }));
+  fireEvent.click(
+    within(await rowOf(name)).getByRole("button", { name: button }),
+  );
   return screen.findByRole("dialog");
 };
 
@@ -316,7 +322,9 @@ describe("US-SA-03 AC-2: after closing, only the prefix is shown", () => {
     expect(
       within(added).getByText(`${SECRETS[0].slice(0, 12)}••••••••`),
     ).toBeInTheDocument();
-    expect(within(added).getByText(/^2026-12-07 \d\d:\d\d$/)).toBeInTheDocument();
+    expect(
+      within(added).getByText(/^2026-12-07 \d\d:\d\d$/),
+    ).toBeInTheDocument();
     expect(dialog.textContent).not.toContain(SECRETS[0]);
   });
 });
@@ -325,7 +333,9 @@ describe("US-SA-03 AC-3: a service account can have several keys", () => {
   it("ci-regression-eval with 2 keys gets a third: 3 rows, and the service account list shows 3", async () => {
     managementService(LI_NA);
     await openAccess(RD);
-    expect(within(await rowOf("ci-regression-eval")).getAllByRole("cell")[3]).toHaveTextContent("2");
+    expect(
+      within(await rowOf("ci-regression-eval")).getAllByRole("cell")[3],
+    ).toHaveTextContent("2");
     const dialog = await openKeys("ci-regression-eval");
     await waitFor(() => expect(keyRows(dialog)).toHaveLength(2));
 
@@ -355,7 +365,9 @@ describe("US-SA-03 AC-4: deleting a key", () => {
 
     expect(await screen.findByText("Key 已删除")).toBeInTheDocument();
     await waitFor(() => expect(keyRows(dialog)).toHaveLength(1));
-    expect(within(dialog).getByText("opik_sa_02bd••••••••")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText("opik_sa_02bd••••••••"),
+    ).toBeInTheDocument();
     expect(
       fetchSpy.mock.calls.some(
         ([input, init]) =>
@@ -381,10 +393,14 @@ describe("US-SA-03 AC-4: deleting a key", () => {
     await waitFor(() => expect(keyRows(dialog)).toHaveLength(2));
 
     for (const prefix of ["opik_sa_7f3a", SECRETS[0].slice(0, 12)]) {
-      const row = (await within(dialog).findByText(`${prefix}••••••••`)).closest("tr") as HTMLElement;
+      const row = (
+        await within(dialog).findByText(`${prefix}••••••••`)
+      ).closest("tr") as HTMLElement;
       fireEvent.click(within(row).getByRole("button", { name: "删除" }));
       await waitFor(() =>
-        expect(within(dialog).queryByText(`${prefix}••••••••`)).not.toBeInTheDocument(),
+        expect(
+          within(dialog).queryByText(`${prefix}••••••••`),
+        ).not.toBeInTheDocument(),
       );
     }
 
@@ -403,9 +419,9 @@ describe("US-SA-03 AC-6: the platform admin manages keys too", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "新增 Key" }));
 
     expect(await within(dialog).findByText(SECRETS[0])).toBeInTheDocument();
-    expect(within(dialog).getByText(/export OPIK_WORKSPACE=/).textContent).toContain(
-      `export OPIK_WORKSPACE=${CS}`,
-    );
+    expect(
+      within(dialog).getByText(/export OPIK_WORKSPACE=/).textContent,
+    ).toContain(`export OPIK_WORKSPACE=${CS}`);
     await waitFor(() => expect(keyRows(dialog)).toHaveLength(2));
     expect(
       fetchSpy.mock.calls.some(
@@ -418,7 +434,9 @@ describe("US-SA-03 AC-6: the platform admin manages keys too", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "完成" }));
     await waitFor(async () =>
       expect(
-        within(await rowOf("online-assistant-feedback")).getAllByRole("cell")[4],
+        within(await rowOf("online-assistant-feedback")).getAllByRole(
+          "cell",
+        )[4],
       ).toHaveTextContent("2"),
     );
 
@@ -438,7 +456,9 @@ describe("US-SA-03 AC-7: the platform admin's own service account is in effect a
     await rowOf("support-agent-prod");
 
     expect(
-      screen.queryByText("新建服务账号需要平台管理员审批，通过后才能生成 Key。"),
+      screen.queryByText(
+        "新建服务账号需要平台管理员审批，通过后才能生成 Key。",
+      ),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "申请服务账号" }),
@@ -449,7 +469,9 @@ describe("US-SA-03 AC-7: the platform admin's own service account is in effect a
       within(form).getByRole("heading", { name: "创建服务账号" }),
     ).toBeInTheDocument();
     expect(
-      within(form).queryByText("提交后由平台管理员审批。通过后你可以在这里生成 Key。"),
+      within(form).queryByText(
+        "提交后由平台管理员审批。通过后你可以在这里生成 Key。",
+      ),
     ).not.toBeInTheDocument();
     fireEvent.change(within(form).getByLabelText("名称"), {
       target: { value: "search-eval-ci" },
@@ -471,9 +493,16 @@ describe("US-SA-03 AC-7: the platform admin's own service account is in effect a
       within(dialog).getByText("请立即复制这把 Key。关闭后将无法再次查看。"),
     ).toBeInTheDocument();
     await waitFor(() => expect(keyRows(dialog)).toHaveLength(1));
-    const created = requestBodies(fetchSpy, `/enterprise-api/workspaces/${RD}/service-accounts`);
+    const created = requestBodies(
+      fetchSpy,
+      `/enterprise-api/workspaces/${RD}/service-accounts`,
+    );
     expect(created).toEqual([
-      { name: "search-eval-ci", role: "Write", purpose: "搜索组流水线写入评测结果" },
+      {
+        name: "search-eval-ci",
+        role: "Write",
+        purpose: "搜索组流水线写入评测结果",
+      },
     ]);
 
     fireEvent.click(within(dialog).getByRole("button", { name: "完成" }));
@@ -487,7 +516,9 @@ describe("US-SA-03 AC-7: the platform admin's own service account is in effect a
     await openAccess(RD);
 
     expect(
-      await screen.findByText("新建服务账号需要平台管理员审批，通过后才能生成 Key。"),
+      await screen.findByText(
+        "新建服务账号需要平台管理员审批，通过后才能生成 Key。",
+      ),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "申请服务账号" }),
@@ -509,3 +540,74 @@ const requestBodies = (
         init?.method === "POST",
     )
     .map(([, init]) => JSON.parse(String(init?.body)));
+
+describe("US-SA-03: keys in English (rule 8)", () => {
+  it("shows the dialog, notice, buttons, columns, empty state and toasts in English", async () => {
+    switchTo("en");
+    managementService(LI_NA);
+    await openAccess(RD, /Service accounts/);
+    const dialog = await openKeys("support-agent-prod", "Keys");
+
+    expect(
+      within(dialog).getByRole("heading", {
+        name: "API Key · support-agent-prod",
+      }),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(keyRows(dialog)).toHaveLength(1));
+    expect(
+      within(dialog)
+        .getAllByRole("columnheader")
+        .map((cell) => cell.textContent),
+    ).toEqual(["Key", "Created", ""]);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add key" }));
+    expect(
+      await within(dialog).findByText(
+        "Copy this key now. It will not be shown again.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/export OPIK_API_KEY=/).textContent,
+    ).toContain("export OPIK_API_KEY=<this key>");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Copy" }));
+    expect(await screen.findByText("Copied to clipboard")).toBeInTheDocument();
+
+    for (const prefix of ["opik_sa_7f3a", SECRETS[0].slice(0, 12)]) {
+      const row = (
+        await within(dialog).findByText(`${prefix}••••••••`)
+      ).closest("tr") as HTMLElement;
+      fireEvent.click(within(row).getByRole("button", { name: "Delete" }));
+      await waitFor(() =>
+        expect(
+          within(dialog).queryByText(`${prefix}••••••••`),
+        ).not.toBeInTheDocument(),
+      );
+    }
+    expect(await screen.findAllByText("Key deleted")).not.toHaveLength(0);
+    expect(within(dialog).getByText("No keys")).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Done" }),
+    ).toBeInTheDocument();
+  });
+
+  it("the platform admin is offered Create service account, with Read and Write", async () => {
+    switchTo("en");
+    managementService(ZHANG_WEI);
+    await openAccess(RD, /Service accounts/);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Create service account" }),
+    );
+    const form = await screen.findByRole("dialog");
+    expect(
+      within(form).getByRole("heading", { name: "Create service account" }),
+    ).toBeInTheDocument();
+    expect(
+      within(within(form).getByLabelText("Role"))
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["Write", "Read"]);
+    expect(
+      within(form).getByRole("button", { name: "Create" }),
+    ).toBeInTheDocument();
+  });
+});

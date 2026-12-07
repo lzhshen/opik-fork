@@ -44,7 +44,10 @@ const ManageKeysDialog: React.FC<ManageKeysDialogProps> = ({
   onClose,
   listQueryKey,
 }) => (
-  <Dialog open={serviceAccount !== null} onOpenChange={(next) => !next && onClose()}>
+  <Dialog
+    open={serviceAccount !== null}
+    onOpenChange={(next) => !next && onClose()}
+  >
     {serviceAccount && (
       <KeysContent
         // A new holder, or a new initial key, starts afresh.
@@ -124,7 +127,9 @@ const KeysContent: React.FC<{
   return (
     <DialogContent className="max-w-xl">
       <DialogHeader>
-        <DialogTitle>{messages.title.replace("{name}", holder.name)}</DialogTitle>
+        <DialogTitle>
+          {messages.title.replace("{name}", holder.name)}
+        </DialogTitle>
       </DialogHeader>
       {fresh && (
         <div className="comet-body-s flex flex-col gap-2 rounded-md bg-[var(--tag-yellow-bg)] px-4 py-3 text-[var(--tag-yellow-text)]">
@@ -181,7 +186,10 @@ const KeysContent: React.FC<{
           ))}
           {!isPending && (keys ?? []).length === 0 && (
             <tr>
-              <td colSpan={3} className="px-4 py-6 text-center text-muted-slate">
+              <td
+                colSpan={3}
+                className="px-4 py-6 text-center text-muted-slate"
+              >
                 {messages.empty}
               </td>
             </tr>
