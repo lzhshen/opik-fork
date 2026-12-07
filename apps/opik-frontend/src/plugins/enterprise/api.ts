@@ -119,6 +119,21 @@ export const fetchWorkspaces = async (): Promise<WorkspaceSummary[] | null> => {
   return response.ok ? ((await response.json()) as WorkspaceSummary[]) : null;
 };
 
+/** The admin console overview's workspace numbers (`getWorkspaceSummary`). */
+export type WorkspaceCounts = {
+  activeCount: number;
+  archivedCount: number;
+  /** Workspaces in use without a manager, oldest first. */
+  workspacesWithoutManager: string[];
+};
+
+/** Null when the person may not see them or they are unavailable. */
+export const fetchWorkspaceSummary =
+  async (): Promise<WorkspaceCounts | null> => {
+    const response = await send("/enterprise-api/workspaces/summary");
+    return response.ok ? ((await response.json()) as WorkspaceCounts) : null;
+  };
+
 export type CreateWorkspaceRefusal =
   | "invalid-name"
   | "name-taken"
