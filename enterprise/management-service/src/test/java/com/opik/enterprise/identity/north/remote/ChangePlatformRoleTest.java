@@ -128,6 +128,25 @@ class ChangePlatformRoleTest {
                 .containsExactly(CS + "=write", RD + "=manage");
     }
 
+    @Test
+    void ac3ZhangWeiCannotMakeHimselfAMemberAndNothingChanges() throws Exception {
+        changeRole("li.na", "PLATFORM_ADMIN");
+        List<Map<String, Object>> before = everyonesPlatformRole();
+
+        changeRole("zhang.wei", "zhang.wei", "MEMBER")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("CANNOT_MODIFY_SELF"));
+
+        assertThat(everyonesPlatformRole()).isEqualTo(before);
+        assertThat(events.stream(PlatformRoleChanged.class)).isEmpty();
+    }
+
+    /** Arranges the target's platform role the way another admin would, without recording it as the act tested. */
+    private void changeRole(String target, String platformRole) throws Exception {
+        changeRole("zhang.wei", target, platformRole).andExpect(status().isOk());
+        events.clear();
+    }
+
     private ResultActions changeRole(String operator, String target, String platformRole) throws Exception {
         return mockMvc.perform(as(sessions.get(operator), put("/enterprise-api/users/" + target + "/platform-role"))
                 .contentType(MediaType.APPLICATION_JSON)

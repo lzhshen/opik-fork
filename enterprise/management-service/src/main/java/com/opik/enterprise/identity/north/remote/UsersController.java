@@ -1,5 +1,6 @@
 package com.opik.enterprise.identity.north.remote;
 
+import com.opik.enterprise.identity.domain.user.CannotChangeOwnPlatformRoleException;
 import com.opik.enterprise.identity.domain.user.PlatformRole;
 import com.opik.enterprise.identity.north.local.IdentityAppService;
 import com.opik.enterprise.identity.north.local.UserSummary;
@@ -7,6 +8,9 @@ import com.opik.enterprise.identity.pl.UserCounts;
 import com.opik.enterprise.shared.Operator;
 import com.opik.enterprise.shared.PlatformAdminOnly;
 import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -45,6 +49,20 @@ class UsersController {
             @RequestAttribute(Operator.REQUEST_ATTRIBUTE) Operator operator,
             @RequestBody ChangePlatformRoleRequest request) {
         return identity.changePlatformRole(operator.account(), account, request.platformRole());
+    }
+
+    /** Nobody changes their own platform role; another admin must (rule 1). */
+    @ExceptionHandler(CannotChangeOwnPlatformRoleException.class)
+    ResponseEntity<ErrorResponse> cannotModifySelf() {
+        return refuse(HttpStatus.BAD_REQUEST, "CANNOT_MODIFY_SELF", "Another admin must change your platform role");
+    }
+
+    private static ResponseEntity<ErrorResponse> refuse(HttpStatus status, String code, String message) {
+        return ResponseEntity.status(status).body(new ErrorResponse(code, message));
+    }
+
+    /** {@code code} tells the page which message to show in the person's language. */
+    record ErrorResponse(String code, String message) {
     }
 
     /** The person now holds {@code platformRole}. */
