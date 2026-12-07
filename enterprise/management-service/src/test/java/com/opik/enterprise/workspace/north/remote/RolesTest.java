@@ -166,6 +166,36 @@ class RolesTest {
                 .andExpect(jsonPath("$.code").value("ROLE_NOT_FOUND"));
     }
 
+    @Test
+    void ac5AnOrdinaryMemberIsRefusedEveryRoleEndpointWith403AndNothingChanges() throws Exception {
+        String liNa = fixtures.signIn("li.na");
+        List<Map<String, Object>> rolesBefore = rows("SELECT * FROM workspace_role ORDER BY id");
+
+        mockMvc.perform(as(liNa, get(ROLES)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("PLATFORM_ADMIN_ONLY"));
+        mockMvc.perform(as(liNa, put(ROLES + "/write").contentType(MediaType.APPLICATION_JSON).content("{}")))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(as(liNa, delete(ROLES + "/write"))).andExpect(status().isForbidden());
+
+        assertThat(rows("SELECT * FROM workspace_role ORDER BY id")).isEqualTo(rolesBefore);
+    }
+
+    @Test
+    void ac5WithoutALiveSessionEveryRoleEndpointIsRefusedWith401AndNothingChanges() throws Exception {
+        List<Map<String, Object>> rolesBefore = rows("SELECT * FROM workspace_role ORDER BY id");
+
+        mockMvc.perform(get(ROLES))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+        mockMvc.perform(as("not-a-session", get(ROLES))).andExpect(status().isUnauthorized());
+        mockMvc.perform(put(ROLES + "/read").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(delete(ROLES + "/read")).andExpect(status().isUnauthorized());
+
+        assertThat(rows("SELECT * FROM workspace_role ORDER BY id")).isEqualTo(rolesBefore);
+    }
+
     private List<Map<String, Object>> rows(String sql) {
         return jdbc.queryForList(sql);
     }
