@@ -20,3 +20,33 @@ management:
       base-path: /enterprise-api
       exposure:
         include: health
+
+enterprise:
+  identity:
+    # Identity-source adapter (CAP-IDP): oidc | stub | uass. No default on purpose: a deployment must choose,
+    # so production never falls back to the stub. 'uass' stops startup until its adapter exists (Q1).
+    provider: ${ENTERPRISE_IDENTITY_PROVIDER:}
+    # Employee directory (CAP-DIR): local (table seeded from a file, joined on sign-in; Q2) | stub.
+    directory: ${ENTERPRISE_DIRECTORY:local}
+    # Optional seed for the local directory, e.g. classpath:directory/sample-employees.csv (dev/test only).
+    directory-seed: ${ENTERPRISE_DIRECTORY_SEED:}
+    # Accounts that are platform admins from their first sign-in (Q5), comma separated.
+    initial-platform-admins: ${ENTERPRISE_INITIAL_PLATFORM_ADMINS:${INITIAL_PLATFORM_ADMINS:}}
+    session-ttl: ${ENTERPRISE_SESSION_TTL:8h}
+    secure-cookies: ${ENTERPRISE_SECURE_COOKIES:false}
+    built-in-admin:
+      # Emergency account 'admin' (rule 5, Q5); the password must come from the deployment when enabled.
+      enabled: ${ENTERPRISE_BUILT_IN_ADMIN_ENABLED:false}
+      password: ${ENTERPRISE_BUILT_IN_ADMIN_PASSWORD:}
+    oidc:
+      authorization-uri: ${ENTERPRISE_OIDC_AUTHORIZATION_URI:}
+      token-uri: ${ENTERPRISE_OIDC_TOKEN_URI:}
+      userinfo-uri: ${ENTERPRISE_OIDC_USERINFO_URI:}
+      client-id: ${ENTERPRISE_OIDC_CLIENT_ID:}
+      client-secret: ${ENTERPRISE_OIDC_CLIENT_SECRET:}
+      redirect-uri: ${ENTERPRISE_OIDC_REDIRECT_URI:}
+
+mybatis:
+  configuration:
+    map-underscore-to-camel-case: true
+    arg-name-based-constructor-auto-mapping: true

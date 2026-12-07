@@ -14,11 +14,7 @@ load-story:
   scenario_count: 6
   issue_number: 0
   issue_url: ""
-assemble-context:
-  ok: true
-  criteria_count: 6
-  seams_summary: "HTTP 接缝"
-  question: ""
+assemble-context: '{"ok":true,"criteria_count":6,"seams_summary":"HTTP 接缝","question":""}'
 implement:
   done: true
   summary: "实现基本逻辑"
@@ -29,17 +25,8 @@ verify-gates:
   failed: []
   head: "abc1234"
   dir: "/tmp/stub"
-review-standards:
-  blocking: false
-  findings: []
-  smells: []
-review-spec:
-  blocking: true
-  findings:
-    - where: "WorkspaceControllerTest.java"
-      spec_ref: "AC-4"
-      finding: "缺少普通成员直接 POST /workspaces 返回 403 的接口测试"
-  notes: []
+review-standards: '{"blocking":false,"findings":[],"smells":[]}'
+review-spec: '{"blocking":true,"findings":[{"where":"WorkspaceControllerTest.java","spec_ref":"AC-4","finding":"缺少普通成员直接 POST /workspaces 返回 403 的接口测试"}],"notes":[]}'
 pr-body: "已写入 pr-body.md 与 pr-title.txt"
 draft-pr:
   url: "https://github.com/lzhshen/opik-fork/pull/109"

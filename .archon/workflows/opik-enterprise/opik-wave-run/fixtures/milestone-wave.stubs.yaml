@@ -16,14 +16,8 @@ plan-wave:
   next_story: ""
   demo_goal: "P1 闭环"
   summary: "Wave 10（可并行，优先级闭环里程碑，已完成 3/3，待派发 0）"
-arch-survey:
-  candidates_count: 1
-  top_recommendation: "将 WorkspaceAuthFacade 与 RoleEvaluator 合并为一个更深的 AccessDecision 模块"
-wave-summary:
-  wave: 10
-  completed_count: 3
-  failed_count: 0
-  summary: "Wave 10 P1 闭环已合入主线，架构体检产出 1 项加深建议"
+arch-survey: "架构体检产出 1 项加深建议：合并 WorkspaceAuthFacade 与 RoleEvaluator"
+wave-summary: "Wave 10 P1 闭环已合入主线，架构体检产出 1 项加深建议"
 fixture:
   inputs: { wave: "10", run_arch_survey: "auto" }
   expect: completed

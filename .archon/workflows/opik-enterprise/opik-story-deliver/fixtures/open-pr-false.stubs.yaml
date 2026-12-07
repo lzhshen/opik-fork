@@ -14,11 +14,7 @@ load-story:
   scenario_count: 5
   issue_number: 0
   issue_url: ""
-assemble-context:
-  ok: true
-  criteria_count: 5
-  seams_summary: "骨架接缝"
-  question: ""
+assemble-context: '{"ok":true,"criteria_count":5,"seams_summary":"骨架接缝","question":""}'
 implement:
   done: true
   summary: "完成骨架代码"
@@ -29,20 +25,9 @@ verify-gates:
   failed: []
   head: "abc1234"
   dir: "/tmp/stub"
-review-standards:
-  blocking: false
-  findings: []
-  smells: []
-review-spec:
-  blocking: false
-  findings: []
-  notes: []
-acceptance:
-  ui_touched: true
-  passed: 4
-  unverified: 1
-  failed: []
-  summary: "4/5 通过，1 条浏览器场景待本地起栈验证"
+review-standards: '{"blocking":false,"findings":[],"smells":[]}'
+review-spec: '{"blocking":false,"findings":[],"notes":[]}'
+acceptance: '{"ui_touched":true,"passed":4,"unverified":1,"failed":[],"summary":"4/5 通过，1 条浏览器场景待本地起栈验证"}'
 pr-body: "已写入 pr-body.md 与 pr-title.txt"
 retro: "无新增环境问题"
 fixture:

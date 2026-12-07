@@ -1,0 +1,6 @@
+# Test defaults layered over src/main/resources/application.yml (classpath:/config/ wins).
+enterprise:
+  identity:
+    provider: stub
+    directory: local
+    directory-seed: classpath:directory/sample-employees.csv

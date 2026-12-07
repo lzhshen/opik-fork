@@ -83,6 +83,25 @@ nodes:
     depends_on: [load-story]
     when: "$load-story.output.needs_entry_gate == 'false' || $INPUTS.force_entry == 'true'"
     mutates_checkout: false
+
+  - id: context-parse
+    depends_on: [assemble-context]
+    bash: |
+      set -euo pipefail
+      raw=$assemble-context.output
+      if [ -f "$ARTIFACTS_DIR/context.json" ]; then
+        raw=$(cat "$ARTIFACTS_DIR/context.json")
+      fi
+      if jq -e 'type == "object"' <<< "$raw" >/dev/null 2>&1; then
+        jq -c '{
+          ok: (if has("ok") then (.ok == true) else true end),
+          criteria_count: ((.criteria_count // 0) | tonumber),
+          seams_summary: (.seams_summary // ""),
+          question: (.question // "")
+        }' <<< "$raw"
+      else
+        jq -cn '{ok: true, criteria_count: 0, seams_summary: "", question: ""}'
+      fi
     output_format:
       type: object
       properties:
@@ -93,14 +112,14 @@ nodes:
       required: [ok, criteria_count, seams_summary, question]
 
   - id: abort-on-context-error
-    depends_on: [assemble-context]
-    when: "$assemble-context.output.ok == 'false'"
-    cancel: "上下文切片检查未通过（存在阻塞缺口）：$assemble-context.output.question"
+    depends_on: [context-parse]
+    when: "$context-parse.output.ok == 'false'"
+    cancel: "上下文切片检查未通过（存在阻塞缺口）：$context-parse.output.question"
 
   # 全自动自愈循环：每轮独立 fresh_context，最多 3 轮，避免长会话上下文退化，无人工确认暂停。
   - id: rounds
-    depends_on: [assemble-context]
-    when: "$assemble-context.output.ok == 'true'"
+    depends_on: [context-parse]
+    when: "$context-parse.output.ok == 'true'"
     loop_group:
       max_iterations: 3
       on_exhausted: complete
@@ -150,6 +169,20 @@ nodes:
           depends_on: [verify-gates]
           when: "$verify-gates.output.status == 'red' && $verify-gates.output.boundary_ok == 'true'"
           mutates_checkout: false
+
+        - id: classify-parse
+          depends_on: [classify]
+          bash: |
+            set -euo pipefail
+            raw=$classify.output
+            if [ -f "$ARTIFACTS_DIR/classify.json" ]; then
+              raw=$(cat "$ARTIFACTS_DIR/classify.json")
+            fi
+            if jq -e 'type == "object" and (.cause == "change" or .cause == "inherited" or .cause == "environment")' <<< "$raw" >/dev/null 2>&1; then
+              jq -c '{cause: .cause, summary: (.summary // "")}' <<< "$raw"
+            else
+              jq -cn --arg raw "$raw" '{cause: "change", summary: ($raw | .[0:500])}'
+            fi
           output_format:
             type: object
             properties:
@@ -157,60 +190,26 @@ nodes:
               summary: { type: string }
             required: [cause, summary]
 
-        # 跨家族双轴并行评审：两个独立 fresh 上下文并发执行，互不污染。
+        # 跨家族双轴并行评审：两个独立 fresh 上下文并发执行，互不污染（通过文件传递 JSON，规避 agy provider 重复输出 chunk 导致 schema 解析失败）。
         - id: review-standards
           command: review-standards
           model: ['@reviewer', 'large']
           effort: high
           context: fresh
-          depends_on: [verify-gates, classify]
+          depends_on: [verify-gates, classify-parse]
           trigger_rule: none_failed_min_one_success
-          when: "$verify-gates.output.status == 'green' || $verify-gates.output.boundary_ok == 'true' && $classify.output.cause == 'inherited'"
+          when: "$verify-gates.output.status == 'green' || $verify-gates.output.boundary_ok == 'true' && $classify-parse.output.cause == 'inherited'"
           mutates_checkout: false
-          output_format:
-            type: object
-            properties:
-              blocking: { type: boolean }
-              findings:
-                type: array
-                items:
-                  type: object
-                  properties:
-                    where: { type: string }
-                    rule: { type: string }
-                    finding: { type: string }
-                  required: [where, rule, finding]
-              smells:
-                type: array
-                items: { type: string }
-            required: [blocking, findings, smells]
 
         - id: review-spec
           command: review-spec
           model: ['@reviewer', 'large']
           effort: high
           context: fresh
-          depends_on: [verify-gates, classify]
+          depends_on: [verify-gates, classify-parse]
           trigger_rule: none_failed_min_one_success
-          when: "$verify-gates.output.status == 'green' || $verify-gates.output.boundary_ok == 'true' && $classify.output.cause == 'inherited'"
+          when: "$verify-gates.output.status == 'green' || $verify-gates.output.boundary_ok == 'true' && $classify-parse.output.cause == 'inherited'"
           mutates_checkout: false
-          output_format:
-            type: object
-            properties:
-              blocking: { type: boolean }
-              findings:
-                type: array
-                items:
-                  type: object
-                  properties:
-                    where: { type: string }
-                    spec_ref: { type: string }
-                    finding: { type: string }
-                  required: [where, spec_ref, finding]
-              notes:
-                type: array
-                items: { type: string }
-            required: [blocking, findings, notes]
 
         - id: review-merge
           depends_on: [review-standards, review-spec]
@@ -218,6 +217,18 @@ nodes:
             set -euo pipefail
             std=$review-standards.output
             spc=$review-spec.output
+            if [ -f "$ARTIFACTS_DIR/review/standards.json" ]; then
+              std=$(cat "$ARTIFACTS_DIR/review/standards.json")
+            fi
+            if [ -f "$ARTIFACTS_DIR/review/spec.json" ]; then
+              spc=$(cat "$ARTIFACTS_DIR/review/spec.json")
+            fi
+            if ! jq -e 'type == "object"' <<< "$std" >/dev/null 2>&1; then
+              std=$(jq -cn '{blocking: true, findings: [{where: "review-standards", rule: "schema", finding: "review-standards 未写入合法的 review/standards.json"}], smells: []}')
+            fi
+            if ! jq -e 'type == "object"' <<< "$spc" >/dev/null 2>&1; then
+              spc=$(jq -cn '{blocking: true, findings: [{where: "review-spec", spec_ref: "schema", finding: "review-spec 未写入合法的 review/spec.json"}], notes: []}')
+            fi
             n=$(cat "$ARTIFACTS_DIR/round-count" 2>/dev/null || echo 1)
             mkdir -p "$ARTIFACTS_DIR/review"
 
@@ -225,10 +236,10 @@ nodes:
               ($std | fromjson) as $s |
               ($spc | fromjson) as $p |
               {
-                blocking: (($s.blocking == true) or ($p.blocking == true)),
+                blocking: (($s.blocking == true) or ($p.blocking == true) or ((($s.findings // []) | length) > 0) or ((($p.findings // []) | length) > 0)),
                 blocking_findings: (
-                  [($s.findings // [])[] | {axis: "standards", where: .where, finding: "[\(.rule)] \(.finding)"}] +
-                  [($p.findings // [])[] | {axis: "spec", where: .where, finding: "[\(.spec_ref)] \(.finding)"}]
+                  [($s.findings // [])[] | {axis: "standards", where: (.where // ""), finding: "[\(.rule // "standards")] \(.finding // "")"}] +
+                  [($p.findings // [])[] | {axis: "spec", where: (.where // ""), finding: "[\(.spec_ref // "spec")] \(.finding // "")"}]
                 ),
                 notes: (($s.smells // []) + ($p.notes // []))
               }
@@ -237,13 +248,13 @@ nodes:
             {
               printf '# 第 %s 轮双轴代码评审报告\n\n' "$n"
               printf '## Standards（规范与架构）\n\n'
-              jq -r 'if (.findings | length) == 0 then "- 无阻塞违规。\n" else (.findings[] | "- **\(.where)**（\(.rule)）：\(.finding)") end' <<< "$std"
+              jq -r 'if ((.findings // []) | length) == 0 then "- 无阻塞违规。\n" else ((.findings // [])[] | "- **\(.where)**（\(.rule)）：\(.finding)") end' <<< "$std"
               printf '\n### 代码坏味道建议（非阻塞）\n\n'
-              jq -r 'if (.smells | length) == 0 then "- 无。\n" else (.smells[] | "- \(.)") end' <<< "$std"
+              jq -r 'if ((.smells // []) | length) == 0 then "- 无。\n" else ((.smells // [])[] | "- \(.)") end' <<< "$std"
               printf '\n## Spec（需求与 Gherkin 契合度）\n\n'
-              jq -r 'if (.findings | length) == 0 then "- 无阻塞偏差。\n" else (.findings[] | "- **\(.where)**（\(.spec_ref)）：\(.finding)") end' <<< "$spc"
+              jq -r 'if ((.findings // []) | length) == 0 then "- 无阻塞偏差。\n" else ((.findings // [])[] | "- **\(.where)**（\(.spec_ref)）：\(.finding)") end' <<< "$spc"
               printf '\n### 非阻塞备注\n\n'
-              jq -r 'if (.notes | length) == 0 then "- 无。\n" else (.notes[] | "- \(.)") end' <<< "$spc"
+              jq -r 'if ((.notes // []) | length) == 0 then "- 无。\n" else ((.notes // [])[] | "- \(.)") end' <<< "$spc"
               printf '\n---\n\n'
             } >> "$ARTIFACTS_DIR/review/report.md"
 
@@ -273,34 +284,23 @@ nodes:
           depends_on: [review-merge]
           when: "$review-merge.output.blocking == 'false'"
           mutates_checkout: false
-          output_format:
-            type: object
-            properties:
-              ui_touched: { type: boolean }
-              passed: { type: integer }
-              unverified: { type: integer }
-              failed:
-                type: array
-                items:
-                  type: object
-                  properties:
-                    id: { type: string }
-                    reason: { type: string }
-                  required: [id, reason]
-              summary: { type: string }
-            required: [ui_touched, passed, unverified, failed, summary]
 
         - id: round
-          depends_on: [verify-gates, classify, review-merge, acceptance]
+          depends_on: [verify-gates, classify-parse, review-merge, acceptance]
           trigger_rule: all_done
           bash: |
             set -euo pipefail
             reg=$verify-gates.output
-            cls=$classify.output
+            cls=$classify-parse.output
             rev=$review-merge.output
             acc=$acceptance.output
+            if [ -f "$ARTIFACTS_DIR/acceptance/result.json" ]; then
+              acc=$(cat "$ARTIFACTS_DIR/acceptance/result.json")
+            elif [ -n "$acc" ] && ! jq -e 'type == "object"' <<< "$acc" >/dev/null 2>&1; then
+              acc=$(jq -cn '{ui_touched: false, passed: 0, unverified: 0, failed: [{id: "acceptance-schema", reason: "acceptance 未写入合法的 acceptance/result.json"}], summary: "验收节点未输出合法 JSON"}')
+            fi
             expected_ac=$load-story.output.scenario_count
-            ac_fallback=$assemble-context.output.criteria_count
+            ac_fallback=$context-parse.output.criteria_count
             if [ "${expected_ac:-0}" -eq 0 ]; then expected_ac="${ac_fallback:-0}"; fi
             n=$(cat "$ARTIFACTS_DIR/round-count" 2>/dev/null || echo 1)
             result=$(jq -cn \

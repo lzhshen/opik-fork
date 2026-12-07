@@ -19,6 +19,7 @@ import usePluginsStore from "@/store/PluginsStore";
 import { DEFAULT_PERMISSIONS } from "@/types/permissions";
 import TopBar from "@/v2/layout/TopBar/TopBar";
 import ProjectsPage from "@/v2/pages/ProjectsPage/ProjectsPage";
+import { LI_NA, fakeEnterpriseApi } from "./testing/fakeEnterpriseApi";
 
 // Opik's real top bar and Projects page, with the enterprise UserMenu in the host's plugin slot.
 const openProjectsPage = async () => {
@@ -65,6 +66,9 @@ const openProjectsPage = async () => {
 describe("Opik's own pages next to the enterprise plugin", () => {
   beforeEach(() => {
     window.localStorage.clear();
+    fakeEnterpriseApi({
+      "/enterprise-api/auth/me": { status: 200, body: LI_NA },
+    });
     // The Opik backend is the only thing replaced: an empty project list.
     vi.spyOn(api, "get").mockResolvedValue({
       data: { content: [], total: 0, page: 1, size: 10 },
@@ -73,6 +77,7 @@ describe("Opik's own pages next to the enterprise plugin", () => {
 
   afterEach(() => {
     usePluginsStore.setState({ UserMenu: null });
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 

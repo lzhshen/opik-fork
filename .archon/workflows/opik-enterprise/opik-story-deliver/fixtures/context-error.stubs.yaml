@@ -14,12 +14,9 @@ load-story:
   scenario_count: 5
   issue_number: 0
   issue_url: ""
-assemble-context:
-  ok: false
-  criteria_count: 5
-  seams_summary: "缺少前置骨架"
-  question: "PRD 与 ADR 存在冲突"
+assemble-context: '{"ok":false,"criteria_count":5,"seams_summary":"缺少前置骨架","question":"PRD 与 ADR 存在冲突"}'
 fixture:
   inputs: { story: "EN-01" }
   expect: cancelled
-  reached: [load-story, assemble-context, abort-on-context-error]
+  reached: [load-story, assemble-context, context-parse, abort-on-context-error]
+exec-code: true

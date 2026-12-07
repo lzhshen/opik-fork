@@ -1,19 +1,43 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { LI_NA, fakeEnterpriseApi } from "./testing/fakeEnterpriseApi";
 import WorkspacePreloader from "./WorkspacePreloader";
 
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+const renderPreloader = () =>
+  render(
+    <WorkspacePreloader>
+      <div data-testid="workspace-content">workspace</div>
+    </WorkspacePreloader>,
+  );
+
 describe("enterprise WorkspacePreloader", () => {
-  it("short-circuits to the login page and never renders the workspace (ADR-0003)", () => {
-    render(
-      <WorkspacePreloader>
-        <div data-testid="workspace-content">workspace</div>
-      </WorkspacePreloader>,
-    );
+  it("short-circuits to the login page without a session and never renders the workspace (ADR-0003)", async () => {
+    fakeEnterpriseApi({
+      "/enterprise-api/auth/me": { status: 401 },
+      "/enterprise-api/auth/sign-in-options": {
+        status: 200,
+        body: { builtInAdminEnabled: false },
+      },
+    });
+    renderPreloader();
 
     expect(
-      screen.getByRole("heading", { name: "登录 Opik 企业版" }),
+      await screen.findByRole("heading", { name: "登录 Opik 企业版" }),
     ).toBeInTheDocument();
     expect(screen.queryByTestId("workspace-content")).not.toBeInTheDocument();
+  });
+
+  it("lets a signed-in person through", async () => {
+    fakeEnterpriseApi({
+      "/enterprise-api/auth/me": { status: 200, body: LI_NA },
+    });
+    renderPreloader();
+
+    expect(await screen.findByTestId("workspace-content")).toBeInTheDocument();
   });
 });

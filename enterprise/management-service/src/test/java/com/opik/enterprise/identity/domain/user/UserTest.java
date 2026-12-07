@@ -1,0 +1,129 @@
+package com.opik.enterprise.identity.domain.user;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/** Enrolment, built-in admin, and session rules of the User aggregate without Spring (design §3.3, Q5). */
+class UserTest {
+
+    private static final Instant NOW = Instant.parse("2026-12-07T09:00:00Z");
+    private static final Duration TTL = Duration.ofHours(8);
+    private static final EmployeeProfile ZHANG_WEI = new EmployeeProfile("zhang.wei", "张伟", "AI 平台部");
+
+    @Test
+    void enrolsAnEmployeeOnTheInitialAdminListAsPlatformAdmin() {
+        User user = User.enroll("zhang.wei", "张伟", "AI 平台部", true);
+
+        assertThat(user.platformRole()).isEqualTo(PlatformRole.PLATFORM_ADMIN);
+        assertThat(user.status()).isEqualTo(UserStatus.ACTIVE);
+        assertThat(user.builtIn()).isFalse();
+    }
+
+    @Test
+    void enrolsEveryoneElseAsMember() {
+        assertThat(User.enroll("li.na", "李娜", "研发 · Agent 组", false).platformRole())
+                .isEqualTo(PlatformRole.MEMBER);
+    }
+
+    @Test
+    void theBuiltInAdminIsABuiltInPlatformAdmin() {
+        User admin = User.builtInAdmin("admin");
+
+        assertThat(admin.platformRole()).isEqualTo(PlatformRole.PLATFORM_ADMIN);
+        assertThat(admin.builtIn()).isTrue();
+    }
+
+    @Test
+    void aSessionCountsUntilItExpires() {
+        User user = User.enroll("li.na", "李娜", "研发 · Agent 组", false);
+        user.openSession("s-1", NOW, TTL);
+
+        assertThat(user.principalOf("s-1", NOW.plus(TTL).minusSeconds(1)))
+                .contains(new Principal("li.na", "李娜", "研发 · Agent 组", PlatformRole.MEMBER));
+        assertThat(user.principalOf("s-1", NOW.plus(TTL))).isEmpty();
+        assertThat(user.principalOf("unknown", NOW)).isEmpty();
+    }
+
+    @Test
+    void aClosedSessionNoLongerCounts() {
+        User user = User.enroll("li.na", "李娜", "研发 · Agent 组", false);
+        user.openSession("s-1", NOW, TTL);
+
+        user.closeSession("s-1");
+
+        assertThat(user.principalOf("s-1", NOW)).isEmpty();
+    }
+
+    @Test
+    void openingASessionDropsTheExpiredOnes() {
+        User user = User.enroll("li.na", "李娜", "研发 · Agent 组", false);
+        user.openSession("old", NOW, TTL);
+
+        user.openSession("new", NOW.plus(TTL), TTL);
+
+        assertThat(user.sessions()).extracting(Session::id).containsExactly("new");
+    }
+
+    @Test
+    void aDisabledUserCannotOpenASessionAndOldOnesStopCounting() {
+        User user = User.restore("li.na", "李娜", "研发 · Agent 组", PlatformRole.MEMBER, UserStatus.DISABLED, false,
+                List.of(new Session("s-1", NOW.plus(TTL))));
+
+        assertThat(user.principalOf("s-1", NOW)).isEmpty();
+        assertThatThrownBy(() -> user.openSession("s-2", NOW, TTL)).isInstanceOf(UserDisabledException.class);
+    }
+
+    @Test
+    void personOnTheInitialAdminListIsEnrolledAsPlatformAdmin() {
+        User user = User.enroll(ZHANG_WEI, true);
+        SessionToken token = SessionToken.generate();
+        Session session = user.openSession(token, NOW);
+
+        assertThat(user.platformRole()).isEqualTo(PlatformRole.PLATFORM_ADMIN);
+        assertThat(user.principalOf(session.id(), NOW))
+                .contains(new Principal("zhang.wei", "张伟", "AI 平台部", PlatformRole.PLATFORM_ADMIN));
+        assertThat(user.principalOf(session.id(), NOW).orElseThrow().platformAdmin()).isTrue();
+    }
+
+    @Test
+    void anyoneElseIsEnrolledAsMember() {
+        User user = User.enroll(new EmployeeProfile("zhao.min", "赵敏", "研发 · 搜索组"), false);
+        Session session = user.openSession(SessionToken.generate(), NOW);
+
+        assertThat(user.principalOf(session.id(), NOW))
+                .contains(new Principal("zhao.min", "赵敏", "研发 · 搜索组", PlatformRole.MEMBER));
+        assertThat(user.principalOf(session.id(), NOW).orElseThrow().platformAdmin()).isFalse();
+    }
+
+    @Test
+    void sessionDoesNotCountOnceExpiredOrUnknown() {
+        User user = User.enroll(ZHANG_WEI, true);
+        Session session = user.openSession(SessionToken.generate(), NOW);
+
+        assertThat(user.principalOf(session.id(), NOW.plus(Duration.ofHours(12)))).isEmpty();
+        assertThat(user.principalOf("unknown-session", NOW)).isEmpty();
+    }
+
+    @Test
+    void deactivatedAccountHasNoLiveSessionAndCannotSignIn() {
+        Session session = new Session(SessionToken.generate().sessionId(), NOW.plus(Duration.ofHours(1)));
+        User user = User.of(ZHANG_WEI, PlatformRole.PLATFORM_ADMIN, UserStatus.DEACTIVATED, List.of(session));
+
+        assertThat(user.principalOf(session.id(), NOW)).isEmpty();
+        assertThatThrownBy(() -> user.openSession(SessionToken.generate(), NOW))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void onlyTheTokenDigestIsKeptAsTheSessionId() {
+        SessionToken token = SessionToken.generate();
+
+        assertThat(token.sessionId()).hasSize(64).isNotEqualTo(token.value());
+        assertThat(token.toString()).doesNotContain(token.value());
+    }
+}
