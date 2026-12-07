@@ -197,6 +197,31 @@ class ApiKeysTest {
         assertThat(events.stream(ApiKeyRevoked.class)).isEmpty();
     }
 
+    @Test
+    void ac6ThePlatformAdminIssuesAKeyInCsChatbotAndZhouTingSeesTwo() throws Exception {
+        String zhangWei = fixtures.signIn("zhang.wei", "张伟", "AI 平台部");
+
+        issueKey(zhangWei, CS, onlineAssistantId)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.secret").isNotEmpty());
+        listKeys(zhangWei, CS, onlineAssistantId).andExpect(jsonPath("$.length()").value(2));
+
+        list(fixtures.signIn("zhou.ting", "周婷", "客服部"), CS)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.name == 'online-assistant-feedback')].keyCount").value(2));
+        assertThat(events.stream(ApiKeyIssued.class)).singleElement()
+                .satisfies(event -> assertThat(event.operatorAccount()).isEqualTo("zhang.wei"));
+    }
+
+    @Test
+    void ac6ThePlatformAdminAlsoDeletesAKeyOfAnyWorkspace() throws Exception {
+        String zhangWei = fixtures.signIn("zhang.wei", "张伟", "AI 平台部");
+
+        revokeKey(zhangWei, CS, onlineAssistantId, keyIdOf("opik_sa_55a0")).andExpect(status().isNoContent());
+
+        listKeys(zhangWei, CS, onlineAssistantId).andExpect(jsonPath("$.length()").value(0));
+    }
+
     private String keyIdOf(String prefix) {
         return jdbc.queryForObject("SELECT id FROM service_account_api_key WHERE prefix = ?", String.class, prefix);
     }
