@@ -152,6 +152,18 @@ export const fetchUsers = async (
   return response.ok ? ((await response.json()) as EnterpriseUser[]) : null;
 };
 
+/** Deactivates or reactivates someone (US-USR-03); their row as it is now, or null when refused or unavailable. */
+export const changeUserStatus = async (
+  account: string,
+  action: "deactivate" | "reactivate",
+): Promise<EnterpriseUser | null> => {
+  const response = await send(
+    `/enterprise-api/users/${encodeURIComponent(account)}/${action}`,
+    { method: "POST" },
+  );
+  return response.ok ? ((await response.json()) as EnterpriseUser) : null;
+};
+
 /** In how many non-archived workspaces each account is a member; null when the numbers cannot be had. */
 export const fetchWorkspaceCounts = async (
   accounts: string[],

@@ -16,6 +16,11 @@ const adminUsers = {
   deactivated: "已停用",
   noUsers: "没有找到用户",
   listUnavailable: "用户列表暂时无法加载，请稍后再试",
+  deactivate: "停用",
+  reactivate: "恢复",
+  deactivatedToast: "已停用，该用户无法再登录",
+  reactivatedToast: "已恢复",
+  changeFailed: "操作未完成，请刷新后重试",
 };
 
 export default adminUsers;

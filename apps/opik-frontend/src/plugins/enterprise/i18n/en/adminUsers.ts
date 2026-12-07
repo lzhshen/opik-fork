@@ -18,6 +18,11 @@ const adminUsers: Record<keyof typeof zh, string> = {
   deactivated: "Deactivated",
   noUsers: "No users found",
   listUnavailable: "The user list could not be loaded. Please try again later.",
+  deactivate: "Deactivate",
+  reactivate: "Reactivate",
+  deactivatedToast: "Deactivated. This user can no longer sign in.",
+  reactivatedToast: "Reactivated",
+  changeFailed: "The change did not go through. Refresh and try again.",
 };
 
 export default adminUsers;
