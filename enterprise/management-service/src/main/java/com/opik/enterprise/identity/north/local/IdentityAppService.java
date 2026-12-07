@@ -51,7 +51,10 @@ public class IdentityAppService {
         return identityProvider.signInPage(state, accountHint);
     }
 
-    /** {@code signIn}: verify the identity source's answer, enrol on first sign-in, open a session. */
+    /**
+     * {@code signIn}: verify the identity source's answer, enrol on first sign-in, open a session. Whoever the source
+     * vouches for also joins the employee directory, so they can be found afterwards (Q2).
+     */
     @Transactional
     public SignInResult signIn(Map<String, String> callbackParameters) {
         Instant now = clock.instant();
@@ -64,6 +67,7 @@ public class IdentityAppService {
             return refuse(failed.account(), reason, now);
         }
         EmployeeProfile profile = ((Authentication.Authenticated) authentication).profile();
+        directory.enlist(profile);
         User user = users.findByAccount(profile.account())
                 .orElseGet(() -> User.enroll(profile.account(), profile.name(), profile.department(),
                         properties.initialPlatformAdmins().contains(profile.account())));
