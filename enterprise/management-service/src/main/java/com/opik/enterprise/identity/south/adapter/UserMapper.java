@@ -27,7 +27,7 @@ interface UserMapper {
             + " FROM identity_user WHERE built_in = FALSE ORDER BY created_at, account")
     List<UserRow> findEmployees();
 
-    @Select("SELECT id, expires_at FROM identity_session WHERE account = #{account}")
+    @Select("SELECT id, expires_at, ended_by_deactivation FROM identity_session WHERE account = #{account}")
     List<SessionRow> findSessions(@Param("account") String account);
 
     @Insert("INSERT INTO identity_user (account, display_name, department, platform_role, status, built_in,"
@@ -47,14 +47,20 @@ interface UserMapper {
     @Delete("DELETE FROM identity_session WHERE account = #{account}")
     void deleteSessions(@Param("account") String account);
 
-    @Insert("INSERT INTO identity_session (id, account, expires_at) VALUES (#{id}, #{account}, #{expiresAt})")
+    @Insert("INSERT INTO identity_session (id, account, expires_at, ended_by_deactivation)"
+            + " VALUES (#{id}, #{account}, #{expiresAt}, #{endedByDeactivation})")
     void insertSession(@Param("id") String id, @Param("account") String account,
-            @Param("expiresAt") Instant expiresAt);
+            @Param("expiresAt") Instant expiresAt, @Param("endedByDeactivation") boolean endedByDeactivation);
+
+    /** Locks the counted rows until the transaction ends, so two admins cannot deactivate each other at once. */
+    @Select("SELECT COUNT(*) FROM identity_user WHERE built_in = FALSE AND platform_role = 'PLATFORM_ADMIN'"
+            + " AND status = 'ACTIVE' AND account <> #{account} FOR UPDATE")
+    int countOtherActiveEmployeePlatformAdmins(@Param("account") String account);
 
     record UserRow(String account, String displayName, String department, String platformRole, String status,
             boolean builtIn, Instant lastLoginAt) {
     }
 
-    record SessionRow(String id, Instant expiresAt) {
+    record SessionRow(String id, Instant expiresAt, boolean endedByDeactivation) {
     }
 }

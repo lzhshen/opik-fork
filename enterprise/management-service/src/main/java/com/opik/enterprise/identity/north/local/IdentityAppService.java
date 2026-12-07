@@ -15,6 +15,8 @@ import com.opik.enterprise.identity.pl.SignInFailed;
 import com.opik.enterprise.identity.pl.SignedIn;
 import com.opik.enterprise.identity.pl.SignedOut;
 import com.opik.enterprise.identity.pl.UserCounts;
+import com.opik.enterprise.identity.pl.UserDeactivated;
+import com.opik.enterprise.identity.pl.UserReactivated;
 import com.opik.enterprise.identity.pl.VerifiedEmployee;
 import com.opik.enterprise.identity.south.port.Authentication;
 import com.opik.enterprise.identity.south.port.BuiltInAdminAuthenticator;
@@ -190,9 +192,46 @@ public class IdentityAppService {
     public List<UserSummary> listUsers(String keyword) {
         return users.findEmployees().stream()
                 .filter(user -> user.profile().matches(keyword))
-                .map(user -> new UserSummary(user.account(), user.name(), user.department(),
-                        user.platformRole().name(), user.status().name(), user.lastLoginAt().orElse(null)))
+                .map(IdentityAppService::summaryOf)
                 .toList();
+    }
+
+    private static UserSummary summaryOf(User user) {
+        return new UserSummary(user.account(), user.name(), user.department(), user.platformRole().name(),
+                user.status().name(), user.lastLoginAt().orElse(null));
+    }
+
+    /**
+     * {@code deactivateUser}: the person can no longer sign in and every session they hold ends at once (rule 5).
+     * Counting the other active employee platform admins locks them until commit, so two admins deactivating each
+     * other at the same moment are done one after the other and one of them is refused.
+     *
+     * @throws UserNotFoundException when the account never signed in
+     * @throws com.opik.enterprise.identity.domain.user.UserStatusChangeRefusedException for the operator themselves,
+     *         the last active employee platform admin, or the built-in admin
+     */
+    @Transactional
+    public UserSummary deactivateUser(String operatorAccount, String account) {
+        User user = users.findByAccount(account).orElseThrow(() -> new UserNotFoundException(account));
+        user.deactivate(operatorAccount, users.countOtherActiveEmployeePlatformAdmins(account));
+        users.save(user);
+        events.publishEvent(new UserDeactivated(account, operatorAccount, clock.instant()));
+        return summaryOf(user);
+    }
+
+    /**
+     * {@code reactivateUser}: the person may sign in again, back in the workspaces they were in.
+     *
+     * @throws UserNotFoundException when the account never signed in
+     * @throws com.opik.enterprise.identity.domain.user.UserStatusChangeRefusedException for the built-in admin
+     */
+    @Transactional
+    public UserSummary reactivateUser(String operatorAccount, String account) {
+        User user = users.findByAccount(account).orElseThrow(() -> new UserNotFoundException(account));
+        user.reactivate();
+        users.save(user);
+        events.publishEvent(new UserReactivated(account, operatorAccount, clock.instant()));
+        return summaryOf(user);
     }
 
     /**
