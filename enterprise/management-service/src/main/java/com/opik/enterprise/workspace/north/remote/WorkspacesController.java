@@ -8,6 +8,7 @@ import com.opik.enterprise.workspace.domain.workspace.InvalidWorkspaceNameExcept
 import com.opik.enterprise.workspace.domain.workspace.WorkspaceArchivedException;
 import com.opik.enterprise.workspace.north.local.WorkspaceAppService;
 import com.opik.enterprise.workspace.north.local.WorkspaceNotFoundException;
+import com.opik.enterprise.workspace.pl.WorkspaceCounts;
 import com.opik.enterprise.workspace.pl.WorkspaceSummary;
 import com.opik.enterprise.workspace.south.port.PeopleUnavailableException;
 import com.opik.enterprise.workspace.south.port.WorkspaceNameTakenException;
@@ -24,8 +25,8 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * The admin console's workspaces: the list and creating one (US-WS-01), appointing a manager (US-WS-02). Platform
- * admins only.
+ * The admin console's workspaces: the list and creating one (US-WS-01), appointing a manager (US-WS-02), the overview's
+ * numbers (US-ADM-01). Platform admins only.
  */
 @RestController
 @PlatformAdminOnly
@@ -40,6 +41,12 @@ class WorkspacesController {
     @GetMapping("/enterprise-api/workspaces")
     List<WorkspaceSummary> list() {
         return workspaces.listWorkspaces();
+    }
+
+    /** The admin console overview's workspace card and its "no manager" to-do (US-ADM-01). */
+    @GetMapping("/enterprise-api/workspaces/summary")
+    WorkspaceCounts summary() {
+        return workspaces.getWorkspaceSummary();
     }
 
     @PostMapping("/enterprise-api/workspaces")

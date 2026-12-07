@@ -5,6 +5,7 @@ import com.opik.enterprise.workspace.domain.workspace.Membership;
 import com.opik.enterprise.workspace.domain.workspace.Workspace;
 import com.opik.enterprise.workspace.domain.workspace.WorkspaceName;
 import com.opik.enterprise.workspace.pl.ManagerAssigned;
+import com.opik.enterprise.workspace.pl.WorkspaceCounts;
 import com.opik.enterprise.workspace.pl.WorkspaceCreated;
 import com.opik.enterprise.workspace.pl.WorkspaceSummary;
 import com.opik.enterprise.workspace.south.port.People;
@@ -51,6 +52,19 @@ public class WorkspaceAppService {
         Map<String, String> names = namesOf(all.stream().flatMap(workspace -> workspace.managers().stream())
                 .distinct().toList());
         return all.stream().map(workspace -> summaryOf(workspace, names)).toList();
+    }
+
+    /**
+     * {@code getWorkspaceSummary}: for the admin console overview, the workspaces in use and archived, and those in use
+     * without a manager, oldest first. An archived workspace never needs a manager (rule 2).
+     */
+    @Transactional(readOnly = true)
+    public WorkspaceCounts getWorkspaceSummary() {
+        List<Workspace> all = workspaces.findAll();
+        List<Workspace> usable = all.stream().filter(Workspace::isUsable).toList();
+        return new WorkspaceCounts(usable.size(), all.size() - usable.size(),
+                usable.stream().filter(workspace -> workspace.managers().isEmpty())
+                        .map(workspace -> workspace.name().value()).toList());
     }
 
     /**
