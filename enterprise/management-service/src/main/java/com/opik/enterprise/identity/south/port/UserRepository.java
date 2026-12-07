@@ -1,6 +1,7 @@
 package com.opik.enterprise.identity.south.port;
 
 import com.opik.enterprise.identity.domain.user.User;
+import java.time.Instant;
 import java.util.Optional;
 
 /** Where users and their sessions are kept. */
@@ -12,4 +13,10 @@ public interface UserRepository {
     Optional<User> findBySessionId(String sessionId);
 
     void save(User user);
+
+    /** How many employees are enrolled; the built-in admin account is not one. */
+    int countEmployees();
+
+    /** How many enrolled employees last signed in at or after {@code since}; the built-in admin is not one. */
+    int countEmployeesSignedInSince(Instant since);
 }
