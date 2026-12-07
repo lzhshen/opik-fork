@@ -187,21 +187,8 @@ if [ -n "$fe_changed" ]; then
 
     total=$((total + 1))
     fe_lint_log="$dir/4-frontend-lint.log"
-    # Note: apps/opik-frontend/src/plugins/.gitignore ignores enterprise/ (upstream read-only file),
-    # which causes `npm run lint` (oxlint/oxfmt) to skip src/plugins/enterprise AND fail on unrelated
-    # upstream files. Copy enterprise plugin to a temp dir outside .git to lint & format-check it strictly.
-    if ! (
-      set -e
-      cd apps/opik-frontend
-      tmp_lint=$(mktemp -d)
-      trap 'rm -rf "$tmp_lint"' EXIT
-      cp -R src/plugins/enterprise/. "$tmp_lint/"
-      ./node_modules/.bin/oxlint -c .oxlintrc.json --max-warnings=0 "$tmp_lint"
-      ./node_modules/.bin/oxfmt -c .oxfmtrc.json --check "$tmp_lint"
-      if find "$tmp_lint" -type f \( -name '*.css' -o -name '*.scss' -o -name '*.sass' \) | grep -q .; then
-        ./node_modules/.bin/stylelint "$tmp_lint/**/*.{css,scss,sass}"
-      fi
-    ) > "$fe_lint_log" 2>&1; then
+    SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    if ! bash "$SCRIPT_DIR/lint_enterprise_frontend.sh" > "$fe_lint_log" 2>&1; then
       record_fail "frontend-lint" "$fe_lint_log"
     fi
 

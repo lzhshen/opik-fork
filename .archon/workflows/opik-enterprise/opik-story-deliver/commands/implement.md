@@ -36,5 +36,9 @@
 
 ## 收尾
 
-运行本次改动相关的单测/类型检查（全量门禁与开源边界校验由下一个 `verify-gates` 节点负责）。确保工作区干净（所有变更已 commit）。
+1. 在 `$ARTIFACTS_DIR/tdd-log.md` 末尾附一张 **Seams 对账表**（逐条核对 `$ARTIFACTS_DIR/seams.md` 的每个 Seam → 对应测试类名与方法名），防止遗漏接缝触发无谓返工。
+2. 测试纪律提醒：
+   - `MySqlTestcontainer` 是 **Spring Context 级**隔离（同上下文内共享 schema），凡写入数据库的 `@SpringBootTest` 须在 `@BeforeEach` 清理或使用互不冲突的数据避免用例间污染。
+   - 前端涉及宿主单例（`@/api/api`、`usePluginsStore`、i18n）的测试**禁止使用 `vi.resetModules()`**，应使用静态导入 + `api.defaults.adapter` + 显式清理状态；前端自建插件格式化/lint 自检直接运行 `bash .archon/workflows/opik-enterprise/.shared/scripts/lint_enterprise_frontend.sh`（支持 `--fix`）。
+3. 运行本次改动相关的单测/类型检查（全量门禁与开源边界校验由下一个 `verify-gates` 节点负责）。确保工作区干净（所有变更已 commit；自建前端插件文件须用 `git add -f` 暂存）。
 返回 JSON：`done`（boolean）与简洁中文 `summary`。
