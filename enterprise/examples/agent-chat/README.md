@@ -106,6 +106,8 @@ enterprise/examples/agent-chat/run.sh stop
 | `chat demo`（模型调用） | llm | `gen_ai.request.model`、`gen_ai.input.messages`、`gen_ai.output.messages` 等 |
 | `execute_tool …`（工具调用，只在演示的多步执行里出现） | tool | `gen_ai.tool.call.arguments`、`gen_ai.tool.call.result` |
 
+在 Opik 2.4.0 上实测（`enterprise/e2e/tests/agent-chat-ingestion.spec.ts`）：trace 的输入是 `{"input": "<问题>", …}`，其余根 span 属性（会话 ID、用户 ID 等）也一并归在输入里；输出是 `{"output": "<回答>"}`；「会话」视图一行显示首条问题、末条回答，消息数按每轮一问一答计（两轮为 4）。
+
 ## 测试
 
 ```bash
