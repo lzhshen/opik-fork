@@ -1,0 +1,53 @@
+# open_pr=false 且存在 unverified AC：跳过 draft-pr，finalize 输出 clean=false & needs_human_verify=true，完成复盘。
+load-story:
+  story_id: "EN-01"
+  title: "工程骨架与本地联调"
+  priority: "P0"
+  source_file: "enterprise/prd/stories/00-foundation.md"
+  base_branch: "origin/main"
+  story_status: "pending"
+  prerequisites: []
+  missing_prerequisites: []
+  has_missing_prereqs: false
+  needs_entry_gate: false
+  entry_gate_reason: ""
+  scenario_count: 5
+  issue_number: 0
+  issue_url: ""
+assemble-context:
+  ok: true
+  criteria_count: 5
+  seams_summary: "骨架接缝"
+  question: ""
+implement:
+  done: true
+  summary: "完成骨架代码"
+verify-gates:
+  status: "green"
+  boundary_ok: true
+  total: 2
+  failed: []
+  head: "abc1234"
+  dir: "/tmp/stub"
+review-standards:
+  blocking: false
+  findings: []
+  smells: []
+review-spec:
+  blocking: false
+  findings: []
+  notes: []
+acceptance:
+  ui_touched: true
+  passed: 4
+  unverified: 1
+  failed: []
+  summary: "4/5 通过，1 条浏览器场景待本地起栈验证"
+pr-body:
+  title: "[NA] [BE] [FE] [EN-01] feat: 工程骨架与本地联调"
+retro: "无新增环境问题"
+fixture:
+  inputs: { story: "EN-01", confirm_seams: "false", open_pr: "false" }
+  expect: completed
+  reached: [load-story, assemble-context, implement, verify-gates, review-standards, review-spec, review-merge, acceptance, round, gate, pr-body, finalize, retro]
+exec-code: true

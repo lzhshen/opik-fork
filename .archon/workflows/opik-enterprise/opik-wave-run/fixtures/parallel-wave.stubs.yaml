@@ -1,0 +1,32 @@
+# Wave 5（非里程碑并行波次，前置全满足）：fan_out 派发 4 个独立子故事，跳过串行门禁与架构体检，输出汇总。
+plan-wave:
+  wave: 5
+  base_branch: "origin/main"
+  stories: ["US-WS-01", "US-MEM-01", "US-NAV-01", "US-NAV-03"]
+  remaining_count: 4
+  done_stories: []
+  in_review_stories: []
+  missing_prerequisites: []
+  has_missing_prereqs: false
+  prereq_warning: ""
+  ready_frontier: ["US-WS-01", "US-MEM-01", "US-NAV-01", "US-NAV-03"]
+  mode: "parallel"
+  is_milestone: false
+  all_done: false
+  next_story: "US-WS-01"
+  demo_goal: "平台管理员创建工作区；管理者看到成员列表；菜单按角色显示；切换工作区"
+  summary: "Wave 5（可并行，已完成 0/4，在审 0，待派发 4）"
+dispatch-parallel:
+  - { story_id: "US-WS-01", clean: true, needs_human_verify: false, pr_url: "https://github.com/lzhshen/opik-fork/pull/101", pr_number: 101 }
+  - { story_id: "US-MEM-01", clean: true, needs_human_verify: false, pr_url: "https://github.com/lzhshen/opik-fork/pull/102", pr_number: 102 }
+  - { story_id: "US-NAV-01", clean: true, needs_human_verify: false, pr_url: "https://github.com/lzhshen/opik-fork/pull/103", pr_number: 103 }
+  - { story_id: "US-NAV-03", clean: true, needs_human_verify: false, pr_url: "https://github.com/lzhshen/opik-fork/pull/104", pr_number: 104 }
+wave-summary:
+  wave: 5
+  completed_count: 4
+  failed_count: 0
+  summary: "Wave 5 全部 4 个故事交付完成"
+fixture:
+  inputs: { wave: "5", run_arch_survey: "auto" }
+  expect: completed
+  reached: [plan-wave, dispatch-parallel, wave-summary]

@@ -2,7 +2,7 @@
 
 > - **输入**：`enterprise/prd/`（5 个核心场景、43 个故事、8 节业务规则共 52 条）和 `enterprise/decisions.md`
 > - **底稿**：`opik-enterprise-design-notes.md`（事件 64 条、每条规则归谁、试过的切法、走查、九轮对齐的问答），不需要评审
-> - **待确认**：11 项。技术上的 4 项见 2.2（浏览器怎样访问管理服务）、3.1.1（四类不在工作区里的页面怎样挂、接口级测试用什么）和 3.1.2（回调里发出的事件怎样送）；PRD 没写到或留给设计的 7 项见 3.2.2（4 项）、3.3、3.4、3.5 各节的「待确认」
+> - **待确认**：7 项。技术上的 4 项均已于 2026-12-07 拍板（见 2.2、3.1.1、3.1.2 与 `enterprise/adr/`）；PRD 没写到或留给设计的 7 项暂按暂定处理，见 3.2.2（4 项）、3.3、3.4、3.5 各节的「待确认」
 
 # 1 方案背景与目标
 
@@ -282,7 +282,7 @@ flowchart TB
 
 新建的只有琥珀色的管理服务和入口里的企业插件；管理服务的库建在部署里已有的 MySQL 实例上，和 Opik 的库分开。虚线是 P2 做用量时才有的，取数的办法还待确认，见 3.5。
 
-待确认：浏览器怎样访问管理服务。Opik 后端和管理服务都要读同一个会话 Cookie，所以两边的接口要在同一个域名下，由入口按路径转发。倾向在 `enterprise/` 下自带一份入口配置，不改 Opik 的部署文件；路径前缀在 EN-01 里定。
+已定（2026-12-07，ADR-0001）：浏览器与管理服务同域共享 `sessionToken` Cookie，在 `enterprise/deploy/` 下自带 compose override 与 nginx 配置（挂载到前端容器，不改上游 `deployment/` 文件），管理服务对外统一使用 `/enterprise-api/` 路径前缀；本地前端开发经 `enterprise/deploy/vite.enterprise.config.ts`（`mergeConfig` 包装上游配置，`vite --config` 启动）映射 `/enterprise-api/`，不改上游 `vite.config.ts`。自建代码权威目录为 `enterprise/management-service/`、`apps/opik-frontend/src/plugins/enterprise/` 与 `enterprise/e2e/`。
 
 ## 2.3 核心场景的业务协作
 
@@ -457,16 +457,16 @@ sequenceDiagram
 | 数据访问与库表迁移 | MyBatis、Flyway | 第二轮 Q6 | 已定 |
 | 会话 | 服务端保存、可以随时作废，和业务数据一起存 MySQL；Cookie 名 `sessionToken` 由 Opik 定 | 规则 5；第二轮 Q7 | 已定 |
 | Key 的保存 | 只存散列和前缀，完整内容只在生成时返回一次 | D23、规则 4 | 已定 |
-| 上下文之间的事件 | Spring 进程内事件，语义见 3.1.2 | 第一轮 Q5 定了审计同事务同步；其余是建议 | 部分待确认 |
+| 上下文之间的事件 | Spring 进程内事件，语义见 3.1.2 | 第一轮 Q5 定了管理操作同事务同步；2026-12-07 定回调事件先答复 Opik 再进程内异步写审计（ADR-0004） | 已定 |
 | 定时触发 | Spring 自带的定时任务 | 第二轮 Q7，单实例够用 | 已定 |
 | 架构测试 | ArchUnit | 第二轮 Q7 | 已定 |
-| 接口级测试 | JUnit 5、Spring Boot Test | 建议：和框架配套。D21 要求每个验收场景对应一条接口级测试 | 待确认 |
-| 端到端脚本 | Playwright | 沿用仓库已有的 `tests_end_to_end/e2e` | 沿用已有代码 |
+| 接口级测试 | JUnit 5、Spring Boot Test（`MockMvc`/`WebTestClient`）、Testcontainers MySQL；纯领域规则配无 Spring 的 JUnit 5 单测 | 2026-12-07 拍板（ADR-0004）。D21 要求每个验收场景对应一条接口级测试 | 已定 |
+| 端到端脚本 | Playwright，脚本放在 `enterprise/e2e/`（复用 Playwright 能力，不改动上游 `tests_end_to_end/e2e/`） | ADR-0001 零改开源目录约束 | 已定 |
 | 身份源 | 适配器接口；开发测试用标准 OIDC，本地用 Keycloak 容器；内置管理员账号是另一种实现；UASS 的实现留空，被选中时启动报错 | D2、EN-02；第二轮 Q7 | 已定 |
 | 前端的形态 | 写成 Opik 前端的一个插件，管理后台也在里面，和 Opik 前端一起构建 | D1、D13；第一轮 Q6 | 已定 |
 | 前端技术栈 | React 19、TypeScript、Vite；路由用 TanStack Router，取数用 TanStack Query，状态用 Zustand；界面用 Tailwind CSS 加 Radix UI；表单用 React Hook Form 加 Zod；图表用 Recharts | 第四轮对齐时用户定为 React。具体的库和版本照基线 Opik 2.4.0 的 `apps/opik-frontend/package.json`：插件和宿主一起构建，不能另选 | 已定 |
 | 前端测试与检查 | Vitest；oxlint、oxfmt、stylelint | 沿用 `apps/opik-frontend` 已有的 | 沿用已有代码 |
-| 四类不在工作区里的页面（登录页、管理后台、「没有工作区」页、「账号已停用」页） | 用插件「进入工作区前的预加载」槽位接管 | 插件的路由只能挂在已进入工作区那一层下面。倾向这样做，先在 EN-01 里验证，不通过就由管理服务自己托管这四类页面 | 待确认 |
+| 四类不在工作区里的页面（登录页、管理后台、「没有工作区」页、「账号已停用」页） | 由前端插件 `WorkspacePreloader` 短路接管 + `manifest.ts` 向 `workspaceGuardRoute` 注册 `/login`、`/admin/*` 等路由 | 2026-12-07 拍板（ADR-0003）：源码核查确认 `WorkspacePreloader` 位于 `PageLayout`/`PermissionsProvider` 最外层，待 EN-01 实测验证，退路见 ADR-0003 | 已定 |
 
 Opik 后端和外部的身份源自己用什么技术，不在这张表里。
 
@@ -478,7 +478,7 @@ Opik 后端和外部的身份源自己用什么技术，不在这张表里。
 - **事件**：工作区与授权、身份与会话发出 `pl` 里的事件类，审计在自己的 `north/remote` 里接收。管理操作和登录、退出引出的事件，在发出方的同一个事务里同步送达：审计写不进去，这次操作也回滚，所以不会漏。
 - **入口的判定**：管理服务自己的每个接口在入口声明所需身份（已登录、平台管理员、在某个工作区有某项权限），由工作区与授权里的判定统一拦截。拦截器放在 `workspace/north/remote`，对所有模块的入口生效；身份与会话、审计、用量的入口只用 `shared/` 里的注解，代码里不引用 `workspace`，所以这几块没有反过来依赖它。
 
-待确认：判定在回调里发出的两种事件（`KeyAccessDenied`、`DataOperationJudged`）不在任何管理操作的事务里。建议先答复 Opik，再在进程内异步送达审计，失败只记日志、不重试，所以这两类审计记录可能偶尔丢一条。另一种做法是也同步写：不会丢，但审计出故障时所有带 Key 的请求都答不出来。
+已定（2026-12-07，ADR-0004）：判定在回调里发出的两种事件（`KeyAccessDenied`、`DataOperationJudged`）不在任何管理操作的事务里，采用**先答复 Opik 回调，再进程内异步送达审计**，失败仅记录错误日志、不重试，确保审计偶发故障不会拖垮应用链路接入热路径。
 
 ### 3.1.3 代码结构
 
@@ -1256,7 +1256,7 @@ sequenceDiagram
     SRC->>SRC: 都成功才提交，否则这次操作一起回滚
 ```
 
-图上的发出方是占位：工作区与授权的四个应用服务和身份与会话的 `IdentityAppService` 都是这个走法。回调里判定发出的两种事件（`KeyAccessDenied`、`DataOperationJudged`）不在任何事务里，怎样送见 3.1.2 的待确认。给前端的查询、导出、改保留期都是直接读写，不画图。
+图上的发出方是占位：工作区与授权的四个应用服务和身份与会话的 `IdentityAppService` 都是这个走法。回调里判定发出的两种事件（`KeyAccessDenied`、`DataOperationJudged`）不在任何事务里，采用先答复 Opik 再进程内异步送达审计（已定，见 3.1.2 与 ADR-0004）。给前端的查询、导出、改保留期都是直接读写，不画图。
 
 没有修改和删除记录的接口。没有现成的审计产品可用，自己写，代码结构用 3.1.3 的第二种：
 

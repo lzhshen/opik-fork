@@ -1,0 +1,9 @@
+# 企业版自建目录忽略规则（避免修改根目录 .gitignore）
+node_modules/
+target/
+dist/
+build/
+.env
+.env.local
+playwright-report/
+test-results/

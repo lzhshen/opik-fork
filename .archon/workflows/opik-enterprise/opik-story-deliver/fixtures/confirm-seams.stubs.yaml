@@ -1,0 +1,25 @@
+# 显式开启 confirm_seams=true：在 TDD 编码前暂停于 seam-gate 等人确认接缝。
+load-story:
+  story_id: "EN-01"
+  title: "工程骨架与本地联调"
+  priority: "P0"
+  source_file: "enterprise/prd/stories/00-foundation.md"
+  base_branch: "origin/main"
+  story_status: "pending"
+  prerequisites: []
+  missing_prerequisites: []
+  has_missing_prereqs: false
+  needs_entry_gate: false
+  entry_gate_reason: ""
+  scenario_count: 5
+  issue_number: 0
+  issue_url: ""
+assemble-context:
+  ok: true
+  criteria_count: 5
+  seams_summary: "1. 本地入口反代接缝; 2. 前端插件预加载槽位接缝"
+  question: ""
+fixture:
+  inputs: { story: "EN-01", confirm_seams: "true" }
+  expect: paused
+  reached: [load-story, assemble-context]

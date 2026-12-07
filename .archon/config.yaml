@@ -1,0 +1,29 @@
+# Opik 企业版自建项目级 Archon 配置（提交到仓库，供全体协作者共享）。
+# 如需单次覆盖模型绑定，请使用 --model @coder=... 或 --config .archon/config.<name>.yaml。
+
+worktree:
+  baseBranch: main
+  copyFiles:
+    - .env
+
+docs:
+  path: enterprise
+
+# 角色化模型别名：编码用 Claude Opus 5.5 (medium)，评审/切片/辅助统一用 Gemini 4 Neon (high/medium/low)
+aliases:
+  '@coder':
+    provider: claude
+    model: claude-opus-5-5
+    effort: medium
+  '@reviewer':
+    provider: agy
+    model: gemini-4-neon-high
+    effort: high
+  '@analyst':
+    provider: agy
+    model: gemini-4-neon-medium
+    effort: medium
+  '@fast':
+    provider: agy
+    model: gemini-4-neon-low
+    effort: low
