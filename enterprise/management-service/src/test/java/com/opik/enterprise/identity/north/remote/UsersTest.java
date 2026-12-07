@@ -152,6 +152,31 @@ class UsersTest {
         assertThat(namesFound(keyword)).containsExactlyInAnyOrderElementsOf(expectedNames);
     }
 
+    @Test
+    void ac2SomeoneInTheDirectoryWhoNeverSignedInIsNotListed() throws Exception {
+        assertThat(identity.searchDirectory("吴强")).singleElement()
+                .satisfies(employee -> assertThat(employee.neverSignedIn()).isTrue());
+
+        assertThat(namesFound("吴强")).isEmpty();
+        assertThat(namesFound("")).doesNotContain("吴强");
+    }
+
+    @Test
+    void ac5ANewEmployeeAppearsAsAnActiveMemberAfterTheirFirstSignIn() throws Exception {
+        assertThat(namesFound("高鹏")).isEmpty();
+
+        identity.signIn(new VerifiedEmployee("gao.peng", "高鹏", "研发 · Agent 组"));
+
+        mockMvc.perform(as(sessions.get("zhang.wei"), get(USERS)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(10))
+                .andExpect(jsonPath("$[?(@.account=='gao.peng')].name").value("高鹏"))
+                .andExpect(jsonPath("$[?(@.account=='gao.peng')].department").value("研发 · Agent 组"))
+                .andExpect(jsonPath("$[?(@.account=='gao.peng')].platformRole").value("MEMBER"))
+                .andExpect(jsonPath("$[?(@.account=='gao.peng')].status").value("ACTIVE"))
+                .andExpect(jsonPath("$[?(@.account=='gao.peng')].lastSignInAt").isNotEmpty());
+    }
+
     private List<String> namesFound(String keyword) throws Exception {
         String body = mockMvc.perform(as(sessions.get("zhang.wei"), get(USERS).param("q", keyword)))
                 .andExpect(status().isOk())
