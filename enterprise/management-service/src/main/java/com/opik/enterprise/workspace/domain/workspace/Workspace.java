@@ -123,4 +123,34 @@ public final class Workspace {
                 .map(Membership::roleId)
                 .findFirst();
     }
+
+    /**
+     * {@code assignManager}: someone who is not a member yet joins as Manage; a member holding another role is changed
+     * to Manage and keeps the moment they joined. A workspace may have several managers.
+     *
+     * @return the workspace with the new manager; this one is left as it was
+     * @throws WorkspaceArchivedException when the workspace is archived
+     * @throws CandidateNotAdmissibleException when the person is not an employee or is a platform admin
+     * @throws AlreadyManagerException when the person already manages this workspace
+     */
+    public Workspace assignManager(Candidate candidate, Instant now) {
+        if (!isUsable()) {
+            throw new WorkspaceArchivedException(name.value());
+        }
+        if (!candidate.admissible()) {
+            throw new CandidateNotAdmissibleException(candidate.account());
+        }
+        if (roleOf(candidate.account()).filter(MANAGE::equals).isPresent()) {
+            throw new AlreadyManagerException(candidate.account());
+        }
+        List<Membership> changed = new ArrayList<>(members.stream()
+                .map(member -> member.account().equals(candidate.account())
+                        ? new Membership(member.account(), MANAGE, member.joinedAt())
+                        : member)
+                .toList());
+        if (roleOf(candidate.account()).isEmpty()) {
+            changed.add(new Membership(candidate.account(), MANAGE, now));
+        }
+        return new Workspace(id, name, status, createdAt, changed);
+    }
 }

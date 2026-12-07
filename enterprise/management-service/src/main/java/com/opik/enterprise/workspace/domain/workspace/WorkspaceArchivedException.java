@@ -1,6 +1,6 @@
 package com.opik.enterprise.workspace.domain.workspace;
 
-/** The workspace is archived: nothing about its membership may change until it is restored. */
+/** The workspace is archived: nothing about its members can change until it is restored (rule 2). */
 public class WorkspaceArchivedException extends RuntimeException {
 
     WorkspaceArchivedException(String name) {

@@ -5,7 +5,8 @@ import { defineConfig, devices } from "@playwright/test";
  * - boundary: no containers (AC-4)
  * - enterprise: the enterprise stack from enterprise/deploy/up.sh (AC-1, AC-2)
  * - enterprise-locale: same stack, login page language (EN-04)
- * - enterprise-fail-closed: same stack, stops management-service while it runs (AC-3); runs after the two above
+ * - enterprise-roles: same stack, Opik's own pages and API follow the role (US-NAV-02)
+ * - enterprise-fail-closed: same stack, stops management-service while it runs (AC-3); runs after the three above
  * - open-source: the stack from `enterprise/deploy/up.sh --open-source` (AC-5)
  * enterprise/e2e/run.sh brings each stack up and down around its projects.
  */
@@ -24,10 +25,11 @@ export default defineConfig({
     { name: "boundary", testMatch: /boundary\.spec\.ts/ },
     { name: "enterprise", testMatch: /enterprise-stack\.spec\.ts/ },
     { name: "enterprise-locale", testMatch: /locale\.spec\.ts/ },
+    { name: "enterprise-roles", testMatch: /opik-pages-by-role\.spec\.ts/ },
     {
       name: "enterprise-fail-closed",
       testMatch: /management-service-down\.spec\.ts/,
-      dependencies: ["enterprise", "enterprise-locale"],
+      dependencies: ["enterprise", "enterprise-locale", "enterprise-roles"],
     },
     { name: "open-source", testMatch: /open-source\.spec\.ts/ },
   ],

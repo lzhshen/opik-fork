@@ -24,6 +24,12 @@ public interface WorkspaceRepository {
     /** Stores memberships just added to an existing workspace, each with the moment it began. */
     void addMembers(Workspace workspace, List<Membership> added);
 
+    /**
+     * Stores one person's membership of a workspace: adds it when they are not a member yet, otherwise changes their
+     * role and keeps the moment they joined.
+     */
+    void saveMember(String workspaceId, Membership member);
+
     /** Every workspace that is not archived, oldest first (ties by name). */
     List<WorkspaceName> findUsableNames();
 

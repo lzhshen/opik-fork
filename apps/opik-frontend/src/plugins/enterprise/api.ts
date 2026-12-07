@@ -252,3 +252,43 @@ export const addWorkspaceMembers = async (
   } | null;
   return { refused: ADD_MEMBERS_REFUSALS[error?.code ?? ""] ?? "failed" };
 };
+
+export type AssignManagerRefusal =
+  | "not-admissible"
+  | "already-manager"
+  | "workspace-archived"
+  | "directory-unavailable"
+  | "failed";
+
+export type AssignManagerOutcome =
+  | { appointed: WorkspaceSummary }
+  | { refused: AssignManagerRefusal };
+
+const ASSIGN_MANAGER_REFUSALS: Record<string, AssignManagerRefusal> = {
+  MANAGER_NOT_ADMISSIBLE: "not-admissible",
+  ALREADY_MANAGER: "already-manager",
+  WORKSPACE_ARCHIVED: "workspace-archived",
+  DIRECTORY_UNAVAILABLE: "directory-unavailable",
+};
+
+/** Appoints a manager of the workspace (platform admins only): a non-member joins as Manage, a member is changed to it. */
+export const assignManager = async (
+  workspaceName: string,
+  account: string,
+): Promise<AssignManagerOutcome> => {
+  const response = await send(
+    `/enterprise-api/workspaces/${encodeURIComponent(workspaceName)}/managers`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ account }),
+    },
+  );
+  if (response.ok) {
+    return { appointed: (await response.json()) as WorkspaceSummary };
+  }
+  const error = (await response.json().catch(() => null)) as {
+    code?: string;
+  } | null;
+  return { refused: ASSIGN_MANAGER_REFUSALS[error?.code ?? ""] ?? "failed" };
+};

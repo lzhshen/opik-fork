@@ -5,7 +5,7 @@ type Route = (init: RequestInit | undefined, url: URL) => Reply;
 
 /**
  * Stands in for the management service at the fetch boundary: each `/enterprise-api/...` path answers with the
- * given reply. Unknown paths answer 404. Returns the spy so tests can inspect what was sent.
+ * given reply (a function is also handed the full URL, query included). Unknown paths answer 404. Returns the spy so tests can inspect what was sent.
  */
 export const fakeEnterpriseApi = (routes: Record<string, Reply | Route>) => {
   const fetchSpy = vi.fn(
