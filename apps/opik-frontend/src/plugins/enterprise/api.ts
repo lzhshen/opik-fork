@@ -119,6 +119,42 @@ export const fetchWorkspaces = async (): Promise<WorkspaceSummary[] | null> => {
   return response.ok ? ((await response.json()) as WorkspaceSummary[]) : null;
 };
 
+export type UserStatus = "ACTIVE" | "DISABLED" | "DEACTIVATED";
+
+/** One row of the admin console's user list: an employee who signed in at least once (platform admins only). */
+export type EnterpriseUser = {
+  account: string;
+  name: string;
+  department: string | null;
+  platformRole: PlatformRole;
+  status: UserStatus;
+  lastSignInAt: string | null;
+};
+
+/** Everyone who signed in, narrowed to a name, account or department fragment; null when the list cannot be had. */
+export const fetchUsers = async (
+  keyword: string,
+): Promise<EnterpriseUser[] | null> => {
+  const query = new URLSearchParams({ q: keyword });
+  const response = await send(`/enterprise-api/users?${query}`);
+  return response.ok ? ((await response.json()) as EnterpriseUser[]) : null;
+};
+
+/** In how many non-archived workspaces each account is a member; null when the numbers cannot be had. */
+export const fetchWorkspaceCounts = async (
+  accounts: string[],
+): Promise<Record<string, number> | null> => {
+  const query = new URLSearchParams(
+    accounts.map((account) => ["accounts", account]),
+  );
+  const response = await send(
+    `/enterprise-api/workspaces/member-counts?${query}`,
+  );
+  return response.ok
+    ? ((await response.json()) as Record<string, number>)
+    : null;
+};
+
 export type CreateWorkspaceRefusal =
   | "invalid-name"
   | "name-taken"

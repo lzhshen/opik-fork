@@ -5,6 +5,7 @@ import enApiKeys from "./en/apiKeys";
 import enAddMembers from "./en/addMembers";
 import enAdminConsole from "./en/adminConsole";
 import enAdminServiceAccounts from "./en/adminServiceAccounts";
+import enAdminUsers from "./en/adminUsers";
 import enLanguage from "./en/language";
 import enLogin from "./en/login";
 import enMemberChanges from "./en/memberChanges";
@@ -21,6 +22,7 @@ import zhApiKeys from "./zh/apiKeys";
 import zhAddMembers from "./zh/addMembers";
 import zhAdminConsole from "./zh/adminConsole";
 import zhAdminServiceAccounts from "./zh/adminServiceAccounts";
+import zhAdminUsers from "./zh/adminUsers";
 import zhLanguage from "./zh/language";
 import zhLogin from "./zh/login";
 import zhMemberChanges from "./zh/memberChanges";
@@ -40,6 +42,7 @@ const messages = {
     apiKeys: zhApiKeys,
     adminConsole: zhAdminConsole,
     adminServiceAccounts: zhAdminServiceAccounts,
+    adminUsers: zhAdminUsers,
     language: zhLanguage,
     login: zhLogin,
     memberChanges: zhMemberChanges,
@@ -58,6 +61,7 @@ const messages = {
     apiKeys: enApiKeys,
     adminConsole: enAdminConsole,
     adminServiceAccounts: enAdminServiceAccounts,
+    adminUsers: enAdminUsers,
     language: enLanguage,
     login: enLogin,
     memberChanges: enMemberChanges,

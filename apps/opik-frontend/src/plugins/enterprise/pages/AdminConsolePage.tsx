@@ -2,7 +2,11 @@ import React from "react";
 import { Link } from "@tanstack/react-router";
 
 import { useMessages } from "../i18n";
-import { ADMIN_CONSOLE_PATH, ADMIN_SERVICE_ACCOUNTS_PATH } from "../landing";
+import {
+  ADMIN_CONSOLE_PATH,
+  ADMIN_SERVICE_ACCOUNTS_PATH,
+  ADMIN_USERS_PATH,
+} from "../landing";
 import StandalonePage from "./StandalonePage";
 
 /**
@@ -15,6 +19,7 @@ const AdminConsolePage: React.FC<{ children: React.ReactNode }> = ({
   const { adminConsole } = useMessages();
   const pages = [
     { path: ADMIN_CONSOLE_PATH, label: adminConsole.workspaces },
+    { path: ADMIN_USERS_PATH, label: adminConsole.users },
     { path: ADMIN_SERVICE_ACCOUNTS_PATH, label: adminConsole.serviceAccounts },
   ];
 

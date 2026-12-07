@@ -17,6 +17,7 @@ export type LandingInput = {
 
 export const ADMIN_CONSOLE_PATH = "/admin/workspaces";
 export const ADMIN_SERVICE_ACCOUNTS_PATH = "/admin/service-accounts";
+export const ADMIN_USERS_PATH = "/admin/users";
 export const NO_WORKSPACE_PATH = "/no-workspace";
 
 /** First path segments that are pages of their own rather than a workspace name (ADR-0003). */
@@ -37,7 +38,11 @@ const overviewOf = (workspace: string) =>
   `/${encodeURIComponent(workspace)}/overview`;
 
 /** The admin console's pages; any other admin address goes to the first, its workspace list. */
-const ADMIN_CONSOLE_PAGES = [ADMIN_CONSOLE_PATH, ADMIN_SERVICE_ACCOUNTS_PATH];
+const ADMIN_CONSOLE_PAGES = [
+  ADMIN_CONSOLE_PATH,
+  ADMIN_USERS_PATH,
+  ADMIN_SERVICE_ACCOUNTS_PATH,
+];
 
 /** A page of its own, with a redirect to the first of its addresses unless the address is already one of them. */
 const page = (
