@@ -18,6 +18,7 @@ import com.opik.enterprise.workspace.domain.workspace.Workspace;
 import com.opik.enterprise.workspace.domain.workspace.WorkspaceName;
 import com.opik.enterprise.workspace.domain.workspace.WorkspaceStatus;
 import com.opik.enterprise.workspace.pl.CallbackAuthorization;
+import com.opik.enterprise.workspace.south.port.RoleRepository;
 import com.opik.enterprise.workspace.south.port.ServiceAccountRepository;
 import com.opik.enterprise.workspace.south.port.WorkspaceRepository;
 import java.time.Clock;
@@ -35,6 +36,19 @@ import org.springframework.dao.DataAccessResourceFailureException;
  */
 class AccessAppServiceKeyUseTest {
 
+    /** The roles store holding only the four built-in roles. */
+    private static final RoleRepository BUILT_IN_ROLES = new RoleRepository() {
+        @Override
+        public Optional<Role> findById(String roleId) {
+            return Role.builtIn(roleId);
+        }
+
+        @Override
+        public List<Role> findAll() {
+            return Role.builtIns();
+        }
+    };
+
     private static final Instant NOW = Instant.parse("2026-12-07T09:00:00Z");
 
     @Test
@@ -50,7 +64,7 @@ class AccessAppServiceKeyUseTest {
         doThrow(new DataAccessResourceFailureException("database unavailable"))
                 .when(serviceAccounts).recordKeyUsed(anyString(), any(), any());
         AccessAppService access = new AccessAppService(token -> Subject.unauthenticated(), workspaces,
-                serviceAccounts, Role::builtIn, Clock.fixed(NOW, ZoneOffset.UTC));
+                serviceAccounts, BUILT_IN_ROLES, Clock.fixed(NOW, ZoneOffset.UTC));
 
         CallbackAuthorization authorization = access.authorizeApiKey(issued.secret(), "rd-agent-platform",
                 Requirement.permissions(Set.of(Permission.PROMPT_VIEW)));
