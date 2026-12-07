@@ -26,3 +26,8 @@ enterprise:
     # Identity-source adapter (CAP-IDP): oidc | stub | uass. No default on purpose: a deployment must choose,
     # so production never falls back to the stub. 'uass' stops startup until its adapter exists (Q1).
     provider: ${ENTERPRISE_IDENTITY_PROVIDER:}
+
+mybatis:
+  configuration:
+    map-underscore-to-camel-case: true
+    arg-name-based-constructor-auto-mapping: true

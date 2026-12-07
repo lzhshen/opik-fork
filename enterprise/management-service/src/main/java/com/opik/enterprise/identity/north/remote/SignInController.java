@@ -1,0 +1,89 @@
+package com.opik.enterprise.identity.north.remote;
+
+import com.opik.enterprise.identity.domain.user.Principal;
+import com.opik.enterprise.identity.north.local.IdentityAppService;
+import com.opik.enterprise.identity.north.local.SignInResult;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.CookieValue;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.util.UriComponentsBuilder;
+
+/** Browser entry points of sign-in through the identity source ("Sign in with company account"). */
+@RestController
+@RequestMapping("/enterprise-api/auth")
+class SignInController {
+
+    static final String STATE_COOKIE = "enterpriseSignInState";
+
+    private final IdentityAppService identity;
+    private final SessionCookies cookies;
+
+    SignInController(IdentityAppService identity, SessionCookies cookies) {
+        this.identity = identity;
+        this.cookies = cookies;
+    }
+
+    @GetMapping("/sign-in")
+    ResponseEntity<Void> signIn(@RequestParam(name = "account", required = false) String accountHint) {
+        String state = UUID.randomUUID().toString();
+        return ResponseEntity.status(HttpStatus.FOUND)
+                .location(identity.signInPage(state, accountHint))
+                .header(HttpHeaders.SET_COOKIE, cookies.signInState(state).toString())
+                .build();
+    }
+
+    @GetMapping("/callback")
+    ResponseEntity<Void> callback(@RequestParam Map<String, String> parameters,
+            @CookieValue(name = STATE_COOKIE, required = false) String expectedState) {
+        ResponseEntity.BodyBuilder response = ResponseEntity.status(HttpStatus.FOUND)
+                .header(HttpHeaders.SET_COOKIE, cookies.clearSignInState().toString());
+        if (!sameState(expectedState, parameters.get("state"))) {
+            return response.location(loginPageWithError("state")).build();
+        }
+        SignInResult result = identity.signIn(parameters);
+        if (result instanceof SignInResult.SignedIn signedIn) {
+            return response.header(HttpHeaders.SET_COOKIE, cookies.session(signedIn.sessionToken()).toString())
+                    .location(URI.create("/"))
+                    .build();
+        }
+        return response.location(loginPageWithError(((SignInResult.Refused) result).reason())).build();
+    }
+
+    @GetMapping("/me")
+    ResponseEntity<PrincipalResponse> me(
+            @CookieValue(name = SessionCookies.SESSION_COOKIE, required = false) String sessionToken) {
+        return identity.whoAmI(sessionToken)
+                .map(PrincipalResponse::of)
+                .map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.status(HttpStatus.UNAUTHORIZED).build());
+    }
+
+    private static boolean sameState(String expected, String actual) {
+        return expected != null && actual != null && MessageDigest.isEqual(
+                expected.getBytes(StandardCharsets.UTF_8), actual.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static URI loginPageWithError(String reason) {
+        return UriComponentsBuilder.fromPath("/login")
+                .queryParam("signInError", reason.toLowerCase())
+                .build().toUri();
+    }
+
+    record PrincipalResponse(String account, String name, String department, String platformRole) {
+
+        static PrincipalResponse of(Principal principal) {
+            return new PrincipalResponse(principal.account(), principal.name(), principal.department(),
+                    principal.platformRole().name());
+        }
+    }
+}
