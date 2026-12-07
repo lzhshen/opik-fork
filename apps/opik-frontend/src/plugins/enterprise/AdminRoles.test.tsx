@@ -195,6 +195,7 @@ describe("US-ROLE-01 AC-1: the roles list", () => {
       "用户",
       "角色与权限",
       "服务账号",
+      "设置",
     ]);
     fireEvent.click(menu.getByRole("link", { name: "角色与权限" }));
 
