@@ -1,0 +1,171 @@
+import {
+  act,
+  cleanup,
+  fireEvent,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import useAppStore from "@/store/AppStore";
+import usePluginsStore from "@/store/PluginsStore";
+import { toast } from "@/ui/use-toast";
+import { useLocale } from "./i18n";
+import {
+  LI_NA,
+  RD_MEMBERS,
+  RD_SERVICE_ACCOUNTS,
+  WANG_LEI,
+  fakeEnterpriseApi,
+  myPermissions,
+  myWorkspaces,
+} from "./testing/fakeEnterpriseApi";
+import { fakeOpikBackend, openInBrowser } from "./testing/openInBrowser";
+
+const RD = "rd-agent-platform";
+const SERVICE_ACCOUNTS = `/enterprise-api/workspaces/${RD}/service-accounts`;
+
+let restoreOpik: () => void;
+
+/** Switches the page language the way the language toggle does (rule 8). */
+const switchTo = (target: "zh" | "en") => {
+  const { result, unmount } = renderHook(() => useLocale());
+  if (result.current.locale !== target)
+    act(() => result.current.toggleLocale());
+  unmount();
+};
+
+beforeEach(() => {
+  window.localStorage.clear();
+  restoreOpik = fakeOpikBackend([]);
+  useAppStore.getState().setActiveWorkspaceName("");
+});
+
+afterEach(() => {
+  cleanup();
+  // Opik's toasts live in a module-wide store; close the last one so the next page starts without it.
+  toast({}).dismiss();
+  switchTo("zh");
+  restoreOpik();
+  usePluginsStore.setState({
+    UserMenu: null,
+    SidebarWorkspaceSelector: null,
+    sidebarSections: [],
+  });
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  window.history.replaceState(null, "", "/");
+});
+
+type Reply = { status: number; body?: unknown };
+
+/**
+ * 李娜 managing rd-agent-platform; the management service keeps its service accounts in `accounts` and answers
+ * applying and withdrawing as it would, or with `applyReply` when given.
+ */
+const liNaManagesRd = (
+  accounts = RD_SERVICE_ACCOUNTS.map((account) => ({ ...account })),
+  applyReply?: Reply,
+) => {
+  const fetchSpy = fakeEnterpriseApi({
+    "/enterprise-api/auth/me": { status: 200, body: LI_NA },
+    "/enterprise-api/workspaces/mine": myWorkspaces(RD),
+    [`/enterprise-api/workspaces/${RD}/my-permissions`]:
+      myPermissions("Manage"),
+    [`/enterprise-api/workspaces/${RD}/members`]: {
+      status: 200,
+      body: RD_MEMBERS,
+    },
+    [SERVICE_ACCOUNTS]: (init?: RequestInit) => {
+      if (init?.method !== "POST") return { status: 200, body: accounts };
+      if (applyReply) return applyReply;
+      const asked = JSON.parse(String(init.body));
+      const applied = {
+        id: `sa-${asked.name}`,
+        name: asked.name,
+        workspaceName: RD,
+        roleId: asked.role.toLowerCase(),
+        roleName: asked.role,
+        purpose: asked.purpose,
+        keyCount: 0,
+        lastUsedAt: null,
+        status: "PENDING_APPROVAL",
+        requestedByAccount: "li.na",
+        requestedByName: "李娜",
+      };
+      accounts.push(applied);
+      return { status: 201, body: applied };
+    },
+    ...Object.fromEntries(
+      accounts.map((account) => [
+        `${SERVICE_ACCOUNTS}/${account.id}`,
+        (init?: RequestInit): Reply => {
+          if (init?.method !== "DELETE") return { status: 404 };
+          accounts.splice(accounts.indexOf(account), 1);
+          return { status: 204 };
+        },
+      ]),
+    ),
+  });
+  return { fetchSpy, accounts };
+};
+
+const openServiceAccounts = async (tab = "服务账号 (3)") => {
+  await openInBrowser(`/${RD}/access`);
+  fireEvent.click(await screen.findByRole("tab", { name: tab }));
+};
+
+const serviceAccountRows = () => screen.getAllByRole("row").slice(1);
+
+describe("US-SA-01 AC-1: the service accounts tab explains approval and lists them", () => {
+  it("李娜 sees the approval notice and every column of her three service accounts", async () => {
+    liNaManagesRd();
+    await openServiceAccounts();
+
+    expect(screen.getByRole("tab", { name: "服务账号 (3)" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(
+      screen.getByText("新建服务账号需要平台管理员审批，通过后才能生成 Key。"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/服务账号是应用和流水线调用 Opik 时使用的身份/),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(serviceAccountRows()).toHaveLength(3));
+    expect(
+      screen.getAllByRole("columnheader").map((cell) => cell.textContent),
+    ).toEqual(["名称", "角色", "用途", "Key", "最近使用", "状态", "申请人", ""]);
+
+    const [support, ci, rag] = serviceAccountRows();
+    expect(within(support).getByText("support-agent-prod")).toBeInTheDocument();
+    expect(within(support).getByText("只读")).toBeInTheDocument();
+    expect(
+      within(support).getByText("客服 Agent 线上服务运行时读取提示词"),
+    ).toBeInTheDocument();
+    expect(within(support).getByText("1")).toBeInTheDocument();
+    expect(within(support).getByText(/^2026-12-02 \d\d:\d\d$/)).toBeInTheDocument();
+    expect(within(support).getByText("已生效")).toBeInTheDocument();
+    expect(within(support).getByText("李娜")).toBeInTheDocument();
+    expect(within(ci).getByText("ci-regression-eval")).toBeInTheDocument();
+    expect(within(ci).getByText("读写")).toBeInTheDocument();
+    expect(within(ci).getByText("2")).toBeInTheDocument();
+    expect(within(rag).getByText("rag-search-prompts")).toBeInTheDocument();
+    expect(within(rag).getByText("0")).toBeInTheDocument();
+    expect(within(rag).getByText("—")).toBeInTheDocument();
+    expect(within(rag).getByText("待审批")).toBeInTheDocument();
+  });
+
+  it("an empty workspace says 还没有服务账号", async () => {
+    liNaManagesRd([]);
+    await openServiceAccounts("服务账号 (0)");
+
+    await waitFor(() =>
+      expect(serviceAccountRows().map((row) => row.textContent)).toEqual([
+        "还没有服务账号",
+      ]),
+    );
+  });
+});

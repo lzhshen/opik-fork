@@ -193,3 +193,31 @@ export const fetchWorkspaceMembers = async (
   );
   return response.ok ? ((await response.json()) as WorkspaceMember[]) : null;
 };
+
+export type ServiceAccountStatus = "PENDING_APPROVAL" | "ACTIVE";
+
+/** One row of a workspace's service accounts; `roleName` is Read or Write, `lastUsedAt` null when never used. */
+export type ServiceAccount = {
+  id: string;
+  name: string;
+  workspaceName: string;
+  roleId: string;
+  roleName: string;
+  purpose: string;
+  keyCount: number;
+  lastUsedAt: string | null;
+  status: ServiceAccountStatus;
+  requestedByAccount: string;
+  requestedByName: string;
+};
+
+const serviceAccountsOf = (workspaceName: string) =>
+  `/enterprise-api/workspaces/${encodeURIComponent(workspaceName)}/service-accounts`;
+
+/** The workspace's service accounts, oldest first; null when the person may not manage them. */
+export const fetchServiceAccounts = async (
+  workspaceName: string,
+): Promise<ServiceAccount[] | null> => {
+  const response = await send(serviceAccountsOf(workspaceName));
+  return response.ok ? ((await response.json()) as ServiceAccount[]) : null;
+};

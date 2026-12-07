@@ -5,9 +5,16 @@ import dayjs from "dayjs";
 import { useActiveWorkspaceName } from "@/store/AppStore";
 import { Input } from "@/ui/input";
 import { Tag } from "@/ui/tag";
-import { WorkspaceMember, fetchWorkspaceMembers } from "../api";
+import {
+  WorkspaceMember,
+  fetchServiceAccounts,
+  fetchWorkspaceMembers,
+} from "../api";
 import { formatRoleLabel, useLocale, useMessages } from "../i18n";
 import { usePrincipal } from "../principal";
+import ServiceAccountsTab from "./ServiceAccountsTab";
+
+type Tab = "members" | "serviceAccounts";
 
 const formatDate = (value: string | null) =>
   value ? dayjs(value).format("YYYY-MM-DD") : "—";
@@ -20,21 +27,31 @@ const matches = (member: WorkspaceMember, roleLabel: string, query: string) =>
     .includes(query);
 
 /**
- * Access management (US-MEM-01): who can reach this workspace's data and with which role. Platform admins are not
- * listed; adding, changing roles and removing arrive with US-MEM-02/03.
+ * Access management (US-MEM-01, US-SA-01): who can reach this workspace's data and with which role, and the service
+ * accounts applications use. Platform admins are not listed; adding, changing roles and removing arrive with
+ * US-MEM-02/03.
  */
 const AccessManagementPage: React.FC = () => {
   const workspaceName = useActiveWorkspaceName();
   const principal = usePrincipal();
   const { locale } = useLocale();
-  const { access } = useMessages();
+  const { access, serviceAccounts: serviceAccountMessages } = useMessages();
   const [query, setQuery] = useState("");
+  const [tab, setTab] = useState<Tab>("members");
 
   const { data: members, isPending } = useQuery({
     queryKey: ["enterprise", "members", workspaceName],
     queryFn: () => fetchWorkspaceMembers(workspaceName),
     enabled: Boolean(workspaceName),
   });
+
+  const { data: serviceAccounts, isPending: serviceAccountsPending } = useQuery(
+    {
+      queryKey: ["enterprise", "service-accounts", workspaceName],
+      queryFn: () => fetchServiceAccounts(workspaceName),
+      enabled: Boolean(workspaceName),
+    },
+  );
 
   const rows = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -56,84 +73,121 @@ const AccessManagementPage: React.FC = () => {
       ) : (
         <>
           <div role="tablist" className="mt-4 flex gap-4 border-b">
-            <button
-              type="button"
-              role="tab"
-              aria-selected="true"
-              className="comet-body-s-accented -mb-px border-b-2 border-primary pb-2 text-foreground"
-            >
-              {access.membersTab.replace(
-                "{count}",
-                String(members?.length ?? 0),
-              )}
-            </button>
+            {(
+              [
+                [
+                  "members",
+                  access.membersTab.replace(
+                    "{count}",
+                    String(members?.length ?? 0),
+                  ),
+                ],
+                [
+                  "serviceAccounts",
+                  serviceAccountMessages.tab.replace(
+                    "{count}",
+                    String(serviceAccounts?.length ?? 0),
+                  ),
+                ],
+              ] as [Tab, string][]
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={tab === id}
+                onClick={() => setTab(id)}
+                className={
+                  tab === id
+                    ? "comet-body-s-accented -mb-px border-b-2 border-primary pb-2 text-foreground"
+                    : "comet-body-s -mb-px border-b-2 border-transparent pb-2 text-muted-slate"
+                }
+              >
+                {label}
+              </button>
+            ))}
           </div>
 
-          <div
-            role="note"
-            className="comet-body-s my-4 rounded-md bg-muted px-4 py-3 text-muted-slate"
-          >
-            {access.callout}
-          </div>
+          {tab === "serviceAccounts" ? (
+            <ServiceAccountsTab
+              serviceAccounts={serviceAccounts}
+              isPending={serviceAccountsPending}
+            />
+          ) : (
+            <>
+              <div
+                role="note"
+                className="comet-body-s my-4 rounded-md bg-muted px-4 py-3 text-muted-slate"
+              >
+                {access.callout}
+              </div>
 
-          <Input
-            className="mb-3 w-72"
-            placeholder={access.searchPlaceholder}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
+              <Input
+                className="mb-3 w-72"
+                placeholder={access.searchPlaceholder}
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+              />
 
-          <table className="comet-body-s w-full rounded-md border bg-background">
-            <thead>
-              <tr className="border-b text-left text-muted-slate">
-                <th className="px-4 py-2 font-medium">{access.columnName}</th>
-                <th className="px-4 py-2 font-medium">
-                  {access.columnDepartment}
-                </th>
-                <th className="px-4 py-2 font-medium">{access.columnJoined}</th>
-                <th className="px-4 py-2 font-medium">{access.columnRole}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map(({ member, roleLabel }) => (
-                <tr key={member.account} className="border-b last:border-0">
-                  <td className="px-4 py-2">
-                    <div className="flex items-center gap-2">
-                      <span className="font-medium">
-                        {member.name ?? member.account}
-                      </span>
-                      {member.account === principal?.account && (
-                        <Tag variant="primary">{access.you}</Tag>
-                      )}
-                      {member.neverSignedIn && (
-                        <Tag variant="yellow">{access.neverSignedIn}</Tag>
-                      )}
-                    </div>
-                    <div className="comet-body-xs text-muted-slate">
-                      {member.account}
-                    </div>
-                  </td>
-                  <td className="px-4 py-2 text-muted-slate">
-                    {member.department ?? "—"}
-                  </td>
-                  <td className="px-4 py-2 text-muted-slate">
-                    {formatDate(member.joinedAt)}
-                  </td>
-                  <td className="px-4 py-2">{roleLabel}</td>
-                </tr>
-              ))}
-              {!isPending && rows.length === 0 && (
-                <tr>
-                  <td
-                    colSpan={4}
-                    className="px-4 py-6 text-center text-muted-slate"
-                  >
-                    {access.noMembers}
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+              <table className="comet-body-s w-full rounded-md border bg-background">
+                <thead>
+                  <tr className="border-b text-left text-muted-slate">
+                    <th className="px-4 py-2 font-medium">
+                      {access.columnName}
+                    </th>
+                    <th className="px-4 py-2 font-medium">
+                      {access.columnDepartment}
+                    </th>
+                    <th className="px-4 py-2 font-medium">
+                      {access.columnJoined}
+                    </th>
+                    <th className="px-4 py-2 font-medium">
+                      {access.columnRole}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map(({ member, roleLabel }) => (
+                    <tr key={member.account} className="border-b last:border-0">
+                      <td className="px-4 py-2">
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium">
+                            {member.name ?? member.account}
+                          </span>
+                          {member.account === principal?.account && (
+                            <Tag variant="primary">{access.you}</Tag>
+                          )}
+                          {member.neverSignedIn && (
+                            <Tag variant="yellow">{access.neverSignedIn}</Tag>
+                          )}
+                        </div>
+                        <div className="comet-body-xs text-muted-slate">
+                          {member.account}
+                        </div>
+                      </td>
+                      <td className="px-4 py-2 text-muted-slate">
+                        {member.department ?? "—"}
+                      </td>
+                      <td className="px-4 py-2 text-muted-slate">
+                        {formatDate(member.joinedAt)}
+                      </td>
+                      <td className="px-4 py-2">{roleLabel}</td>
+                    </tr>
+                  ))}
+                  {!isPending && rows.length === 0 && (
+                    <tr>
+                      <td
+                        colSpan={4}
+                        className="px-4 py-6 text-center text-muted-slate"
+                      >
+                        {access.noMembers}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </>
+          )}
         </>
       )}
     </div>
