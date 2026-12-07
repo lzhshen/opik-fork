@@ -2,6 +2,7 @@ package com.opik.enterprise.workspace.north.remote;
 
 import com.opik.enterprise.shared.Operator;
 import com.opik.enterprise.shared.PlatformAdminOnly;
+import com.opik.enterprise.workspace.domain.serviceaccount.ApiKeyNotFoundException;
 import com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccountRuleViolation;
 import com.opik.enterprise.workspace.north.local.Guarded;
 import com.opik.enterprise.workspace.north.local.ServiceAccountAppService;
@@ -66,6 +67,12 @@ class ServiceAccountsController {
         return respond(serviceAccounts.issueApiKey(sessionToken, workspaceName, id), HttpStatus.CREATED);
     }
 
+    @DeleteMapping("/enterprise-api/workspaces/{workspaceName}/service-accounts/{id}/keys/{keyId}")
+    ResponseEntity<Void> revokeKey(@PathVariable String workspaceName, @PathVariable String id,
+            @PathVariable String keyId, @CookieValue(name = "sessionToken", required = false) String sessionToken) {
+        return respond(serviceAccounts.revokeApiKey(sessionToken, workspaceName, id, keyId), HttpStatus.NO_CONTENT);
+    }
+
     @GetMapping("/enterprise-api/service-accounts")
     @PlatformAdminOnly
     List<ServiceAccountItem> listAll() {
@@ -118,6 +125,11 @@ class ServiceAccountsController {
     @ExceptionHandler(ServiceAccountNotFoundException.class)
     ResponseEntity<ErrorResponse> notFound() {
         return refuse(HttpStatus.NOT_FOUND, "SERVICE_ACCOUNT_NOT_FOUND", "No such service account in this workspace");
+    }
+
+    @ExceptionHandler(ApiKeyNotFoundException.class)
+    ResponseEntity<ErrorResponse> keyNotFound() {
+        return refuse(HttpStatus.NOT_FOUND, "API_KEY_NOT_FOUND", "No such key of this service account");
     }
 
     private static ResponseEntity<ErrorResponse> refuse(HttpStatus status, String code, String message) {

@@ -187,6 +187,24 @@ class ServiceAccountTest {
         assertThat(account.keyCount()).isEqualTo(2);
     }
 
+    @Test
+    void sa03Ac4RevokingAKeyLeavesTheOthers() {
+        RevokedKey revoked = active().revokeKey("k-1");
+
+        assertThat(revoked.key().prefix()).isEqualTo("opik_sa_c91e");
+        assertThat(revoked.serviceAccount().keyCount()).isEqualTo(1);
+        assertThat(revoked.serviceAccount().keys()).extracting(ApiKey::prefix).containsExactly("opik_sa_02bd");
+    }
+
+    @Test
+    void sa03Ac4AKeyTheServiceAccountDoesNotHaveIsNotFound() {
+        ServiceAccount account = active();
+
+        assertThatThrownBy(() -> account.revokeKey("k-of-another-account"))
+                .isInstanceOf(ApiKeyNotFoundException.class);
+        assertThat(account.keyCount()).isEqualTo(2);
+    }
+
     private static String sha256(String text) {
         try {
             return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")

@@ -3,11 +3,13 @@ package com.opik.enterprise.workspace.north.local;
 import com.opik.enterprise.workspace.domain.Requirement;
 import com.opik.enterprise.workspace.domain.role.Permission;
 import com.opik.enterprise.workspace.domain.serviceaccount.IssuedKey;
+import com.opik.enterprise.workspace.domain.serviceaccount.RevokedKey;
 import com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccount;
 import com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccountRole;
 import com.opik.enterprise.workspace.domain.workspace.Workspace;
 import com.opik.enterprise.workspace.pl.ApiKeyIssued;
 import com.opik.enterprise.workspace.pl.ApiKeyItem;
+import com.opik.enterprise.workspace.pl.ApiKeyRevoked;
 import com.opik.enterprise.workspace.pl.IssuedApiKey;
 import com.opik.enterprise.workspace.pl.ServiceAccountApproved;
 import com.opik.enterprise.workspace.pl.ServiceAccountItem;
@@ -145,6 +147,29 @@ public class ServiceAccountAppService {
                     issued.key().createdAt()));
             return new IssuedApiKey(issued.key().id(), issued.key().prefix(), issued.secret(),
                     issued.key().createdAt());
+        });
+    }
+
+    /**
+     * {@code revokeApiKey}: one key of the service account is deleted and {@link ApiKeyRevoked} is published in the
+     * same transaction.
+     *
+     * @throws ServiceAccountNotFoundException when the workspace has no service account with this id
+     * @throws com.opik.enterprise.workspace.domain.serviceaccount.ApiKeyNotFoundException when the service account
+     *         has no key with this id
+     */
+    @Transactional
+    public Guarded<Void> revokeApiKey(String sessionToken, String workspaceName, String serviceAccountId,
+            String keyId) {
+        return gate.inWorkspace(sessionToken, workspaceName, MANAGE_SERVICE_ACCOUNTS, (subject, workspace) -> {
+            ServiceAccount serviceAccount = serviceAccounts.findInWorkspace(workspace.id(), serviceAccountId)
+                    .orElseThrow(() -> new ServiceAccountNotFoundException(serviceAccountId));
+            RevokedKey revoked = serviceAccount.revokeKey(keyId);
+            serviceAccounts.removeKey(revoked.serviceAccount(), revoked.key());
+            events.publishEvent(new ApiKeyRevoked(revoked.key().id(), revoked.key().prefix(), serviceAccount.id(),
+                    serviceAccount.name(), workspace.id(), workspace.name().value(), subject.account(),
+                    clock.instant()));
+            return null;
         });
     }
 

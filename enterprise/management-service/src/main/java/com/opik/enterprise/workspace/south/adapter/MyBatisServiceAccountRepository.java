@@ -72,6 +72,11 @@ class MyBatisServiceAccountRepository implements ServiceAccountRepository {
     }
 
     @Override
+    public void removeKey(ServiceAccount serviceAccount, ApiKey key) {
+        mapper.deleteKey(serviceAccount.id(), key.id());
+    }
+
+    @Override
     public void remove(ServiceAccount serviceAccount) {
         mapper.deleteKeys(serviceAccount.id());
         mapper.delete(serviceAccount.id());

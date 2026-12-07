@@ -48,6 +48,9 @@ interface ServiceAccountMapper {
     @Update("UPDATE service_account SET status = #{status} WHERE id = #{id}")
     int updateStatus(@Param("id") String id, @Param("status") String status);
 
+    @Delete("DELETE FROM service_account_api_key WHERE service_account_id = #{serviceAccountId} AND id = #{keyId}")
+    void deleteKey(@Param("serviceAccountId") String serviceAccountId, @Param("keyId") String keyId);
+
     @Delete("DELETE FROM service_account_api_key WHERE service_account_id = #{id}")
     void deleteKeys(@Param("id") String id);
 

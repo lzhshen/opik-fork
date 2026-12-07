@@ -121,6 +121,20 @@ public final class ServiceAccount {
                 withKey), key, secret);
     }
 
+    /**
+     * {@code revokeApiKey}: one of its keys is deleted; the others stay.
+     *
+     * @return the service account without the key, and the key that is gone
+     * @throws ApiKeyNotFoundException when it has no key with this id
+     */
+    public RevokedKey revokeKey(String keyId) {
+        ApiKey revoked = keys.stream().filter(key -> key.id().equals(keyId)).findFirst()
+                .orElseThrow(() -> new ApiKeyNotFoundException(keyId));
+        List<ApiKey> remaining = keys.stream().filter(key -> key != revoked).toList();
+        return new RevokedKey(new ServiceAccount(id, workspaceId, name, role, purpose, status, requestedBy, createdAt,
+                remaining), revoked);
+    }
+
     public String id() {
         return id;
     }

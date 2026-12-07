@@ -14,6 +14,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opik.enterprise.MySqlTestcontainer;
 import com.opik.enterprise.identity.north.local.IdentityAppService;
 import com.opik.enterprise.workspace.pl.ApiKeyIssued;
+import com.opik.enterprise.workspace.pl.ApiKeyRevoked;
 import jakarta.servlet.http.Cookie;
 import java.util.List;
 import java.util.Map;
@@ -158,6 +159,48 @@ class ApiKeysTest {
         list(liNa, RD).andExpect(jsonPath("$[?(@.name == 'ci-regression-eval')].keyCount").value(3));
     }
 
+    @Test
+    void ac4DeletingTheKeyPrefixedC91eLeavesOneAndIsAnnounced() throws Exception {
+        String c91e = keyIdOf("opik_sa_c91e");
+
+        revokeKey(liNa, RD, ciRegressionId, c91e).andExpect(status().isNoContent());
+
+        listKeys(liNa, RD, ciRegressionId)
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].prefix").value("opik_sa_02bd"));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM service_account_api_key WHERE id = ?", Integer.class,
+                c91e)).isZero();
+        list(liNa, RD).andExpect(jsonPath("$[?(@.name == 'ci-regression-eval')].keyCount").value(1));
+        assertThat(events.stream(ApiKeyRevoked.class)).singleElement().satisfies(event -> {
+            assertThat(event.apiKeyId()).isEqualTo(c91e);
+            assertThat(event.prefix()).isEqualTo("opik_sa_c91e");
+            assertThat(event.serviceAccountName()).isEqualTo("ci-regression-eval");
+            assertThat(event.workspaceName()).isEqualTo(RD);
+            assertThat(event.operatorAccount()).isEqualTo("li.na");
+        });
+    }
+
+    @Test
+    void ac4AKeyThatIsNotThereOrBelongsToAnotherServiceAccountIsNotFoundAndNothingIsDeleted() throws Exception {
+        int before = jdbc.queryForObject("SELECT COUNT(*) FROM service_account_api_key", Integer.class);
+
+        revokeKey(liNa, RD, ciRegressionId, "no-such-key")
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("API_KEY_NOT_FOUND"));
+        revokeKey(liNa, RD, supportAgentId, keyIdOf("opik_sa_c91e")).andExpect(status().isNotFound());
+        revokeKey(liNa, RD, "no-such-service-account", keyIdOf("opik_sa_c91e"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("SERVICE_ACCOUNT_NOT_FOUND"));
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM service_account_api_key", Integer.class))
+                .isEqualTo(before);
+        assertThat(events.stream(ApiKeyRevoked.class)).isEmpty();
+    }
+
+    private String keyIdOf(String prefix) {
+        return jdbc.queryForObject("SELECT id FROM service_account_api_key WHERE prefix = ?", String.class, prefix);
+    }
+
     private JsonNode body(ResultActions result) throws Exception {
         return JSON.readTree(result.andReturn().getResponse().getContentAsString());
     }
@@ -190,6 +233,11 @@ class ApiKeysTest {
     ResultActions list(String sessionToken, String workspace) throws Exception {
         return mockMvc.perform(get("/enterprise-api/workspaces/{name}/service-accounts", workspace)
                 .cookie(new Cookie("sessionToken", sessionToken)));
+    }
+
+    ResultActions revokeKey(String sessionToken, String workspace, String id, String keyId) throws Exception {
+        return mockMvc.perform(delete("/enterprise-api/workspaces/{name}/service-accounts/{id}/keys/{keyId}",
+                workspace, id, keyId).cookie(new Cookie("sessionToken", sessionToken)));
     }
 
     ResultActions issueKey(String sessionToken, String workspace, String id) throws Exception {

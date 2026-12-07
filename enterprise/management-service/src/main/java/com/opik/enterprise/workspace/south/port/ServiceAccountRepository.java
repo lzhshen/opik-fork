@@ -40,6 +40,9 @@ public interface ServiceAccountRepository {
     /** Stores a key just issued to a service account already kept: its prefix and digest, never its secret. */
     void addKey(ServiceAccount serviceAccount, ApiKey key);
 
+    /** Forgets one key of a service account. */
+    void removeKey(ServiceAccount serviceAccount, ApiKey key);
+
     /** Forgets a service account and its keys (a withdrawn or rejected application is not kept). */
     void remove(ServiceAccount serviceAccount);
 }
