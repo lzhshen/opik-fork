@@ -4,7 +4,13 @@ const login: Record<keyof typeof zh, string> = {
   title: "Sign in to Opik Enterprise",
   subtitle: "Sign in with your company account to open your workspaces",
   signInWithCompanyAccount: "Sign in with company account",
-  comingSoon: "Sign-in will be available in a later release",
+  redirectHint: "You will be redirected to the company sign-in page",
+  builtInAdminSignIn: "Built-in administrator sign-in",
+  username: "Username",
+  password: "Password",
+  signIn: "Sign in",
+  badCredentials: "Incorrect username or password",
+  signInUnavailable: "Sign-in is unavailable right now, please try again later",
 };
 
 export default login;
