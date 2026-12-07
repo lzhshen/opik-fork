@@ -12,6 +12,13 @@ const stackMode = (): string[] => (process.env.OPIK_STACK_MODE === "open-source"
 export const compose = (...args: string[]): string =>
   execFileSync(COMPOSE_SH, [...stackMode(), ...args], { encoding: "utf8" });
 
+/** Runs SQL statements in the management service's database of the stack under test. */
+export const managementSql = (statement: string): string =>
+  compose(
+    "exec", "-T", "mysql",
+    "mysql", "-uroot", "-popik", "--default-character-set=utf8mb4", "opik_enterprise", "-e", statement,
+  );
+
 type ComposeService = { Service: string; State: string; Health: string };
 
 /** Health each service's container reports, e.g. { backend: "healthy" }. */

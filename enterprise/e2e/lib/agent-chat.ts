@@ -4,6 +4,8 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { type Page, expect } from "@playwright/test";
+
 // The agent-chat example application (US-ING-01), run the way its README says.
 export const REPO_ROOT = path.resolve(__dirname, "../../..");
 export const APP_DIR = path.join(REPO_ROOT, "enterprise/examples/agent-chat");
@@ -80,4 +82,17 @@ export const startApp = async (env: Record<string, string>): Promise<RunningApp>
     throw new Error(`agent-chat did not start: ${appLog(runDir)}`, { cause: error });
   }
   return { url: `http://127.0.0.1:${port}`, port, log: () => appLog(runDir), stop };
+};
+
+/** Opik's OTLP traces endpoint on the stack under test. */
+export const otlpEndpoint = () => `${process.env.OPIK_BASE_URL}/api/v1/private/otel/v1/traces`;
+
+/** Sends one message on the app's chat page and returns the answer the page shows for it. */
+export const chat = async (page: Page, message: string): Promise<string> => {
+  const answers = page.locator("#messages article.message.assistant[data-status='completed'] .text");
+  const before = await answers.count();
+  await page.locator("#prompt").fill(message);
+  await page.locator("#send").click();
+  await expect(answers).toHaveCount(before + 1, { timeout: 30_000 });
+  return (await answers.last().textContent()) ?? "";
 };
