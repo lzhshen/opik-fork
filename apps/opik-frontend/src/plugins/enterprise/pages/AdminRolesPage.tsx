@@ -149,14 +149,14 @@ const AdminRolesPage: React.FC = () => {
                   {rowLabel(role)}
                 </TableCell>
                 <TableCell>
-                  {role.kind === "BUILT_IN" ? messages.builtIn : messages.custom}
+                  {role.kind === "BUILT_IN"
+                    ? messages.builtIn
+                    : messages.custom}
                 </TableCell>
                 <TableCell className="text-muted-slate">
                   {role.kind === "BUILT_IN" ? descriptions[role.name] : ""}
                 </TableCell>
-                <TableCell>
-                  {baseLabelOf(role)}
-                </TableCell>
+                <TableCell>{baseLabelOf(role)}</TableCell>
                 <TableCell>{role.memberCount}</TableCell>
                 <TableCell>{role.workspaceCount}</TableCell>
                 <TableCell className="whitespace-nowrap text-right">

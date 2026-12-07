@@ -189,14 +189,16 @@ describe("US-ROLE-01 AC-1: the roles list", () => {
     const menu = within(
       await screen.findByRole("navigation", { name: "管理后台" }),
     );
-    expect(
-      menu.getAllByRole("link").map((link) => link.textContent),
-    ).toEqual(["概览", "工作区", "用户", "角色与权限", "服务账号"]);
+    expect(menu.getAllByRole("link").map((link) => link.textContent)).toEqual([
+      "概览",
+      "工作区",
+      "用户",
+      "角色与权限",
+      "服务账号",
+    ]);
     fireEvent.click(menu.getByRole("link", { name: "角色与权限" }));
 
-    await waitFor(() =>
-      expect(window.location.pathname).toBe("/admin/roles"),
-    );
+    await waitFor(() => expect(window.location.pathname).toBe("/admin/roles"));
     expect(
       await screen.findByRole("heading", { name: "角色与权限", level: 1 }),
     ).toBeInTheDocument();
@@ -275,9 +277,9 @@ describe("US-ROLE-01 AC-3: the permission matrix follows rule 1", () => {
     expect(
       table.getAllByRole("columnheader").map((header) => header.textContent),
     ).toEqual(["权限", "管理", "读写", "标注", "只读"]);
-    expect(cellsOf(table.getByText("项数").closest("tr") as HTMLElement)).toEqual(
-      ["项数", "41", "37", "4", "10"],
-    );
+    expect(
+      cellsOf(table.getByText("项数").closest("tr") as HTMLElement),
+    ).toEqual(["项数", "41", "37", "4", "10"]);
     expect(
       table.getAllByRole("rowheader").map((header) => header.textContent),
     ).toEqual(["可观测", "开发", "评测", "生产", "工作区管理"]);
@@ -335,4 +337,153 @@ describe("US-ROLE-01 AC-3: the permission matrix follows rule 1", () => {
       }
     },
   );
+});
+
+describe("US-ROLE-01 AC-4: default roles cannot be changed or deleted", () => {
+  it.each(["管理 Manage", "读写 Write", "标注 Annotate", "只读 Read"])(
+    "the %s row offers only 复制, no 编辑 and no 删除",
+    async (label) => {
+      managementService(ZHANG_WEI);
+      await openInBrowser("/admin/roles");
+
+      const row = within(await rowOf(label));
+      expect(
+        row.getAllByRole("button").map((button) => button.textContent),
+      ).toEqual(["复制"]);
+      expect(row.queryByRole("button", { name: "编辑" })).toBeNull();
+      expect(row.queryByRole("button", { name: "删除" })).toBeNull();
+    },
+  );
+});
+
+describe("US-ROLE-01 AC-5: only platform admins can open it", () => {
+  it("李娜 opening /admin/roles is sent back to her workspace, and the roles are never asked for", async () => {
+    const fetchSpy = managementService(LI_NA);
+    await openInBrowser("/admin/roles");
+
+    await waitFor(() =>
+      expect(window.location.pathname).toBe(`/${RD}/overview`),
+    );
+    expect(screen.queryByRole("heading", { name: "角色与权限" })).toBeNull();
+    expect(requested(fetchSpy, ROLES)).toHaveLength(0);
+  });
+});
+
+describe("US-ROLE-01: the page in English (rule 8)", () => {
+  it("shows the menu, title, intro, columns, roles, descriptions, groups, permission names and note in English", async () => {
+    managementService(ZHANG_WEI);
+    switchTo("en");
+    await openInBrowser("/admin/roles");
+
+    expect(
+      await screen.findByRole("heading", {
+        name: "Roles & permissions",
+        level: 1,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(
+        screen.getByRole("navigation", { name: "Admin console" }),
+      ).getByRole("link", { name: "Roles & permissions" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "The four default roles are built in and cannot be changed or deleted. A custom role starts from a default role with permissions added or removed, and can then be assigned by any workspace manager. Permissions use Opik's own permission names, 41 in total.",
+      ),
+    ).toBeInTheDocument();
+
+    const table = await rolesTable("Roles");
+    expect(
+      table.getAllByRole("columnheader").map((header) => header.textContent),
+    ).toEqual([
+      "Role",
+      "Type",
+      "Description",
+      "Based on",
+      "Members",
+      "Workspaces",
+      "Actions",
+    ]);
+    expect(
+      table
+        .getAllByRole("row")
+        .slice(1)
+        .map((row) => cellsOf(row)),
+    ).toEqual([
+      [
+        "Manage",
+        "Default",
+        "Full access. Manage members, settings and all resources.",
+        "—",
+        "3",
+        "3",
+        "Duplicate",
+      ],
+      [
+        "Write",
+        "Default",
+        "Create projects, log traces, run experiments.",
+        "—",
+        "2",
+        "2",
+        "Duplicate",
+      ],
+      [
+        "Annotate",
+        "Default",
+        "View data and add annotations / feedback.",
+        "—",
+        "1",
+        "1",
+        "Duplicate",
+      ],
+      [
+        "Read",
+        "Default",
+        "View data, cannot make changes.",
+        "—",
+        "1",
+        "1",
+        "Duplicate",
+      ],
+    ]);
+
+    expect(
+      await screen.findByRole("heading", { name: "Permission matrix" }),
+    ).toBeInTheDocument();
+    const permissions = await matrix("Permission matrix");
+    expect(
+      permissions
+        .getAllByRole("columnheader")
+        .map((header) => header.textContent),
+    ).toEqual(["Permission", "Manage", "Write", "Annotate", "Read"]);
+    expect(
+      permissions.getAllByRole("rowheader").map((header) => header.textContent),
+    ).toEqual([
+      "Observability",
+      "Development",
+      "Evaluation",
+      "Production",
+      "Workspace administration",
+    ]);
+    expect(
+      cellsOf(permissions.getByText("Count").closest("tr") as HTMLElement),
+    ).toEqual(["Count", "41", "37", "4", "10"]);
+    expect((await matrixRowOf("project_create", "Permission matrix"))[0]).toBe(
+      "Create projects project_create",
+    );
+    expect((await matrixRowOf("member_manage", "Permission matrix"))[0]).toBe(
+      "Manage members and roles member_manage *",
+    );
+    for (const [permission] of CATALOG) {
+      const label = (await matrixRowOf(permission, "Permission matrix"))[0];
+      expect(label).toMatch(/^[\x20-\x7E]+$/);
+      expect(label).not.toMatch(/^undefined/);
+    }
+    expect(
+      screen.getByText(
+        'Names marked * are added by the management service and do not exist in the Opik backend. Reading traces, spans and threads has no permission of its own: any workspace member can. "View online evaluation rules" and "View alerts" only control page visibility.',
+      ),
+    ).toBeInTheDocument();
+  });
 });

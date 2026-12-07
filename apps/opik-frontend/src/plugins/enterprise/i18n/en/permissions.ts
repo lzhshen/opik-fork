@@ -19,7 +19,8 @@ const permissions: Record<keyof typeof zh, string> = {
   prompt_create: "Create prompts",
   prompt_edit: "Edit prompts",
   prompt_delete: "Delete prompts",
-  playground_use: "Use the playgrounds (with configured models; keys stay hidden)",
+  playground_use:
+    "Use the playgrounds (with configured models; keys stay hidden)",
   optimization_run_view: "View optimization runs",
   optimization_studio_use: "Create and run optimizations",
   optimization_run_delete: "Delete optimization runs",
@@ -35,7 +36,8 @@ const permissions: Record<keyof typeof zh, string> = {
   annotation_queue_delete: "Delete annotation queues",
   annotation_queue_annotate: "Add and lock queue items",
   online_evaluation_rule_view: "View online evaluation rules",
-  online_evaluation_rule_update: "Manage online evaluation rules (incl. manual runs)",
+  online_evaluation_rule_update:
+    "Manage online evaluation rules (incl. manual runs)",
   alert_view: "View alerts",
   alert_update: "Manage alerts",
   workspace_settings_configure: "Configure the workspace",

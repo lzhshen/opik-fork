@@ -14,7 +14,8 @@ const adminRoles: Record<keyof typeof zh, string> = {
   builtIn: "Default",
   custom: "Custom",
   duplicate: "Duplicate",
-  listUnavailable: "The roles cannot be loaded right now. Please try again later.",
+  listUnavailable:
+    "The roles cannot be loaded right now. Please try again later.",
   Manage: "Full access. Manage members, settings and all resources.",
   Write: "Create projects, log traces, run experiments.",
   Annotate: "View data and add annotations / feedback.",
@@ -22,7 +23,7 @@ const adminRoles: Record<keyof typeof zh, string> = {
   matrix: "Permission matrix",
   permission: "Permission",
   count: "Count",
-  note: "Names marked * are added by the management service and do not exist in the Opik backend. Reading traces, spans and threads has no permission of its own: any workspace member can. \"View online evaluation rules\" and \"View alerts\" only control page visibility.",
+  note: 'Names marked * are added by the management service and do not exist in the Opik backend. Reading traces, spans and threads has no permission of its own: any workspace member can. "View online evaluation rules" and "View alerts" only control page visibility.',
   OBSERVABILITY: "Observability",
   DEVELOPMENT: "Development",
   EVALUATION: "Evaluation",
