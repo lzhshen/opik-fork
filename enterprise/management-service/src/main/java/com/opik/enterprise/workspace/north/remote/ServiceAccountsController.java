@@ -71,6 +71,14 @@ class ServiceAccountsController {
         return serviceAccounts.approveApplication(operator.account(), id, commentOf(request));
     }
 
+    @PostMapping("/enterprise-api/service-accounts/{id}/reject")
+    @PlatformAdminOnly
+    ResponseEntity<Void> reject(@RequestAttribute(Operator.REQUEST_ATTRIBUTE) Operator operator,
+            @PathVariable String id, @RequestBody(required = false) ReviewRequest request) {
+        serviceAccounts.rejectApplication(operator.account(), id, commentOf(request));
+        return ResponseEntity.noContent().build();
+    }
+
     private static String commentOf(ReviewRequest request) {
         return request == null ? null : request.comment();
     }

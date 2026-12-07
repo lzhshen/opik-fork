@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.opik.enterprise.MySqlTestcontainer;
 import com.opik.enterprise.identity.north.local.IdentityAppService;
 import com.opik.enterprise.workspace.pl.ServiceAccountApproved;
+import com.opik.enterprise.workspace.pl.ServiceAccountRejected;
 import jakarta.servlet.http.Cookie;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -145,6 +146,29 @@ class ReviewServiceAccountsTest {
             assertThat(approved.requestedBy()).isEqualTo("li.na");
             assertThat(approved.comment()).isEqualTo("用途明确，只读够用");
             assertThat(approved.operatorAccount()).isEqualTo("zhang.wei");
+        });
+    }
+
+    @Test
+    void ac4RejectingForgetsTheApplicationForBothSidesAndKeepsTheCommentInTheEvent() throws Exception {
+        reject(zhangWei, ragSearchId, "{\"comment\":\"请说明是线上还是调试用\"}")
+                .andExpect(status().isNoContent());
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM service_account WHERE id = ?", Integer.class,
+                ragSearchId)).isZero();
+        allServiceAccounts(zhangWei)
+                .andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[?(@.name == 'rag-search-prompts')]").isEmpty());
+        list(liNa, RD)
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[?(@.name == 'rag-search-prompts')]").isEmpty());
+        assertThat(events.stream(ServiceAccountRejected.class)).singleElement().satisfies(rejected -> {
+            assertThat(rejected.serviceAccountId()).isEqualTo(ragSearchId);
+            assertThat(rejected.serviceAccountName()).isEqualTo("rag-search-prompts");
+            assertThat(rejected.workspaceName()).isEqualTo(RD);
+            assertThat(rejected.requestedBy()).isEqualTo("li.na");
+            assertThat(rejected.comment()).isEqualTo("请说明是线上还是调试用");
+            assertThat(rejected.operatorAccount()).isEqualTo("zhang.wei");
         });
     }
 
