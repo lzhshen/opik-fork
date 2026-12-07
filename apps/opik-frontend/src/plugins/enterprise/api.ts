@@ -494,6 +494,44 @@ export const assignManager = async (
   return { refused: ASSIGN_MANAGER_REFUSALS[error?.code ?? ""] ?? "failed" };
 };
 
+/** One workspace as a platform admin looks into it (`getWorkspace`), archived ones included; projects are asked of Opik. */
+export type WorkspaceDetail = {
+  name: string;
+  status: WorkspaceStatus;
+  createdAt: string;
+  memberCount: number;
+  serviceAccountCount: number;
+  managers: WorkspaceMember[];
+  members: WorkspaceMember[];
+  serviceAccounts: ServiceAccount[];
+};
+
+const workspaceOf = (workspaceName: string) =>
+  `/enterprise-api/workspaces/${encodeURIComponent(workspaceName)}`;
+
+/** Null when there is no such workspace or it cannot be had. */
+export const fetchWorkspaceDetail = async (
+  workspaceName: string,
+): Promise<WorkspaceDetail | null> => {
+  const response = await send(workspaceOf(workspaceName));
+  return response.ok ? ((await response.json()) as WorkspaceDetail) : null;
+};
+
+/**
+ * Takes Manage away from a manager of the workspace (`revokeManager`, platform admins only): they stay a member with
+ * Write; the last manager may go too. Answers the workspace as it is now, or null when refused.
+ */
+export const revokeManager = async (
+  workspaceName: string,
+  account: string,
+): Promise<WorkspaceDetail | null> => {
+  const response = await send(
+    `${workspaceOf(workspaceName)}/managers/${encodeURIComponent(account)}`,
+    { method: "DELETE" },
+  );
+  return response.ok ? ((await response.json()) as WorkspaceDetail) : null;
+};
+
 export type MemberChangeRefusal =
   | "cannot-modify-self"
   | "last-manager"
