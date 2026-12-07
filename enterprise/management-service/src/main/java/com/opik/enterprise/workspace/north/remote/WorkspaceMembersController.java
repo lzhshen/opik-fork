@@ -10,9 +10,11 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Access management's member list and the page's "what may I do here" (US-MEM-01). */
+/** Access management's member list and the page's "what may I do here" (US-MEM-01); adding members (US-MEM-02). */
 @RestController
 class WorkspaceMembersController {
 
@@ -28,6 +30,17 @@ class WorkspaceMembersController {
         return respond(members.listMembers(sessionToken, workspaceName));
     }
 
+    @PostMapping("/enterprise-api/workspaces/{workspaceName}/members")
+    ResponseEntity<List<WorkspaceMember>> addMembers(@PathVariable String workspaceName,
+            @CookieValue(name = "sessionToken", required = false) String sessionToken,
+            @RequestBody AddMembersRequest request) {
+        Guarded<List<WorkspaceMember>> answer = members.addMembers(sessionToken, workspaceName, request.accounts(),
+                request.roleId());
+        return answer.outcome() == Guarded.Outcome.ALLOWED
+                ? ResponseEntity.status(HttpStatus.CREATED).body(answer.value())
+                : respond(answer);
+    }
+
     @GetMapping("/enterprise-api/workspaces/{workspaceName}/permissions")
     ResponseEntity<MyPermissions> getMyPermissions(@PathVariable String workspaceName,
             @CookieValue(name = "sessionToken", required = false) String sessionToken) {
@@ -40,5 +53,9 @@ class WorkspaceMembersController {
             case UNAUTHENTICATED -> ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
             case FORBIDDEN -> ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         };
+    }
+
+    /** Everyone in {@code accounts} joins with the role {@code roleId}. */
+    record AddMembersRequest(List<String> accounts, String roleId) {
     }
 }

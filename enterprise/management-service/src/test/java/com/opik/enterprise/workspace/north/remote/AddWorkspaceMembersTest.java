@@ -1,0 +1,140 @@
+package com.opik.enterprise.workspace.north.remote;
+
+import static com.opik.enterprise.workspace.north.remote.AccessFixtures.CS;
+import static com.opik.enterprise.workspace.north.remote.AccessFixtures.RD;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.opik.enterprise.MySqlTestcontainer;
+import com.opik.enterprise.identity.north.local.IdentityAppService;
+import com.opik.enterprise.identity.south.adapter.StubEmployeeDirectoryAdapter;
+import com.opik.enterprise.workspace.pl.MembersAdded;
+import jakarta.servlet.http.Cookie;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+
+/**
+ * US-MEM-02 through {@code POST /enterprise-api/workspaces/{name}/members} ({@code addMembers}): a workspace manager
+ * puts colleagues from the employee directory into the workspace with one shared role. Real MySQL, fixtures.md data;
+ * only the employee directory is the stub.
+ */
+@SpringBootTest(properties = {"enterprise.identity.initial-platform-admins=zhang.wei",
+        "enterprise.identity.directory=stub"})
+@AutoConfigureMockMvc
+@Import(MySqlTestcontainer.class)
+@RecordApplicationEvents
+class AddWorkspaceMembersTest {
+
+    @Autowired
+    MockMvc mockMvc;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Autowired
+    IdentityAppService identity;
+
+    @Autowired
+    StubEmployeeDirectoryAdapter stubDirectory;
+
+    @Autowired
+    ApplicationEvents events;
+
+    AccessFixtures fixtures;
+
+    String liNa;
+
+    @BeforeEach
+    void seed() {
+        // One Spring context shares the schema: start every case from fixtures.md as written.
+        jdbc.update("DELETE FROM workspace_member");
+        jdbc.update("DELETE FROM workspace");
+        jdbc.update("DELETE FROM identity_session");
+        jdbc.update("DELETE FROM identity_user");
+        fixtures = new AccessFixtures(jdbc, identity);
+        fixtures.workspace(RD, "ACTIVE", "2026-11-03 09:00:00");
+        fixtures.workspace(CS, "ACTIVE", "2026-11-08 09:00:00");
+        fixtures.member(RD, "li.na", "manage", "2026-11-03 09:00:00");
+        fixtures.member(RD, "wang.lei", "write", "2026-11-05 10:30:00");
+        fixtures.member(RD, "liu.yang", "read", "2026-11-12 14:00:00");
+        fixtures.member(CS, "zhou.ting", "manage", "2026-11-08 09:00:00");
+        liNa = fixtures.signIn("li.na", "李娜", "研发 · Agent 组");
+        fixtures.signIn("wang.lei", "王磊", "研发 · Agent 组");
+        fixtures.signIn("liu.yang", "刘洋", "产品部");
+    }
+
+    @AfterEach
+    void restoreDirectory() {
+        stubDirectory.makeUnavailable(false);
+    }
+
+    @Test
+    void ac1TheManagerAddsGaoPengAsWriteAndHeIsListedFromToday() throws Exception {
+        String today = LocalDate.now(ZoneOffset.UTC).toString();
+
+        add(liNa, RD, "write", "gao.peng")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].account").value("gao.peng"))
+                .andExpect(jsonPath("$[0].roleId").value("write"))
+                .andExpect(jsonPath("$[0].roleName").value("Write"));
+
+        members(liNa, RD)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(4))
+                .andExpect(jsonPath("$[3].account").value("gao.peng"))
+                .andExpect(jsonPath("$[3].name").value("高鹏"))
+                .andExpect(jsonPath("$[3].roleName").value("Write"))
+                .andExpect(jsonPath("$[3].joinedAt").value(org.hamcrest.Matchers.startsWith(today)));
+        assertThat(events.stream(MembersAdded.class)).singleElement().satisfies(added -> {
+            assertThat(added.workspaceName()).isEqualTo(RD);
+            assertThat(added.accounts()).containsExactly("gao.peng");
+            assertThat(added.roleId()).isEqualTo("write");
+            assertThat(added.operatorAccount()).isEqualTo("li.na");
+        });
+    }
+
+    ResultActions add(String sessionToken, String workspace, String roleId, String... accounts) throws Exception {
+        String body = "{\"roleId\":" + (roleId == null ? "null" : "\"" + roleId + "\"") + ",\"accounts\":["
+                + String.join(",", java.util.Arrays.stream(accounts).map(a -> "\"" + a + "\"").toList()) + "]}";
+        return mockMvc.perform(post("/enterprise-api/workspaces/{name}/members", workspace)
+                .contentType(MediaType.APPLICATION_JSON).content(body)
+                .cookie(new Cookie("sessionToken", sessionToken)));
+    }
+
+    ResultActions members(String sessionToken, String workspace) throws Exception {
+        return mockMvc.perform(get("/enterprise-api/workspaces/{name}/members", workspace)
+                .cookie(new Cookie("sessionToken", sessionToken)));
+    }
+
+    Snapshot snapshot() {
+        return new Snapshot(
+                jdbc.queryForList("SELECT workspace_id, account, role_id, joined_at FROM workspace_member"
+                        + " ORDER BY workspace_id, account"),
+                jdbc.queryForList("SELECT account, display_name, department, platform_role, status FROM identity_user"
+                        + " ORDER BY account"),
+                jdbc.queryForList("SELECT name, status FROM workspace ORDER BY name"));
+    }
+
+    record Snapshot(List<Map<String, Object>> members, List<Map<String, Object>> users,
+            List<Map<String, Object>> workspaces) {
+    }
+}
