@@ -1,6 +1,7 @@
 import { execFileSync, execSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { createServer } from "node:net";
+import { tmpdir } from "node:os";
 import path from "node:path";
 
 // The agent-chat example application (US-ING-01), run the way its README says.
@@ -62,4 +63,21 @@ export const ensureBuilt = () => {
   } catch {
     runReadmeCommand(readmeCommand("build"));
   }
+};
+
+export type RunningApp = { url: string; port: number; log: () => string; stop: () => void };
+
+/** Starts the built app with `run.sh start` on a free port and its own run directory, configured by `env`. */
+export const startApp = async (env: Record<string, string>): Promise<RunningApp> => {
+  const port = await freePort();
+  const runDir = mkdtempSync(path.join(tmpdir(), "agent-chat-run-"));
+  const own = { ...env, CHAT_PORT: String(port), CHAT_RUN_DIR: runDir };
+  const stop = () => runReadmeCommand(readmeCommand("stop"), own);
+  try {
+    runReadmeCommand(readmeCommand("start"), own);
+  } catch (error) {
+    stop();
+    throw new Error(`agent-chat did not start: ${appLog(runDir)}`, { cause: error });
+  }
+  return { url: `http://127.0.0.1:${port}`, port, log: () => appLog(runDir), stop };
 };
