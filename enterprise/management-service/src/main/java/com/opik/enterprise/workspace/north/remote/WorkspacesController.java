@@ -5,6 +5,7 @@ import com.opik.enterprise.shared.PlatformAdminOnly;
 import com.opik.enterprise.workspace.domain.workspace.AlreadyManagerException;
 import com.opik.enterprise.workspace.domain.workspace.CandidateNotAdmissibleException;
 import com.opik.enterprise.workspace.domain.workspace.InvalidWorkspaceNameException;
+import com.opik.enterprise.workspace.domain.workspace.NotAManagerException;
 import com.opik.enterprise.workspace.domain.workspace.WorkspaceArchivedException;
 import com.opik.enterprise.workspace.north.local.WorkspaceAppService;
 import com.opik.enterprise.workspace.north.local.WorkspaceNotFoundException;
@@ -15,6 +16,7 @@ import com.opik.enterprise.workspace.south.port.WorkspaceNameTakenException;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -69,6 +71,12 @@ class WorkspacesController {
         }
     }
 
+    @DeleteMapping("/enterprise-api/workspaces/{workspaceName}/managers/{account}")
+    WorkspaceDetail revokeManager(@RequestAttribute(Operator.REQUEST_ATTRIBUTE) Operator operator,
+            @PathVariable String workspaceName, @PathVariable String account) {
+        return workspaces.revokeManager(operator.account(), workspaceName, account);
+    }
+
     @ExceptionHandler(InvalidWorkspaceNameException.class)
     ResponseEntity<ErrorResponse> invalidName() {
         return refuse(HttpStatus.BAD_REQUEST, "INVALID_WORKSPACE_NAME",
@@ -99,6 +107,11 @@ class WorkspacesController {
     @ExceptionHandler(AlreadyManagerException.class)
     ResponseEntity<ErrorResponse> alreadyManager() {
         return refuse(HttpStatus.CONFLICT, "ALREADY_MANAGER", "Already a manager of this workspace");
+    }
+
+    @ExceptionHandler(NotAManagerException.class)
+    ResponseEntity<ErrorResponse> notAManager() {
+        return refuse(HttpStatus.CONFLICT, "NOT_A_MANAGER", "Not a manager of this workspace");
     }
 
     /** Who the first manager or the manager to appoint is cannot be checked, so nothing changes. */

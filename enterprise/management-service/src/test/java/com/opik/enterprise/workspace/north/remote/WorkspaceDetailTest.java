@@ -4,17 +4,24 @@ import static com.opik.enterprise.workspace.north.remote.AccessFixtures.RD;
 import static com.opik.enterprise.workspace.north.remote.AccessFixtures.RISK;
 import static com.opik.enterprise.workspace.north.remote.WorkspacesTest.WORKSPACES;
 import static com.opik.enterprise.workspace.north.remote.WorkspacesTest.as;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.opik.enterprise.MySqlTestcontainer;
 import com.opik.enterprise.identity.north.local.IdentityAppService;
+import com.opik.enterprise.workspace.pl.ManagerRevoked;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -138,6 +145,81 @@ class WorkspaceDetailTest {
         detail(zhangWei, "no-such-team")
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("WORKSPACE_NOT_FOUND"));
+    }
+
+    @Test
+    void ac2RevokingWangLeiLeavesLiNaTheOnlyManagerAndWangLeiWriteKeepingWhenHeJoined() throws Exception {
+        jdbc.update("UPDATE workspace_member SET role_id = 'manage' WHERE account = 'wang.lei'");
+        Object joinedBefore = joinedAt(RD, "wang.lei");
+
+        revoke(zhangWei, RD, "wang.lei")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.managers[*].name").value(Matchers.contains("李娜")))
+                .andExpect(jsonPath("$.members[1].name").value("王磊"))
+                .andExpect(jsonPath("$.members[1].roleId").value("write"))
+                .andExpect(jsonPath("$.members[1].roleName").value("Write"))
+                .andExpect(jsonPath("$.memberCount").value(3));
+
+        assertThat(roleOf(RD, "wang.lei")).isEqualTo("write");
+        assertThat(joinedAt(RD, "wang.lei")).isEqualTo(joinedBefore);
+        detail(zhangWei, RD).andExpect(jsonPath("$.managers[*].account").value(Matchers.contains("li.na")));
+        assertThat(events.stream(ManagerRevoked.class)).singleElement().satisfies(revoked -> {
+            assertThat(revoked.workspaceId()).isEqualTo(fixtures.workspaceId(RD));
+            assertThat(revoked.workspaceName()).isEqualTo(RD);
+            assertThat(revoked.managerAccount()).isEqualTo("wang.lei");
+            assertThat(revoked.operatorAccount()).isEqualTo("zhang.wei");
+            assertThat(revoked.occurredAt()).isNotNull();
+        });
+    }
+
+    @ParameterizedTest(name = "revoking {1} in {0} is refused with {2} {3} and nothing changes")
+    @CsvSource({
+            "rd-agent-platform, wang.lei, 409, NOT_A_MANAGER",
+            "rd-agent-platform, gao.peng, 409, NOT_A_MANAGER",
+            "no-such-team,      li.na,    404, WORKSPACE_NOT_FOUND"})
+    void revokingSomeoneWhoIsNotAManagerIsRefusedAndNothingChanges(String workspace, String account, int status,
+            String code) throws Exception {
+        List<Map<String, Object>> before = memberRows();
+
+        revoke(zhangWei, workspace, account)
+                .andExpect(status().is(status))
+                .andExpect(jsonPath("$.code").value(code));
+
+        assertThat(memberRows()).isEqualTo(before);
+        assertThat(events.stream(ManagerRevoked.class)).isEmpty();
+    }
+
+    @Test
+    void noManagerCanBeRevokedInAnArchivedWorkspace() throws Exception {
+        fixtures.setStatus(RD, "ARCHIVED");
+        List<Map<String, Object>> before = memberRows();
+
+        revoke(zhangWei, RD, "li.na")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("WORKSPACE_ARCHIVED"));
+
+        assertThat(memberRows()).isEqualTo(before);
+        assertThat(events.stream(ManagerRevoked.class)).isEmpty();
+    }
+
+    ResultActions revoke(String session, String workspace, String account) throws Exception {
+        return mockMvc.perform(as(session, delete(WORKSPACES + "/" + workspace + "/managers/" + account)));
+    }
+
+    String roleOf(String workspace, String account) {
+        List<String> roles = jdbc.queryForList("SELECT m.role_id FROM workspace_member m JOIN workspace w"
+                + " ON w.id = m.workspace_id WHERE w.name = ? AND m.account = ?", String.class, workspace, account);
+        return roles.isEmpty() ? null : roles.get(0);
+    }
+
+    Object joinedAt(String workspace, String account) {
+        return jdbc.queryForObject("SELECT m.joined_at FROM workspace_member m JOIN workspace w"
+                + " ON w.id = m.workspace_id WHERE w.name = ? AND m.account = ?", Object.class, workspace, account);
+    }
+
+    List<Map<String, Object>> memberRows() {
+        return jdbc.queryForList("SELECT workspace_id, account, role_id, joined_at FROM workspace_member"
+                + " ORDER BY workspace_id, account");
     }
 
     ResultActions detail(String session, String workspace) throws Exception {

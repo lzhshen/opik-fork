@@ -6,6 +6,7 @@ import com.opik.enterprise.workspace.domain.workspace.Membership;
 import com.opik.enterprise.workspace.domain.workspace.Workspace;
 import com.opik.enterprise.workspace.domain.workspace.WorkspaceName;
 import com.opik.enterprise.workspace.pl.ManagerAssigned;
+import com.opik.enterprise.workspace.pl.ManagerRevoked;
 import com.opik.enterprise.workspace.pl.ServiceAccountItem;
 import com.opik.enterprise.workspace.pl.WorkspaceCreated;
 import com.opik.enterprise.workspace.pl.WorkspaceDetail;
@@ -73,8 +74,11 @@ public class WorkspaceAppService {
      */
     @Transactional(readOnly = true)
     public WorkspaceDetail getWorkspace(String workspaceName) {
-        Workspace workspace = workspaces.findByName(workspaceName)
-                .orElseThrow(() -> new WorkspaceNotFoundException(workspaceName));
+        return detailOf(workspaces.findByName(workspaceName)
+                .orElseThrow(() -> new WorkspaceNotFoundException(workspaceName)));
+    }
+
+    private WorkspaceDetail detailOf(Workspace workspace) {
         List<WorkspaceMember> members = listings.members(workspace.members());
         List<ServiceAccountItem> accounts = listings.serviceAccounts(serviceAccounts.findByWorkspace(workspace.id()),
                 Map.of(workspace.id(), workspace.name().value()));
@@ -140,6 +144,25 @@ public class WorkspaceAppService {
         events.publishEvent(new ManagerAssigned(appointed.id(), appointed.name().value(), person.account(),
                 previousRole.orElse(null), operatorAccount, now));
         return summaryOf(appointed, namesOf(appointed.managers()));
+    }
+
+    /**
+     * {@code revokeManager}: a platform admin takes Manage away from a manager, who stays a member with Write and keeps
+     * when they joined; the last manager may be revoked too (rule 2). Effective on the person's next request.
+     * {@link ManagerRevoked} is published in the same transaction. Returns the workspace as its detail shows it now.
+     *
+     * @throws WorkspaceNotFoundException when there is no workspace with the name
+     * @throws com.opik.enterprise.workspace.domain.workspace.WorkspaceArchivedException when it is archived
+     * @throws com.opik.enterprise.workspace.domain.workspace.NotAManagerException when the account does not manage it
+     */
+    @Transactional
+    public WorkspaceDetail revokeManager(String operatorAccount, String workspaceName, String account) {
+        Workspace workspace = workspaces.findByName(workspaceName)
+                .orElseThrow(() -> new WorkspaceNotFoundException(workspaceName));
+        workspaces.saveMember(workspace.id(), workspace.revokeManager(account));
+        events.publishEvent(new ManagerRevoked(workspace.id(), workspace.name().value(), account, operatorAccount,
+                clock.instant()));
+        return detailOf(workspace);
     }
 
     private Map<String, String> namesOf(List<String> accounts) {
