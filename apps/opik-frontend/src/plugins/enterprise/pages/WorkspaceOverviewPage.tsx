@@ -326,13 +326,14 @@ type ToDoItem = {
 };
 
 /**
- * What waits on the manager (prototype `pOverview()` `todo`): applications a platform admin has yet to review. Not
- * rendered at all when nothing waits.
+ * What waits on the manager (prototype `pOverview()` `todo`): applications a platform admin has yet to review and
+ * members added who never signed in. Not rendered at all when nothing waits.
  */
 const ToDoSection: React.FC<{
   workspaceName: string;
   serviceAccounts: ServiceAccount[];
-}> = ({ workspaceName, serviceAccounts }) => {
+  members: WorkspaceMember[];
+}> = ({ workspaceName, serviceAccounts, members }) => {
   const { overview } = useMessages();
   const navigate = useNavigate();
   const names = (list: string[]) => list.join(overview.namesSeparator);
@@ -344,6 +345,9 @@ const ToDoSection: React.FC<{
   const pending = serviceAccounts
     .filter(({ status }) => status === "PENDING_APPROVAL")
     .map(({ name }) => name);
+  const neverSignedIn = members
+    .filter((member) => member.neverSignedIn)
+    .map((member) => member.name ?? member.account);
   const items: ToDoItem[] = [
     ...(pending.length > 0
       ? [
@@ -352,6 +356,16 @@ const ToDoSection: React.FC<{
             tag: <Tag variant="yellow">{overview.inReview}</Tag>,
             text: describe(overview.pendingApplications, pending),
             tab: "serviceAccounts" as const,
+          },
+        ]
+      : []),
+    ...(neverSignedIn.length > 0
+      ? [
+          {
+            key: "never-signed-in",
+            tag: <Tag variant="gray">{overview.note}</Tag>,
+            text: describe(overview.neverSignedIn, neverSignedIn),
+            tab: "members" as const,
           },
         ]
       : []),
@@ -471,10 +485,11 @@ const WorkspaceOverviewPage: React.FC = () => {
         />
       </div>
 
-      {manager && serviceAccounts && (
+      {manager && serviceAccounts && members && (
         <ToDoSection
           workspaceName={workspaceName}
           serviceAccounts={serviceAccounts}
+          members={members}
         />
       )}
 

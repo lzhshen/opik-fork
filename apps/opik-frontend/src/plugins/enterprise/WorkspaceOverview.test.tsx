@@ -619,3 +619,37 @@ describe("US-OVW-02 AC-2: a pending application is on the to-do list", () => {
     ).toBeDefined();
   });
 });
+
+describe("US-OVW-02 AC-3: a member who never signed in is on the to-do list", () => {
+  it("李娜 sees 徐丽 has never signed in, and 查看 opens the 成员 tab", async () => {
+    opikHas(RD_PROJECTS);
+    managerSignedIn(LI_NA, { members: [...RD_MEMBERS, XU_LI_MEMBER] });
+    await openInBrowser(`/${RD}/overview`);
+
+    const item = await toDoItem("1 名成员被添加后还从未登录：徐丽");
+    expect(within(item).getByText("提示")).toBeInTheDocument();
+
+    fireEvent.click(within(item).getByRole("button", { name: "查看" }));
+
+    await waitFor(() => expect(window.location.pathname).toBe(`/${RD}/access`));
+    expect(
+      await screen.findByRole("tab", { name: "成员 (4)" }),
+    ).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("a member the directory knows nothing about is named by account", async () => {
+    opikHas(RD_PROJECTS);
+    managerSignedIn(LI_NA, {
+      members: [
+        ...RD_MEMBERS,
+        XU_LI_MEMBER,
+        { ...XU_LI_MEMBER, account: "he.fang", name: null, department: null },
+      ] as Member[],
+    });
+    await openInBrowser(`/${RD}/overview`);
+
+    expect(
+      await toDoItem("2 名成员被添加后还从未登录：徐丽、he.fang"),
+    ).toBeDefined();
+  });
+});

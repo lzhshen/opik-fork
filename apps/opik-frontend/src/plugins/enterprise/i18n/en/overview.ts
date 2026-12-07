@@ -31,6 +31,8 @@ const overview: Record<keyof typeof zh, string> = {
   pendingApplications: "{count} service account request(s) waiting for a platform admin: {names}",
   view: "View",
   namesSeparator: ", ",
+  note: "Note",
+  neverSignedIn: "{count} member(s) have never signed in: {names}",
 };
 
 export default overview;

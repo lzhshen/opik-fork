@@ -28,6 +28,8 @@ const overview = {
   pendingApplications: "{count} 个服务账号申请正在等待平台管理员审批：{names}",
   view: "查看",
   namesSeparator: "、",
+  note: "提示",
+  neverSignedIn: "{count} 名成员被添加后还从未登录：{names}",
 };
 
 export default overview;
