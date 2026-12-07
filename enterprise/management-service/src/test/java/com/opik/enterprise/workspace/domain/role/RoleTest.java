@@ -2,7 +2,11 @@ package com.opik.enterprise.workspace.domain.role;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -51,5 +55,28 @@ class RoleTest {
         assertThat(Permission.values()).hasSize(43);
         assertThat(Role.builtIns()).allSatisfy(role -> assertThat(role.permissions().permissions())
                 .doesNotContain(Permission.ORIGINAL_DATA_VIEW, Permission.ANNOTATION_QUEUE_RESULTS_EXPORT));
+    }
+
+    @Test
+    void ac3TheCatalogInUseHas41NamesInFiveGroupsInRuleOneOrder() {
+        List<Permission> inUse = Permission.inUse();
+
+        assertThat(inUse).hasSize(41).doesNotContain(Permission.ORIGINAL_DATA_VIEW,
+                Permission.ANNOTATION_QUEUE_RESULTS_EXPORT);
+        assertThat(inUse.stream().map(Permission::group).distinct()).containsExactly(Permission.Group.OBSERVABILITY,
+                Permission.Group.DEVELOPMENT, Permission.Group.EVALUATION, Permission.Group.PRODUCTION,
+                Permission.Group.WORKSPACE_MANAGEMENT);
+        assertThat(inUse.stream().collect(Collectors.groupingBy(Permission::group, Collectors.counting())))
+                .containsExactlyInAnyOrderEntriesOf(Map.of(Permission.Group.OBSERVABILITY, 14L,
+                        Permission.Group.DEVELOPMENT, 8L, Permission.Group.EVALUATION, 11L,
+                        Permission.Group.PRODUCTION, 4L, Permission.Group.WORKSPACE_MANAGEMENT, 4L));
+        assertThat(inUse.get(1).permissionName()).isEqualTo("project_create");
+    }
+
+    @Test
+    void ac3TheManagementServiceAddsExactlyFiveOfItsOwnNames() {
+        assertThat(Arrays.stream(Permission.values()).filter(Permission::own)).containsExactlyInAnyOrder(
+                Permission.PLAYGROUND_USE, Permission.ONLINE_EVALUATION_RULE_VIEW, Permission.ALERT_VIEW,
+                Permission.MEMBER_MANAGE, Permission.SERVICE_ACCOUNT_MANAGE);
     }
 }

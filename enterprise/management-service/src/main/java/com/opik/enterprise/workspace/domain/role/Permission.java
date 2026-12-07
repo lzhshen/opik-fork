@@ -1,6 +1,7 @@
 package com.opik.enterprise.workspace.domain.role;
 
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
@@ -32,7 +33,7 @@ public enum Permission {
     PROMPT_CREATE("prompt_create", Group.DEVELOPMENT),
     PROMPT_EDIT("prompt_edit", Group.DEVELOPMENT),
     PROMPT_DELETE("prompt_delete", Group.DEVELOPMENT),
-    PLAYGROUND_USE("playground_use", Group.DEVELOPMENT),
+    PLAYGROUND_USE("playground_use", Group.DEVELOPMENT, true),
     OPTIMIZATION_RUN_VIEW("optimization_run_view", Group.DEVELOPMENT),
     OPTIMIZATION_STUDIO_USE("optimization_studio_use", Group.DEVELOPMENT),
     OPTIMIZATION_RUN_DELETE("optimization_run_delete", Group.DEVELOPMENT),
@@ -49,15 +50,15 @@ public enum Permission {
     ANNOTATION_QUEUE_DELETE("annotation_queue_delete", Group.EVALUATION),
     ANNOTATION_QUEUE_ANNOTATE("annotation_queue_annotate", Group.EVALUATION),
 
-    ONLINE_EVALUATION_RULE_VIEW("online_evaluation_rule_view", Group.PRODUCTION),
+    ONLINE_EVALUATION_RULE_VIEW("online_evaluation_rule_view", Group.PRODUCTION, true),
     ONLINE_EVALUATION_RULE_UPDATE("online_evaluation_rule_update", Group.PRODUCTION),
-    ALERT_VIEW("alert_view", Group.PRODUCTION),
+    ALERT_VIEW("alert_view", Group.PRODUCTION, true),
     ALERT_UPDATE("alert_update", Group.PRODUCTION),
 
     WORKSPACE_SETTINGS_CONFIGURE("workspace_settings_configure", Group.WORKSPACE_MANAGEMENT),
     AI_PROVIDER_UPDATE("ai_provider_update", Group.WORKSPACE_MANAGEMENT),
-    MEMBER_MANAGE("member_manage", Group.WORKSPACE_MANAGEMENT),
-    SERVICE_ACCOUNT_MANAGE("service_account_manage", Group.WORKSPACE_MANAGEMENT),
+    MEMBER_MANAGE("member_manage", Group.WORKSPACE_MANAGEMENT, true),
+    SERVICE_ACCOUNT_MANAGE("service_account_manage", Group.WORKSPACE_MANAGEMENT, true),
 
     /** In the catalog but not enabled: read-time redaction is not switched on this release. */
     ORIGINAL_DATA_VIEW("original_data_view", Group.NOT_ENABLED),
@@ -67,12 +68,25 @@ public enum Permission {
     private static final Map<String, Permission> BY_NAME = Arrays.stream(values())
             .collect(Collectors.toUnmodifiableMap(Permission::permissionName, Function.identity()));
 
+    private static final List<Permission> IN_USE = Arrays.stream(values()).filter(Permission::enabled).toList();
+
     private final String permissionName;
     private final Group group;
+    private final boolean own;
 
     Permission(String permissionName, Group group) {
+        this(permissionName, group, false);
+    }
+
+    Permission(String permissionName, Group group, boolean own) {
         this.permissionName = permissionName;
         this.group = group;
+        this.own = own;
+    }
+
+    /** The 41 names in use, group by group in the order rules.md §1 lists them. */
+    public static List<Permission> inUse() {
+        return IN_USE;
     }
 
     /** The catalog entry for a permission name exactly as Opik sends it; empty when the name is not in the catalog. */
@@ -82,6 +96,15 @@ public enum Permission {
 
     public String permissionName() {
         return permissionName;
+    }
+
+    public Group group() {
+        return group;
+    }
+
+    /** One of the five names the management service adds (marked * in rules.md §1); the Opik backend has no such name. */
+    public boolean own() {
+        return own;
     }
 
     /** One of the four "workspace management" names that only Manage holds. */
@@ -99,7 +122,8 @@ public enum Permission {
         return permissionName.endsWith("_view");
     }
 
-    private enum Group {
+    /** Where a name is listed in the permission matrix; the two names not enabled are listed nowhere. */
+    public enum Group {
         OBSERVABILITY, DEVELOPMENT, EVALUATION, PRODUCTION, WORKSPACE_MANAGEMENT, NOT_ENABLED
     }
 }
