@@ -32,13 +32,14 @@ class MyBatisUserRepository implements UserRepository {
     public void save(User user) {
         EmployeeProfile profile = user.profile();
         mapper.upsertUser(new UserMapper.UserRow(profile.account(), profile.displayName(), profile.department(),
-                user.platformRole().name(), user.status().name()));
+                user.platformRole().name(), user.status().name(), user.builtIn()));
+        mapper.deleteSessions(user.account());
         user.sessions().forEach(session -> mapper.insertSession(session.id(), user.account(), session.expiresAt()));
     }
 
     private User toUser(UserMapper.UserRow row) {
         return User.of(new EmployeeProfile(row.account(), row.displayName(), row.department()),
-                PlatformRole.valueOf(row.platformRole()), UserStatus.valueOf(row.status()),
+                PlatformRole.valueOf(row.platformRole()), UserStatus.valueOf(row.status()), row.builtIn(),
                 mapper.findSessions(row.account()).stream()
                         .map(session -> new Session(session.id(), session.expiresAt()))
                         .toList());

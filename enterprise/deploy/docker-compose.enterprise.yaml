@@ -12,8 +12,15 @@ services:
       DB_URL: "jdbc:mysql://mysql:3306/opik_enterprise?createDatabaseIfNotExist=true&connectionTimeZone=UTC"
       DB_USER: root
       DB_PASS: opik
+      # EN-02 local dev identity: stub identity source, local directory seeded with the sample people,
+      # built-in admin 'admin' on. Point ENTERPRISE_IDENTITY_PROVIDER at oidc (plus ENTERPRISE_OIDC_*) to use a real provider.
+      ENTERPRISE_IDENTITY_PROVIDER: ${ENTERPRISE_IDENTITY_PROVIDER:-stub}
+      ENTERPRISE_DIRECTORY: ${ENTERPRISE_DIRECTORY:-local}
+      ENTERPRISE_DIRECTORY_SEED: classpath:directory/sample-employees.csv
       # Q5: comma-separated accounts that become platform admins at their first sign-in (e.g. zhang.wei).
-      INITIAL_PLATFORM_ADMINS: ${INITIAL_PLATFORM_ADMINS:-}
+      ENTERPRISE_INITIAL_PLATFORM_ADMINS: ${ENTERPRISE_INITIAL_PLATFORM_ADMINS:-${INITIAL_PLATFORM_ADMINS:-zhang.wei}}
+      ENTERPRISE_BUILT_IN_ADMIN_ENABLED: ${ENTERPRISE_BUILT_IN_ADMIN_ENABLED:-true}
+      ENTERPRISE_BUILT_IN_ADMIN_PASSWORD: ${ENTERPRISE_BUILT_IN_ADMIN_PASSWORD:-local-dev-admin}
     depends_on:
       mysql:
         condition: service_healthy

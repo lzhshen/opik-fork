@@ -7,8 +7,9 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * The user aggregate: a person known to the platform, created at their first sign-in, with their platform role,
- * account status and sessions together so that "deactivated means signed out" holds inside one aggregate.
+ * The user aggregate: someone enrolled in the management service (an employee after their first sign-in, or the
+ * built-in admin account), with their platform role, account status and sessions together so that "disabled or
+ * deactivated means signed out" holds inside one aggregate without coordination.
  */
 public final class User {
 
@@ -17,41 +18,74 @@ public final class User {
     private final EmployeeProfile profile;
     private final PlatformRole platformRole;
     private final UserStatus status;
+    private final boolean builtIn;
     private final List<Session> sessions;
 
-    private User(EmployeeProfile profile, PlatformRole platformRole, UserStatus status, List<Session> sessions) {
+    private User(EmployeeProfile profile, PlatformRole platformRole, UserStatus status, boolean builtIn,
+            List<Session> sessions) {
         this.profile = profile;
         this.platformRole = platformRole;
         this.status = status;
+        this.builtIn = builtIn;
         this.sessions = new ArrayList<>(sessions);
     }
 
-    /**
-     * First sign-in: the person is enrolled as a member, or as a platform admin when the deployment lists them as an
-     * initial platform admin.
-     */
-    public static User enroll(EmployeeProfile profile, boolean initialAdmin) {
-        return new User(profile, initialAdmin ? PlatformRole.PLATFORM_ADMIN : PlatformRole.MEMBER,
-                UserStatus.ACTIVE, List.of());
+    /** First successful sign-in of an employee; people on the initial admin list start as platform admins (Q5). */
+    public static User enroll(EmployeeProfile profile, boolean initialPlatformAdmin) {
+        return new User(profile,
+                initialPlatformAdmin ? PlatformRole.PLATFORM_ADMIN : PlatformRole.MEMBER,
+                UserStatus.ACTIVE, false, List.of());
+    }
+
+    /** First successful sign-in of an employee; people on the initial admin list start as platform admins (Q5). */
+    public static User enroll(String account, String name, String department, boolean initialPlatformAdmin) {
+        return enroll(new EmployeeProfile(account, name, department), initialPlatformAdmin);
+    }
+
+    /** The deployment's emergency account: not an employee, always a platform admin (rule 5, Q5). */
+    public static User builtInAdmin(String account) {
+        return new User(new EmployeeProfile(account, account, ""), PlatformRole.PLATFORM_ADMIN, UserStatus.ACTIVE,
+                true, List.of());
     }
 
     /** Rebuilds a stored user. */
     public static User of(EmployeeProfile profile, PlatformRole platformRole, UserStatus status,
             List<Session> sessions) {
-        return new User(profile, platformRole, status, sessions);
+        return of(profile, platformRole, status, false, sessions);
     }
 
-    /** Opens a session for the token the browser will carry; a deactivated account cannot sign in. */
-    public Session openSession(SessionToken token, Instant now) {
+    /** Rebuilds a stored user, including the built-in admin marker. */
+    public static User of(EmployeeProfile profile, PlatformRole platformRole, UserStatus status, boolean builtIn,
+            List<Session> sessions) {
+        return new User(profile, platformRole, status, builtIn, sessions);
+    }
+
+    public static User restore(String account, String name, String department, PlatformRole platformRole,
+            UserStatus status, boolean builtIn, List<Session> sessions) {
+        return of(new EmployeeProfile(account, name, department), platformRole, status, builtIn, sessions);
+    }
+
+    /** Opens a session with the given lifetime; an inactive account cannot sign in. */
+    public Session openSession(String sessionId, Instant now, Duration ttl) {
         if (status != UserStatus.ACTIVE) {
-            throw new IllegalStateException("The account is deactivated");
+            throw new UserDisabledException(account());
         }
-        Session session = new Session(token.sessionId(), now.plus(SESSION_LIFETIME));
+        sessions.removeIf(session -> !session.isAlive(now));
+        Session session = new Session(sessionId, now.plus(ttl));
         sessions.add(session);
         return session;
     }
 
-    /** Whether this session still counts now: it exists, has not expired and the account is active. */
+    /** Opens a session for the token the browser will carry using the default lifetime. */
+    public Session openSession(SessionToken token, Instant now) {
+        return openSession(token.sessionId(), now, SESSION_LIFETIME);
+    }
+
+    public void closeSession(String sessionId) {
+        sessions.removeIf(session -> session.id().equals(sessionId));
+    }
+
+    /** Who this session stands for right now; empty when unknown, expired, or the account is not active. */
     public Optional<Principal> principalOf(String sessionId, Instant now) {
         if (status != UserStatus.ACTIVE) {
             return Optional.empty();
@@ -59,11 +93,20 @@ public final class User {
         return sessions.stream()
                 .filter(session -> session.id().equals(sessionId) && session.isAlive(now))
                 .findFirst()
-                .map(session -> new Principal(profile.account(), platformRole == PlatformRole.PLATFORM_ADMIN));
+                .map(session -> new Principal(profile.account(), profile.displayName(), profile.department(),
+                        platformRole));
     }
 
     public String account() {
         return profile.account();
+    }
+
+    public String name() {
+        return profile.displayName();
+    }
+
+    public String department() {
+        return profile.department();
     }
 
     public EmployeeProfile profile() {
@@ -76,6 +119,10 @@ public final class User {
 
     public UserStatus status() {
         return status;
+    }
+
+    public boolean builtIn() {
+        return builtIn;
     }
 
     public List<Session> sessions() {
