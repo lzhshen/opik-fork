@@ -78,6 +78,27 @@ class WorkspaceSummaryTest {
                 .andExpect(jsonPath("$.createdAt").value("2026-11-03T09:00:00Z"));
     }
 
+    @Test
+    void ac5AMemberSeesWhichManagersToContactWithNameAndDepartment() throws Exception {
+        summary(liuYang, RD)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.managers.length()").value(1))
+                .andExpect(jsonPath("$.managers[0].account").value("li.na"))
+                .andExpect(jsonPath("$.managers[0].name").value("李娜"))
+                .andExpect(jsonPath("$.managers[0].department").value("研发 · Agent 组"));
+    }
+
+    @Test
+    void ac6AWorkspaceWithoutManagersHasAnEmptyManagerList() throws Exception {
+        fixtures.removeMember(RD, "li.na");
+
+        summary(liuYang, RD)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.memberCount").value(2))
+                .andExpect(jsonPath("$.managers").isArray())
+                .andExpect(jsonPath("$.managers").isEmpty());
+    }
+
     ResultActions summary(String sessionToken, String workspace) throws Exception {
         return mockMvc.perform(get("/enterprise-api/workspaces/{name}/summary", workspace)
                 .cookie(new Cookie("sessionToken", sessionToken)));

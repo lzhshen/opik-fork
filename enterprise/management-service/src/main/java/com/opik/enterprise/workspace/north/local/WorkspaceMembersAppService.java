@@ -73,11 +73,19 @@ public class WorkspaceMembersAppService {
         });
     }
 
-    /** The workspace's creation date and number of members; for anyone who can enter it. */
+    /**
+     * The workspace's creation date, number of members and its managers by name and department; for anyone who can
+     * enter it. Managers are described like the member list, so the directory being down does not fail the overview.
+     */
     @Transactional(readOnly = true)
     public Guarded<WorkspaceOverview> getWorkspaceSummary(String sessionToken, String workspaceName) {
-        return inWorkspace(sessionToken, workspaceName, Requirement.member(), (subject, workspace) ->
-                new WorkspaceOverview(workspace.name().value(), workspace.createdAt(), workspace.members().size()));
+        return inWorkspace(sessionToken, workspaceName, Requirement.member(), (subject, workspace) -> {
+            Map<String, MemberProfile> known = profiles.of(workspace.managers());
+            return new WorkspaceOverview(workspace.name().value(), workspace.createdAt(), workspace.members().size(),
+                    workspace.managers().stream()
+                            .map(account -> toManager(account, known.get(account)))
+                            .toList());
+        });
     }
 
     private <T> Guarded<T> inWorkspace(String sessionToken, String workspaceName, Requirement requirement,
@@ -92,6 +100,12 @@ public class WorkspaceMembersAppService {
             case UNAUTHENTICATED -> Guarded.refused(Guarded.Outcome.UNAUTHENTICATED);
             case FORBIDDEN -> Guarded.refused(Guarded.Outcome.FORBIDDEN);
         };
+    }
+
+    private static WorkspaceOverview.Manager toManager(String account, MemberProfile profile) {
+        return profile == null
+                ? new WorkspaceOverview.Manager(account, null, null)
+                : new WorkspaceOverview.Manager(account, profile.name(), profile.department());
     }
 
     private WorkspaceMember toMember(Membership membership, MemberProfile profile) {
