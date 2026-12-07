@@ -155,7 +155,9 @@ test.describe("US-SA-04 AC-1 a key is allowed only in its workspace and by its r
       headers: { Authorization: keyOf(CI_REGRESSION_EVAL), "Comet-Workspace": CS },
     });
 
-    await expectRefused(projects, [403]);
+    // GET /v1/private/projects is one of Opik's public reads: after the refusal Opik asks for the workspace id,
+    // which the management service answers 400, so the caller gets 400 and no project (opik-permission-mapping.md §8).
+    await expectRefused(projects, [400, 403]);
     await expectNoProjects(projects);
   });
 
