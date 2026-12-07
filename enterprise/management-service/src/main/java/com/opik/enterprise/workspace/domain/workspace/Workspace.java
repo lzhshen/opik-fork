@@ -1,6 +1,8 @@
 package com.opik.enterprise.workspace.domain.workspace;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
 
@@ -24,7 +26,7 @@ public final class Workspace {
         this.name = name;
         this.status = status;
         this.createdAt = createdAt;
-        this.members = List.copyOf(members);
+        this.members = new ArrayList<>(members);
     }
 
     /**
@@ -77,7 +79,41 @@ public final class Workspace {
 
     /** Everyone who belongs here, in the order they joined. Platform admins are never members (rule 1). */
     public List<Membership> members() {
-        return members;
+        return List.copyOf(members);
+    }
+
+    /**
+     * {@code addMembers} (rule 3): everyone named joins with the same role from {@code joinedAt}; naming someone twice
+     * adds them once. Returns the new memberships in the order named.
+     *
+     * @throws WorkspaceArchivedException when the workspace is archived
+     * @throws NoOneToAddException when nobody is named
+     * @throws MemberAlreadyInWorkspaceException when someone named already belongs here
+     * @throws CandidateNotAdmissibleException when someone named is not an employee or is a platform admin
+     *         <p>Any refusal refuses the whole batch: nobody joins.
+     */
+    public List<Membership> addMembers(List<Candidate> candidates, String roleId, Instant joinedAt) {
+        if (!isUsable()) {
+            throw new WorkspaceArchivedException(name.value());
+        }
+        LinkedHashMap<String, Candidate> named = new LinkedHashMap<>();
+        candidates.forEach(candidate -> named.putIfAbsent(candidate.account(), candidate));
+        if (named.isEmpty()) {
+            throw new NoOneToAddException();
+        }
+        named.values().forEach(candidate -> {
+            if (roleOf(candidate.account()).isPresent()) {
+                throw new MemberAlreadyInWorkspaceException(candidate.account());
+            }
+            if (!candidate.admissible()) {
+                throw new CandidateNotAdmissibleException(candidate.account());
+            }
+        });
+        List<Membership> added = named.keySet().stream()
+                .map(account -> new Membership(account, roleId, joinedAt))
+                .toList();
+        members.addAll(added);
+        return added;
     }
 
     /** The id of the role this account holds here; empty when the account is not a member. */
