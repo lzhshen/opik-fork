@@ -1,0 +1,16 @@
+{
+  "name": "opik-enterprise-e2e",
+  "private": true,
+  "version": "0.1.0",
+  "description": "End-to-end acceptance for the Opik enterprise build (EN-01 onwards)",
+  "scripts": {
+    "test": "playwright test",
+    "test:boundary": "playwright test --project=boundary",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.64.0",
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0"
+  }
+}
