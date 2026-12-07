@@ -11,6 +11,11 @@ const overview: Record<keyof typeof zh, string> = {
   traces: "Traces",
   lastUpdated: "Last updated",
   noProjects: "No projects yet",
+  myRole: "My role",
+  roleManage: "Full access. Manage members, settings and all resources.",
+  roleWrite: "Create projects, log traces, run experiments.",
+  roleAnnotate: "View data and add annotations / feedback.",
+  roleRead: "View data, cannot make changes.",
 };
 
 export default overview;

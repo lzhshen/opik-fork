@@ -16,7 +16,8 @@ import {
   TableRow,
 } from "@/ui/table";
 import { fetchWorkspaceOverview } from "../api";
-import { Locale, useLocale, useMessages } from "../i18n";
+import { Locale, formatRoleLabel, useLocale, useMessages } from "../i18n";
+import { useWorkspaceAccess } from "../navigation/WorkspaceAccessGate";
 
 const NOT_AVAILABLE = "—";
 
@@ -135,6 +136,34 @@ const ProjectsSection: React.FC<{
   );
 };
 
+/** The role the person acts with here and what it lets them do (prototype `roleDesc()`; built-in roles only). */
+const MyRoleSection: React.FC = () => {
+  const { overview } = useMessages();
+  const { locale } = useLocale();
+  const { role } = useWorkspaceAccess();
+  const descriptions: Record<string, string> = {
+    Manage: overview.roleManage,
+    Write: overview.roleWrite,
+    Annotate: overview.roleAnnotate,
+    Read: overview.roleRead,
+  };
+
+  return (
+    <Section id="overview-my-role" title={overview.myRole}>
+      <div className="px-4 pb-3">
+        <span className="comet-body-xs-accented rounded bg-primary-100 px-2 py-0.5 text-primary">
+          {formatRoleLabel(role, locale)}
+        </span>
+        {Object.hasOwn(descriptions, role) && (
+          <p className="comet-body-s mt-1.5 text-muted-slate">
+            {descriptions[role]}
+          </p>
+        )}
+      </div>
+    </Section>
+  );
+};
+
 const NumberCard: React.FC<{ label: string; value: React.ReactNode }> = ({
   label,
   value,
@@ -186,7 +215,10 @@ const WorkspaceOverviewPage: React.FC = () => {
         />
       </div>
 
-      <ProjectsSection workspaceName={workspaceName} projects={projects} />
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+        <ProjectsSection workspaceName={workspaceName} projects={projects} />
+        <MyRoleSection />
+      </div>
     </div>
   );
 };

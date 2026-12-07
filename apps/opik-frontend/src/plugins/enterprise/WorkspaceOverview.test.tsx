@@ -13,7 +13,9 @@ import useAppStore from "@/store/AppStore";
 import usePluginsStore from "@/store/PluginsStore";
 import { useLocale } from "./i18n";
 import {
+  CHEN_JING,
   LIU_YANG,
+  WANG_LEI,
   ZHAO_MIN,
   fakeEnterpriseApi,
   myPermissions,
@@ -237,6 +239,65 @@ describe("US-OVW-01 AC-3: only the first 5 of more projects", () => {
     );
     expect(card("项目数")).toBe("7");
   });
+});
+
+/** cs-chatbot as the management service summarises it (fixtures.md). */
+const CS_SUMMARY = {
+  name: "cs-chatbot",
+  createdAt: "2026-11-08T09:00:00Z",
+  memberCount: 3,
+  managers: [{ account: "zhou.ting", name: "周婷", department: "客服部" }],
+};
+
+describe("US-OVW-01 AC-4: my role and what it can do", () => {
+  it.each([
+    [
+      "王磊",
+      RD,
+      "读写",
+      "可创建项目、上报 trace、运行实验。",
+      WANG_LEI,
+      "Write",
+      RD_SUMMARY,
+    ],
+    [
+      "刘洋",
+      RD,
+      "只读",
+      "可查看数据，不能修改。",
+      LIU_YANG,
+      "Read",
+      RD_SUMMARY,
+    ],
+    [
+      "陈静",
+      "cs-chatbot",
+      "标注",
+      "可查看数据并添加标注与反馈。",
+      CHEN_JING,
+      "Annotate",
+      CS_SUMMARY,
+    ],
+  ] as const)(
+    "%s opens %s's overview and sees 我的角色 %s with %s",
+    async (
+      _person,
+      workspace,
+      label,
+      description,
+      principal,
+      role,
+      summary,
+    ) => {
+      opikHas(RD_PROJECTS);
+      signedIn(principal, workspace, role, summary);
+      await openInBrowser(`/${workspace}/overview`);
+
+      const section = await screen.findByRole("region", { name: "我的角色" });
+      expect(within(section).getByText(label)).toBeInTheDocument();
+      expect(within(section).getByText(description)).toBeInTheDocument();
+    },
+  );
 });
 
 describe("US-OVW-01 AC-7: no projects yet", () => {
