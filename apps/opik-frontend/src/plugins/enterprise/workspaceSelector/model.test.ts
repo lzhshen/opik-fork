@@ -90,3 +90,14 @@ describe("recently visited (US-NAV-03 AC-5)", () => {
     ]);
   });
 });
+
+describe("a workspace one can no longer enter (US-NAV-03 AC-6)", () => {
+  it("is left out of 已置顶, 最近访问 and the search", () => {
+    expect(
+      groupWorkspaces({ workspaces: [RD], pinned: [CS], recent: [CS, RD], search: "" }),
+    ).toEqual([{ id: "recent", workspaces: [RD] }]);
+    expect(
+      groupWorkspaces({ workspaces: [RD], pinned: [CS], recent: [CS], search: "cs" }),
+    ).toEqual([]);
+  });
+});

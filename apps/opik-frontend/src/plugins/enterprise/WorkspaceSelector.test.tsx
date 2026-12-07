@@ -277,3 +277,40 @@ describe("US-NAV-03 AC-5: recently visited", () => {
     expect(namesIn(switcher, "其他工作区")).toEqual(["w1", "w7"]);
   });
 });
+
+describe("US-NAV-03 AC-6: a workspace one was removed from leaves the switcher", () => {
+  it("周婷 removes 李娜 from cs-chatbot: opening the switcher shows only rd-agent-platform, pinned and recent included", async () => {
+    let removed = false;
+    fakeEnterpriseApi({
+      "/enterprise-api/auth/me": { status: 200, body: LI_NA },
+      "/enterprise-api/workspaces/mine": () =>
+        removed
+          ? myWorkspacesWithRoles([RD, "Manage"])
+          : myWorkspacesWithRoles([RD, "Manage"], [CS, "Write"]),
+    });
+    await openInBrowser(`/${CS}/overview`);
+    let switcher = await openSwitcher();
+    fireEvent.click(
+      within(switcher.getByRole("menuitem", { name: new RegExp(CS) })).getByRole(
+        "button",
+        { name: "置顶" },
+      ),
+    );
+    fireEvent.click(switcher.getByRole("menuitem", { name: new RegExp(RD) }));
+    await landsOn(`/${RD}/overview`);
+    switcher = await openSwitcher();
+    expect(namesIn(switcher, "已置顶")).toEqual([CS]);
+    expect(namesIn(switcher, "最近访问")).toEqual([RD]);
+    closeSwitcher();
+
+    removed = true;
+    switcher = await openSwitcher();
+
+    await waitFor(() =>
+      expect(switcher.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([RD]),
+    );
+    expect(switcher.queryByText(CS)).not.toBeInTheDocument();
+    expect(switcher.queryByRole("group", { name: "已置顶" })).not.toBeInTheDocument();
+    expect(namesIn(switcher, "最近访问")).toEqual([RD]);
+  });
+});

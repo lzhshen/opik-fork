@@ -57,7 +57,7 @@ const SidebarWorkspaceSelector: React.FC<SidebarWorkspaceSelectorProps> = ({
   const { locale } = useLocale();
   const activeWorkspace = useActiveWorkspaceName();
   const account = usePrincipal()?.account ?? "";
-  const { workspaces } = useMyWorkspaces();
+  const { workspaces, refresh } = useMyWorkspaces();
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
   const [pinned, setPinned] = useState<string[]>(() => readPinned(account));
@@ -87,6 +87,8 @@ const SidebarWorkspaceSelector: React.FC<SidebarWorkspaceSelectorProps> = ({
   const onOpenChange = (open: boolean) => {
     setSearch("");
     if (!open) return;
+    // Memberships can change while one works: a workspace one was removed from must not be offered (AC-6).
+    void refresh();
     setPinned(readPinned(account));
     setRecent(readRecent(account));
   };
