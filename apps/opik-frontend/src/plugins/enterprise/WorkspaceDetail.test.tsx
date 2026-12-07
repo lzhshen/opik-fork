@@ -14,10 +14,14 @@ import usePluginsStore from "@/store/PluginsStore";
 import { toast } from "@/ui/use-toast";
 import { useLocale } from "./i18n";
 import {
+  BuiltInRole,
+  LI_NA,
   RD_MEMBERS,
   RD_SERVICE_ACCOUNTS,
+  WANG_LEI,
   ZHANG_WEI,
   fakeEnterpriseApi,
+  myPermissions,
   myWorkspaces,
 } from "./testing/fakeEnterpriseApi";
 import {
@@ -267,5 +271,197 @@ describe("US-WS-03 AC-1: what the detail page shows", () => {
         { name: "工作区" },
       ),
     ).toHaveAttribute("data-status", "active");
+  });
+});
+
+describe("US-WS-03 AC-2: revoking a manager", () => {
+  it("张伟 removes 王磊 as manager: 李娜 alone remains and 王磊 holds 读写", async () => {
+    const { revoked } = zhangWeiLookingInto({ wangLeiManages: true });
+    await openInBrowser(`/admin/workspaces/${RD}`);
+    const managers = await section("管理者");
+    await within(managers).findByText("王磊");
+
+    fireEvent.click(
+      within(rowOf(managers, "王磊")).getByRole("button", {
+        name: "取消管理者身份",
+      }),
+    );
+
+    expect(
+      await screen.findByText('王磊 不再是管理者，角色改为"读写"'),
+    ).toBeInTheDocument();
+    expect(revoked).toEqual([
+      { workspace: RD, account: "wang.lei", method: "DELETE" },
+    ]);
+    await waitFor(() =>
+      expect(within(managers).queryByText("王磊")).not.toBeInTheDocument(),
+    );
+    expect(within(managers).getByText("李娜")).toBeInTheDocument();
+    const members = await section("成员 (3)");
+    expect(rowOf(members, "王磊")).toHaveTextContent("读写");
+  });
+});
+
+const menu = async (name: string) =>
+  within(await screen.findByRole("navigation", { name }))
+    .getAllByRole("link")
+    .map((link) => link.textContent);
+
+describe("US-WS-03 AC-3: the revoked manager loses the manager's menu at once", () => {
+  it("王磊 refreshing rd-agent-platform after being revoked no longer sees 配置 and 访问管理", async () => {
+    let role: BuiltInRole = "Manage";
+    fakeEnterpriseApi({
+      "/enterprise-api/auth/me": { status: 200, body: WANG_LEI },
+      "/enterprise-api/workspaces/mine": myWorkspaces(RD),
+      [`/enterprise-api/workspaces/${RD}/my-permissions`]: () =>
+        myPermissions(role),
+    });
+    await openInBrowser(`/${RD}/overview`);
+    expect(await menu("工作区")).toEqual([
+      "概览",
+      "项目",
+      "仪表盘",
+      "配置",
+      "访问管理",
+    ]);
+
+    // 张伟 revokes him meanwhile; his session is the same, the page is reloaded.
+    role = "Write";
+    cleanup();
+    await openInBrowser(`/${RD}/overview`);
+
+    expect(await menu("工作区")).toEqual(["概览", "项目", "仪表盘"]);
+  });
+});
+
+describe("US-WS-03 AC-4: revoking the last manager", () => {
+  it("removing 孙浩 leaves risk-llm-eval without a manager, in the detail and in the list", async () => {
+    zhangWeiLookingInto();
+    await openInBrowser(`/admin/workspaces/${RISK}`);
+    const managers = await section("管理者");
+
+    fireEvent.click(
+      within(rowOf(managers, "孙浩")).getByRole("button", {
+        name: "取消管理者身份",
+      }),
+    );
+
+    expect(
+      await within(managers).findByText(
+        "这个工作区还没有管理者，成员和服务账号目前无人负责。",
+      ),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      within(screen.getByRole("navigation", { name: "breadcrumb" })).getByRole(
+        "link",
+        { name: "工作区" },
+      ),
+    );
+    const row = (
+      await screen.findByRole("link", { name: RISK })
+    ).closest("tr") as HTMLElement;
+    await waitFor(() =>
+      expect(within(row).getAllByRole("cell")[1]).toHaveTextContent(
+        /^无管理者$/,
+      ),
+    );
+  });
+});
+
+describe("US-WS-03 AC-5: appointing a manager from the detail page", () => {
+  it("张伟 appoints 林悦 in risk-llm-eval's detail and she shows among its managers", async () => {
+    const { appointed } = zhangWeiLookingInto();
+    await openInBrowser(`/admin/workspaces/${RISK}`);
+    const managers = await section("管理者");
+
+    fireEvent.click(
+      within(managers).getByRole("button", { name: "指定管理者" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(
+      within(dialog).getByPlaceholderText("按姓名、账号或部门搜索员工"),
+      { target: { value: "林悦" } },
+    );
+    fireEvent.click(
+      await within(dialog).findByRole("button", { name: /林悦/ }),
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "确定" }));
+
+    expect(
+      await screen.findByText(`林悦 已成为 ${RISK} 的管理者`),
+    ).toBeInTheDocument();
+    expect(appointed).toEqual([{ workspace: RISK, account: "lin.yue" }]);
+    expect(await within(managers).findByText("林悦")).toBeInTheDocument();
+    expect(within(managers).getByText("孙浩")).toBeInTheDocument();
+  });
+});
+
+describe("US-WS-03: the detail page in English", () => {
+  it("shows the tiles, sections, buttons, no-manager notice and toast in English", async () => {
+    zhangWeiLookingInto();
+    await openInBrowser(`/admin/workspaces/${RISK}`);
+    await section("管理者");
+    fireEvent.keyDown(screen.getByRole("button", { name: "打开用户菜单" }), {
+      key: "Enter",
+    });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /语言/ }));
+
+    const tiles = await screen.findByRole("list", { name: "Overview" });
+    expect(
+      within(tiles)
+        .getAllByRole("listitem")
+        .map((tile) => tile.firstChild?.textContent),
+    ).toEqual(["Members", "Projects", "Service accounts", "Created"]);
+    const members = await section("Members (2)");
+    expect(
+      within(members)
+        .getAllByRole("columnheader")
+        .map((header) => header.textContent),
+    ).toEqual(["Name / Username", "Department", "Workspace role", "Joined"]);
+    expect(rowOf(members, "林悦")).toHaveTextContent("Annotate");
+    expect(await section("Service accounts")).toBeInTheDocument();
+    const managers = await section("Managers");
+    expect(
+      within(managers).getByRole("button", { name: "Appoint manager" }),
+    ).toBeVisible();
+
+    fireEvent.click(
+      within(rowOf(managers, "孙浩")).getByRole("button", {
+        name: "Remove as manager",
+      }),
+    );
+
+    expect(
+      await screen.findByText("孙浩 is no longer a manager; role set to Write"),
+    ).toBeInTheDocument();
+    expect(
+      await within(managers).findByText(
+        "This workspace has no manager; nobody is responsible for its members and service accounts.",
+      ),
+    ).toBeInTheDocument();
+    expect(rowOf(members, "孙浩")).toHaveTextContent("Write");
+  });
+});
+
+describe("US-WS-03: only platform admins reach the detail page", () => {
+  it("李娜 opening rd-agent-platform's detail address is sent to her workspace and nothing is asked of the admin API", async () => {
+    const fetchSpy = fakeEnterpriseApi({
+      "/enterprise-api/auth/me": { status: 200, body: LI_NA },
+      "/enterprise-api/workspaces/mine": myWorkspaces(RD),
+      [`/enterprise-api/workspaces/${RD}/my-permissions`]: myPermissions(
+        "Manage",
+      ),
+    });
+    await openInBrowser(`/admin/workspaces/${RD}`);
+
+    await waitFor(() =>
+      expect(window.location.pathname).toBe(`/${RD}/overview`),
+    );
+    expect(
+      fetchSpy.mock.calls.map(
+        ([input]) => new URL(String(input), "http://localhost").pathname,
+      ),
+    ).not.toContain(`/enterprise-api/workspaces/${RD}`);
   });
 });
