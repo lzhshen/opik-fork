@@ -107,6 +107,33 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+# Gate 1c: Flyway timestamp naming & out-of-order check (parallel wave safety)
+# ---------------------------------------------------------------------------
+migration_dir="enterprise/management-service/src/main/resources/db/migration"
+if [ -d "$migration_dir" ]; then
+  total=$((total + 1))
+  flyway_log="$dir/0c-flyway-conventions.log"
+  flyway_errors=()
+  while IFS= read -r sql_file; do
+    [ -z "$sql_file" ] && continue
+    base_sql=$(basename "$sql_file")
+    if ! printf '%s' "$base_sql" | grep -Eq '^V[0-9]{14}__[A-Z0-9-]+_.+\.sql$'; then
+      flyway_errors+=("非法 Flyway 脚本名（必须为 VYYYYMMDDHHMMSS__<STORY_ID>_<desc>.sql）：$sql_file")
+    fi
+  done < <(find "$migration_dir" -maxdepth 1 -type f -name '*.sql' | sort)
+  app_yml="enterprise/management-service/src/main/resources/application.yml"
+  if [ -f "$app_yml" ] && ! grep -Eq 'out-of-order:\s*true' "$app_yml"; then
+    flyway_errors+=("application.yml 缺少 spring.flyway.out-of-order: true")
+  fi
+  if [ "${#flyway_errors[@]}" -gt 0 ]; then
+    printf '%s\n' "${flyway_errors[@]}" > "$flyway_log"
+    record_fail "flyway-conventions" "$flyway_log"
+  else
+    echo "OK: Flyway 迁移脚本命名与 out-of-order 配置合规。" > "$flyway_log"
+  fi
+fi
+
+# ---------------------------------------------------------------------------
 # Gate 2: Enterprise backend Maven verify (JUnit 5 *Test + *IT + ArchUnit)
 # Targets only the canonical top-level pom.xml to avoid duplicate child runs.
 # ---------------------------------------------------------------------------

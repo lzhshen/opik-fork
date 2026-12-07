@@ -117,22 +117,24 @@ final class ArchitectureRules {
     }
 
     /** Where a class sits: its business module (or shared) and the layer path inside it. */
-    private record Location(String packageName, String module, String path) {
+    private record Location(String packageName, boolean primitive, String module, String path) {
 
         static Location of(String root, JavaClass javaClass) {
-            String pkg = javaClass.getBaseComponentType().getPackageName();
+            JavaClass base = javaClass.getBaseComponentType();
+            boolean isPrimitive = base.isPrimitive();
+            String pkg = base.getPackageName();
             if (!pkg.startsWith(root + ".")) {
-                return new Location(pkg, "", "");
+                return new Location(pkg, isPrimitive, "", "");
             }
             String relative = pkg.substring(root.length() + 1);
             int dot = relative.indexOf('.');
             return dot < 0
-                    ? new Location(pkg, relative, "")
-                    : new Location(pkg, relative.substring(0, dot), relative.substring(dot + 1));
+                    ? new Location(pkg, isPrimitive, relative, "")
+                    : new Location(pkg, isPrimitive, relative.substring(0, dot), relative.substring(dot + 1));
         }
 
         boolean isJava() {
-            return packageName.equals("java") || packageName.startsWith("java.");
+            return primitive || packageName.equals("java") || packageName.startsWith("java.");
         }
 
         boolean isShared() {

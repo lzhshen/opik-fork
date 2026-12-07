@@ -16,7 +16,7 @@
 2. **接口 / 单元测试类 AC**：
    - 核对每条 AC 在代码中有对应的自动化测试（`Scenario Outline` 为参数化测试），实际运行并记录精确测试类名/方法名与通过结果。没有对应测试或运行失败即为 `failed`。
 3. **浏览器 / 端到端类 AC**：
-   - 若 `ui_touched` 为 `true` 且本地环境可启动应用/前端开发服务（或存在 Playwright 测试），按 Given/When/Then 实际验证并把截图或测试输出保存到 `$ARTIFACTS_DIR/acceptance/`。启动任何本地服务时必须绑定**随机空闲端口**，避免多 worktree 并行抢端口。
+   - 若 `ui_touched` 为 `true` 且本地环境可启动应用/前端开发服务（或存在 Playwright 测试），按 Given/When/Then 实际验证并把截图或测试输出保存到 `$ARTIFACTS_DIR/acceptance/`。启动任何本地服务时必须绑定**随机空闲端口**，避免多 worktree 并行抢端口。同一提交下全栈 E2E 仅需执行一次并留存一份日志即可，无需重复拉起容器栈。
    - 若本地依赖服务（如 Docker/Opik 全套栈）当前不可用导致无法启动浏览器，**绝不能谎报通过**，必须如实记为 `unverified` 并写清原因（下游流水线会将 `unverified > 0` 标为 `needs_human_verify: true` 而非 `clean: true`）；只有在明确观测到 Then 不成立或缺少必要测试覆盖时记为 `failed`。
    - **条目数必须严格一致**：`passed + unverified + failed.length` 必须等于 `$ARTIFACTS_DIR/contract.md` 的总 AC 条数，否则流水线会打回。
    - 关闭自己临时启动的所有进程。

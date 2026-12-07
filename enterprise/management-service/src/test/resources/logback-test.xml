@@ -1,0 +1,5 @@
+<configuration>
+    <include resource="org/springframework/boot/logging/logback/base.xml"/>
+    <!-- Suppress ArchUnit ASM fallback flood on newer host JDK jrt:/ classes -->
+    <logger name="com.tngtech.archunit.core.importer.ClassFileProcessor" level="ERROR"/>
+</configuration>

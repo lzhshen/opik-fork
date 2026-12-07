@@ -25,6 +25,7 @@ if [ -f "$state" ]; then
   set +a
 fi
 export OPIK_VERSION="${OPIK_VERSION:-2.4.0}"
+export OPIK_IMAGE_TAG="${OPIK_IMAGE_TAG:-$project}"
 export OPIK_BACKEND_PULL_POLICY="${OPIK_BACKEND_PULL_POLICY:-missing}"
 export PYTHON_BACKEND_PULL_POLICY="${PYTHON_BACKEND_PULL_POLICY:-missing}"
 

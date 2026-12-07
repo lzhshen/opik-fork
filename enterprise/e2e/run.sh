@@ -6,6 +6,11 @@ set -euo pipefail
 
 E2E_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEPLOY_DIR="$(cd "$E2E_DIR/../deploy" && pwd)"
+# Isolate Compose project name & local image tags per worktree so parallel wave runs never collide.
+if [ -z "${OPIK_ENTERPRISE_PROJECT:-}" ]; then
+  wt_hash=$(printf '%s' "$E2E_DIR" | shasum | cut -c1-8)
+  export OPIK_ENTERPRISE_PROJECT="opik-ent-${wt_hash}"
+fi
 cd "$E2E_DIR"
 
 [ -d node_modules ] || npm ci --no-audit --no-fund

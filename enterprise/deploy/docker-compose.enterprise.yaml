@@ -2,7 +2,7 @@
 # Use through enterprise/deploy/compose.sh, which sets ENTERPRISE_DIR and the file order.
 services:
   management-service:
-    image: opik-enterprise/management-service:local
+    image: opik-enterprise/management-service:${OPIK_IMAGE_TAG:-local}
     pull_policy: build
     build:
       context: ${ENTERPRISE_DIR:?run through enterprise/deploy/compose.sh}/management-service
@@ -30,7 +30,7 @@ services:
       AUTH_API_KEY_RESOLUTION_CACHE_TTL_IN_SEC: "0"
 
   frontend:
-    image: opik-enterprise/opik-frontend:local
+    image: opik-enterprise/opik-frontend:${OPIK_IMAGE_TAG:-local}
     pull_policy: build
     build:
       args:

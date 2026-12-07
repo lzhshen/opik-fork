@@ -99,10 +99,27 @@ def completed_stories_from_git(base_ref: str) -> set[str]:
     return done
 
 
+def origin_repo_slug() -> str:
+    proc = subprocess.run(
+        ["git", "remote", "get-url", "origin"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        return ""
+    m = re.search(r"[:/]([^/:]+/[^/.]+?)(?:\.git)?$", proc.stdout.strip())
+    return m.group(1) if m else ""
+
+
 def open_prs_by_story() -> dict[str, int]:
+    cmd = ["gh", "pr", "list", "--state", "open", "--limit", "100", "--json", "number,title"]
+    slug = origin_repo_slug()
+    if slug:
+        cmd.extend(["--repo", slug])
     try:
         proc = subprocess.run(
-            ["gh", "pr", "list", "--state", "open", "--limit", "100", "--json", "number,title"],
+            cmd,
             capture_output=True,
             text=True,
             check=False,
