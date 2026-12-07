@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { ChevronDown } from "lucide-react";
 
@@ -9,8 +9,10 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/ui/dropdown-menu";
+import { Input } from "@/ui/input";
 import { formatRoleLabel, useLocale, useMessages } from "./i18n";
 import { useMyWorkspaces } from "./myWorkspaces";
+import { groupWorkspaces } from "./workspaceSelector/model";
 
 type SidebarWorkspaceSelectorProps = {
   expanded?: boolean;
@@ -31,13 +33,21 @@ const SidebarWorkspaceSelector: React.FC<SidebarWorkspaceSelectorProps> = ({
   const { locale } = useLocale();
   const { workspaces } = useMyWorkspaces();
   const navigate = useNavigate();
+  const [search, setSearch] = useState("");
+
+  const sections = groupWorkspaces({
+    workspaces: workspaces.map(({ name }) => name),
+    pinned: [],
+    recent: [],
+    search,
+  });
 
   const role = workspaces.find(({ name }) => name === activeWorkspace)?.role;
   const switchTo = (workspaceName: string) =>
     navigate({ to: "/$workspaceName/overview", params: { workspaceName } });
 
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={() => setSearch("")}>
       <DropdownMenuTrigger asChild>
         <button
           type="button"
@@ -65,11 +75,31 @@ const SidebarWorkspaceSelector: React.FC<SidebarWorkspaceSelectorProps> = ({
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-[300px]" align="start">
-        {workspaces.map(({ name }) => (
-          <DropdownMenuItem key={name} onSelect={() => switchTo(name)}>
-            {name}
-          </DropdownMenuItem>
-        ))}
+        <Input
+          className="mb-1"
+          dimension="sm"
+          value={search}
+          placeholder={text.search}
+          aria-label={text.search}
+          onChange={(event) => setSearch(event.target.value)}
+          // Keep the menu's type-ahead from taking the letters typed into the search box.
+          onKeyDown={(event) => event.key !== "Escape" && event.stopPropagation()}
+        />
+        <div className="max-h-80 overflow-auto">
+          {sections.length === 0 ? (
+            <div className="comet-body-xs px-2 py-3 text-center text-light-slate">
+              {text.noResults}
+            </div>
+          ) : (
+            sections.map((section) =>
+              section.workspaces.map((name) => (
+                <DropdownMenuItem key={name} onSelect={() => switchTo(name)}>
+                  {name}
+                </DropdownMenuItem>
+              )),
+            )
+          )}
+        </div>
       </DropdownMenuContent>
     </DropdownMenu>
   );

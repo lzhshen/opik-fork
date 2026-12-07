@@ -130,3 +130,34 @@ describe("US-NAV-03 AC-2: after switching, the new workspace's role is shown", (
     );
   });
 });
+
+describe("US-NAV-03 AC-3: searching", () => {
+  it("narrows to cs-chatbot for cs and says 没有找到工作区 for xyz", async () => {
+    liNaSignedIn();
+    await openInBrowser(`/${RD}/overview`);
+    const switcher = await openSwitcher();
+    const search = switcher.getByRole("textbox", { name: "搜索工作区" });
+
+    fireEvent.change(search, { target: { value: "cs" } });
+    expect(switcher.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([CS]);
+
+    fireEvent.change(search, { target: { value: "xyz" } });
+    expect(switcher.queryAllByRole("menuitem")).toEqual([]);
+    expect(switcher.getByText("没有找到工作区")).toBeInTheDocument();
+  });
+
+  it("says No workspaces found in English", async () => {
+    liNaSignedIn();
+    await openInBrowser(`/${RD}/overview`);
+    await toggleLanguage(/语言/);
+    const switcher = await openSwitcher();
+
+    fireEvent.change(switcher.getByRole("textbox", { name: "Search workspace" }), {
+      target: { value: "xyz" },
+    });
+    expect(switcher.getByText("No workspaces found")).toBeInTheDocument();
+
+    fireEvent.keyDown(switcher.getByRole("textbox"), { key: "Escape" });
+    await toggleLanguage(/Language/);
+  });
+});
