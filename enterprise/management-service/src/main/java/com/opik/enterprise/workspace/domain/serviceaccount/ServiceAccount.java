@@ -61,6 +61,35 @@ public final class ServiceAccount {
         return new ServiceAccount(id, workspaceId, name, role, purpose, status, requestedBy, createdAt, keys);
     }
 
+    /**
+     * {@code withdrawApplication}: only an application still waiting for approval can be withdrawn; the caller then
+     * forgets it (the record is not kept).
+     *
+     * @throws ServiceAccountRuleViolation when it is already in effect
+     */
+    public void withdraw() {
+        if (status != ServiceAccountStatus.PENDING_APPROVAL) {
+            throw new ServiceAccountRuleViolation(Rule.NOT_PENDING);
+        }
+    }
+
+    /**
+     * {@code issueApiKey}: a key only for a service account in effect, in a workspace that is not archived. Issuing
+     * the key itself arrives with US-SA-03; until then only the refusals are decided here.
+     *
+     * @throws ServiceAccountRuleViolation while it waits for approval or when the workspace is archived
+     * @throws UnsupportedOperationException for a service account in effect (US-SA-03)
+     */
+    public void issueKey(boolean workspaceUsable) {
+        if (status != ServiceAccountStatus.ACTIVE) {
+            throw new ServiceAccountRuleViolation(Rule.NOT_ACTIVE);
+        }
+        if (!workspaceUsable) {
+            throw new ServiceAccountRuleViolation(Rule.WORKSPACE_ARCHIVED);
+        }
+        throw new UnsupportedOperationException("Issuing keys arrives with US-SA-03");
+    }
+
     public String id() {
         return id;
     }

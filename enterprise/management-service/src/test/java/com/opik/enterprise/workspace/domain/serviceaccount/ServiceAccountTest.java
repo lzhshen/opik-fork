@@ -1,11 +1,13 @@
 package com.opik.enterprise.workspace.domain.serviceaccount;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccountRuleViolation.Rule;
 
 import java.time.Instant;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -77,5 +79,44 @@ class ServiceAccountTest {
     @NullAndEmptySource
     void ac4ReadIsTheDefault(String asked) {
         assertThat(ServiceAccountRole.of(asked)).isEqualTo(ServiceAccountRole.READ);
+    }
+
+    @Test
+    void ac5APendingApplicationCanBeWithdrawn() {
+        ServiceAccount pending = ServiceAccount.apply("sa-1", "ws-rd", true, "rag-search-prompts",
+                ServiceAccountRole.READ, "搜索服务运行时从提示词库读取提示词", "li.na", NOW);
+
+        assertThatCode(pending::withdraw).doesNotThrowAnyException();
+    }
+
+    @Test
+    void ac5AnActiveServiceAccountCannotBeWithdrawn() {
+        assertThatThrownBy(() -> active().withdraw())
+                .isInstanceOfSatisfying(ServiceAccountRuleViolation.class,
+                        refused -> assertThat(refused.rule()).isEqualTo(Rule.NOT_PENDING));
+    }
+
+    @Test
+    void ac6APendingServiceAccountGetsNoKey() {
+        ServiceAccount pending = ServiceAccount.apply("sa-1", "ws-rd", true, "rag-search-prompts",
+                ServiceAccountRole.READ, "搜索服务运行时从提示词库读取提示词", "li.na", NOW);
+
+        assertThatThrownBy(() -> pending.issueKey(true))
+                .isInstanceOfSatisfying(ServiceAccountRuleViolation.class,
+                        refused -> assertThat(refused.rule()).isEqualTo(Rule.NOT_ACTIVE));
+        assertThat(pending.keyCount()).isZero();
+    }
+
+    @Test
+    void anActiveServiceAccountsKeysCountAndTellWhenLastUsed() {
+        assertThat(active().keyCount()).isEqualTo(2);
+        assertThat(active().lastUsedAt()).contains(Instant.parse("2026-12-06T10:00:00Z"));
+    }
+
+    private static ServiceAccount active() {
+        return ServiceAccount.of("sa-2", "ws-rd", "ci-regression-eval", ServiceAccountRole.WRITE,
+                "CI 流水线跑回归评测，写入实验结果", ServiceAccountStatus.ACTIVE, "li.na", NOW,
+                List.of(new ApiKey("k-1", "opik_sa_c91e", NOW, Instant.parse("2026-12-06T10:00:00Z")),
+                        new ApiKey("k-2", "opik_sa_02bd", NOW, null)));
     }
 }
