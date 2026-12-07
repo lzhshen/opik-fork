@@ -7,12 +7,14 @@ import com.opik.enterprise.identity.pl.SignInFailed;
 import com.opik.enterprise.identity.pl.SignedIn;
 import com.opik.enterprise.identity.south.port.Authentication;
 import com.opik.enterprise.identity.south.port.BuiltInAdminAuthenticator;
+import com.opik.enterprise.identity.south.port.EmployeeDirectoryPort;
 import com.opik.enterprise.identity.south.port.EmployeeProfile;
 import com.opik.enterprise.identity.south.port.IdentityProviderPort;
 import com.opik.enterprise.identity.south.port.UserRepository;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -27,16 +29,18 @@ public class IdentityAppService {
 
     private final IdentityProviderPort identityProvider;
     private final BuiltInAdminAuthenticator builtInAdmin;
+    private final EmployeeDirectoryPort directory;
     private final UserRepository users;
     private final ApplicationEventPublisher events;
     private final IdentityProperties properties;
     private final Clock clock;
 
     IdentityAppService(IdentityProviderPort identityProvider, BuiltInAdminAuthenticator builtInAdmin,
-            UserRepository users, ApplicationEventPublisher events,
+            EmployeeDirectoryPort directory, UserRepository users, ApplicationEventPublisher events,
             IdentityProperties properties, Clock clock) {
         this.identityProvider = identityProvider;
         this.builtInAdmin = builtInAdmin;
+        this.directory = directory;
         this.users = users;
         this.events = events;
         this.properties = properties;
@@ -94,6 +98,11 @@ public class IdentityAppService {
         String sessionId = SessionTokens.sessionIdOf(sessionToken);
         Instant now = clock.instant();
         return users.findBySession(sessionId).flatMap(user -> user.principalOf(sessionId, now));
+    }
+
+    /** {@code searchDirectory}: employees matching a name, account or department fragment. */
+    public List<EmployeeProfile> searchDirectory(String keyword) {
+        return directory.search(keyword);
     }
 
     private SignInResult openSession(User user, Instant now) {

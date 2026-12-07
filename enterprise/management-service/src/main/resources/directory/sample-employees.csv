@@ -1,0 +1,15 @@
+# Dev/test seed for the local employee directory (fixtures.md, 示例人物). account,name,department
+# he.fang (何芳, 测试部) is left out on purpose: she joins the directory by signing in (EN-02 AC-7).
+zhang.wei,张伟,AI 平台部
+li.na,李娜,研发 · Agent 组
+wang.lei,王磊,研发 · Agent 组
+liu.yang,刘洋,产品部
+zhou.ting,周婷,客服部
+chen.jing,陈静,客服部
+sun.hao,孙浩,风控部
+lin.yue,林悦,风控部
+zhao.min,赵敏,研发 · 搜索组
+wu.qiang,吴强,研发 · 搜索组
+xu.li,徐丽,数据科学部
+gao.peng,高鹏,研发 · Agent 组
+ma.chao,马超,运营部

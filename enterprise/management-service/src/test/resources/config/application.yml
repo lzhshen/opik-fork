@@ -2,3 +2,5 @@
 enterprise:
   identity:
     provider: stub
+    directory: local
+    directory-seed: classpath:directory/sample-employees.csv
