@@ -100,6 +100,22 @@ class LastPlatformAdminTest {
         assertThat(platformRoleOf("li.na")).isEqualTo("PLATFORM_ADMIN");
     }
 
+    @Test
+    void theBuiltInAdminAccountsOwnPlatformRoleCannotBeChanged() throws Exception {
+        String liNa = identity.signIn(UsersTest.SIGNED_IN.get(1)).token();
+        changeRole("li.na", "PLATFORM_ADMIN").andExpect(status().isOk());
+        List<Map<String, Object>> before = everyonesPlatformRole();
+
+        mockMvc.perform(put("/enterprise-api/users/admin/platform-role")
+                        .cookie(new Cookie(BrowserSignIn.SESSION_COOKIE, liNa))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"platformRole\":\"MEMBER\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("BUILT_IN_ADMIN_IMMUTABLE"));
+
+        assertThat(everyonesPlatformRole()).isEqualTo(before);
+    }
+
     private ResultActions changeRole(String target, String platformRole) throws Exception {
         return mockMvc.perform(put("/enterprise-api/users/" + target + "/platform-role")
                 .cookie(new Cookie(BrowserSignIn.SESSION_COOKIE, admin))

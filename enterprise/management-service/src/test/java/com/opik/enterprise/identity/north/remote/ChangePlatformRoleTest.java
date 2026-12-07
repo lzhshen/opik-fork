@@ -17,6 +17,8 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -155,6 +157,30 @@ class ChangePlatformRoleTest {
                 .andExpect(jsonPath("$.code").value("PLATFORM_ADMIN_ONLY"));
 
         assertThat(platformRoleOf("zhang.wei")).isEqualTo("PLATFORM_ADMIN");
+        assertThat(everyonesPlatformRole()).isEqualTo(before);
+        assertThat(events.stream(PlatformRoleChanged.class)).isEmpty();
+    }
+
+    @Test
+    void someoneWhoNeverSignedInHasNoPlatformRoleToChange() throws Exception {
+        List<Map<String, Object>> before = everyonesPlatformRole();
+
+        changeRole("zhang.wei", "wu.qiang", "PLATFORM_ADMIN")
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
+
+        assertThat(everyonesPlatformRole()).isEqualTo(before);
+    }
+
+    @ParameterizedTest(name = "body {0} is refused with 400")
+    @ValueSource(strings = {"{}", "{\"platformRole\":\"OWNER\"}", "{\"platformRole\":null}"})
+    void aMissingOrUnknownPlatformRoleIsRefusedWith400(String body) throws Exception {
+        List<Map<String, Object>> before = everyonesPlatformRole();
+
+        mockMvc.perform(as(sessions.get("zhang.wei"), put("/enterprise-api/users/li.na/platform-role"))
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest());
+
         assertThat(everyonesPlatformRole()).isEqualTo(before);
         assertThat(events.stream(PlatformRoleChanged.class)).isEmpty();
     }

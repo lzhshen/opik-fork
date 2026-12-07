@@ -1,9 +1,11 @@
 package com.opik.enterprise.identity.north.remote;
 
+import com.opik.enterprise.identity.domain.user.BuiltInAdminImmutableException;
 import com.opik.enterprise.identity.domain.user.CannotChangeOwnPlatformRoleException;
 import com.opik.enterprise.identity.domain.user.LastPlatformAdminException;
 import com.opik.enterprise.identity.domain.user.PlatformRole;
 import com.opik.enterprise.identity.north.local.IdentityAppService;
+import com.opik.enterprise.identity.north.local.UserNotFoundException;
 import com.opik.enterprise.identity.north.local.UserSummary;
 import com.opik.enterprise.identity.pl.UserCounts;
 import com.opik.enterprise.shared.Operator;
@@ -11,6 +13,7 @@ import com.opik.enterprise.shared.PlatformAdminOnly;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -46,10 +49,30 @@ class UsersController {
     }
 
     @PutMapping("/enterprise-api/users/{account}/platform-role")
-    UserSummary changePlatformRole(@PathVariable String account,
+    ResponseEntity<?> changePlatformRole(@PathVariable String account,
             @RequestAttribute(Operator.REQUEST_ATTRIBUTE) Operator operator,
             @RequestBody ChangePlatformRoleRequest request) {
-        return identity.changePlatformRole(operator.account(), account, request.platformRole());
+        if (request.platformRole() == null) {
+            return invalidPlatformRole();
+        }
+        return ResponseEntity.ok(identity.changePlatformRole(operator.account(), account, request.platformRole()));
+    }
+
+    /** The body names no platform role, or one that does not exist. */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    ResponseEntity<ErrorResponse> invalidPlatformRole() {
+        return refuse(HttpStatus.BAD_REQUEST, "INVALID_PLATFORM_ROLE", "The platform role is PLATFORM_ADMIN or MEMBER");
+    }
+
+    @ExceptionHandler(UserNotFoundException.class)
+    ResponseEntity<ErrorResponse> userNotFound() {
+        return refuse(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "Nobody has signed in under this account");
+    }
+
+    /** The built-in admin account stays a platform admin (rule 5). */
+    @ExceptionHandler(BuiltInAdminImmutableException.class)
+    ResponseEntity<ErrorResponse> builtInAdminImmutable() {
+        return refuse(HttpStatus.BAD_REQUEST, "BUILT_IN_ADMIN_IMMUTABLE", "The built-in admin account cannot be changed");
     }
 
     /** Nobody changes their own platform role; another admin must (rule 1). */
