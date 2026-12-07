@@ -13,6 +13,8 @@ import com.opik.enterprise.identity.north.local.IdentityAppService;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -63,6 +65,31 @@ class RolesTest {
                 .andExpect(jsonPath("$.roles[0].memberCount").isNumber())
                 .andExpect(jsonPath("$.roles[0].workspaceCount").isNumber())
                 .andExpect(jsonPath("$.roles[0].permissions", hasSize(41)));
+    }
+
+    @ParameterizedTest(name = "AC-2: {0} is used by {1} members in {2} workspaces")
+    @CsvSource({"manage, 3, 3", "write, 2, 2", "annotate, 1, 1", "read, 1, 1"})
+    void ac2UsageIsCountedByMembership(String roleId, int members, int workspaces) throws Exception {
+        mockMvc.perform(as(fixtures.signIn("zhang.wei"), get(ROLES)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.roles[?(@.id == '" + roleId + "')].memberCount").value(contains(members)))
+                .andExpect(jsonPath("$.roles[?(@.id == '" + roleId + "')].workspaceCount")
+                        .value(contains(workspaces)));
+    }
+
+    @Test
+    void ac2SomeoneHoldingTheSameRoleInTwoWorkspacesCountsTwiceAndAnUnusedRoleCountsZero() throws Exception {
+        jdbc.update("DELETE FROM workspace_member");
+        fixtures.member(AccessFixtures.RD, "li.na", "write");
+        fixtures.member(AccessFixtures.CS, "li.na", "write");
+        fixtures.setStatus(AccessFixtures.CS, "ARCHIVED");
+
+        mockMvc.perform(as(fixtures.signIn("zhang.wei"), get(ROLES)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.roles[?(@.id == 'write')].memberCount").value(contains(2)))
+                .andExpect(jsonPath("$.roles[?(@.id == 'write')].workspaceCount").value(contains(2)))
+                .andExpect(jsonPath("$.roles[?(@.id == 'read')].memberCount").value(contains(0)))
+                .andExpect(jsonPath("$.roles[?(@.id == 'read')].workspaceCount").value(contains(0)));
     }
 
     private static MockHttpServletRequestBuilder as(String sessionToken, MockHttpServletRequestBuilder request) {
