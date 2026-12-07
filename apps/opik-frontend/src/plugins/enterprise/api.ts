@@ -214,6 +214,83 @@ export const fetchWorkspaceMembers = async (
   return response.ok ? ((await response.json()) as WorkspaceMember[]) : null;
 };
 
+export type ServiceAccountStatus = "PENDING_APPROVAL" | "ACTIVE";
+
+/** One row of a workspace's service accounts; `roleName` is Read or Write, `lastUsedAt` null when never used. */
+export type ServiceAccount = {
+  id: string;
+  name: string;
+  workspaceName: string;
+  roleId: string;
+  roleName: string;
+  purpose: string;
+  keyCount: number;
+  lastUsedAt: string | null;
+  status: ServiceAccountStatus;
+  requestedByAccount: string;
+  requestedByName: string;
+};
+
+const serviceAccountsOf = (workspaceName: string) =>
+  `/enterprise-api/workspaces/${encodeURIComponent(workspaceName)}/service-accounts`;
+
+/** The workspace's service accounts, oldest first; null when the person may not manage them. */
+export const fetchServiceAccounts = async (
+  workspaceName: string,
+): Promise<ServiceAccount[] | null> => {
+  const response = await send(serviceAccountsOf(workspaceName));
+  return response.ok ? ((await response.json()) as ServiceAccount[]) : null;
+};
+
+export type ApplyServiceAccountRefusal =
+  | "name-required"
+  | "purpose-required"
+  | "name-taken"
+  | "role-not-allowed"
+  | "failed";
+
+export type ApplyServiceAccountOutcome =
+  | { applied: ServiceAccount }
+  | { refused: ApplyServiceAccountRefusal };
+
+const APPLY_REFUSALS: Record<string, ApplyServiceAccountRefusal> = {
+  SERVICE_ACCOUNT_NAME_REQUIRED: "name-required",
+  SERVICE_ACCOUNT_PURPOSE_REQUIRED: "purpose-required",
+  SERVICE_ACCOUNT_NAME_TAKEN: "name-taken",
+  SERVICE_ACCOUNT_ROLE_NOT_ALLOWED: "role-not-allowed",
+};
+
+/** Applies for a service account in the workspace; it waits for a platform admin's approval. */
+export const applyServiceAccount = async (
+  workspaceName: string,
+  application: { name: string; role: "Read" | "Write"; purpose: string },
+): Promise<ApplyServiceAccountOutcome> => {
+  const response = await send(serviceAccountsOf(workspaceName), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(application),
+  });
+  if (response.ok) {
+    return { applied: (await response.json()) as ServiceAccount };
+  }
+  const error = (await response.json().catch(() => null)) as {
+    code?: string;
+  } | null;
+  return { refused: APPLY_REFUSALS[error?.code ?? ""] ?? "failed" };
+};
+
+/** Withdraws a request still waiting for approval; it is not kept. False when the service refused. */
+export const withdrawServiceAccount = async (
+  workspaceName: string,
+  serviceAccountId: string,
+): Promise<boolean> => {
+  const response = await send(
+    `${serviceAccountsOf(workspaceName)}/${encodeURIComponent(serviceAccountId)}`,
+    { method: "DELETE" },
+  );
+  return response.ok;
+};
+
 /** A manager to contact; name and department are null when nothing is known about them. */
 export type WorkspaceManager = {
   account: string;

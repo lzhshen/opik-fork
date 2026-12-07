@@ -1,9 +1,7 @@
 package com.opik.enterprise.workspace.north.local;
 
 import com.opik.enterprise.workspace.domain.AccessDecision;
-import com.opik.enterprise.workspace.domain.Decision;
 import com.opik.enterprise.workspace.domain.Requirement;
-import com.opik.enterprise.workspace.domain.Subject;
 import com.opik.enterprise.workspace.domain.role.Permission;
 import com.opik.enterprise.workspace.domain.role.Role;
 import com.opik.enterprise.workspace.domain.role.UnknownRoleException;
@@ -18,7 +16,6 @@ import com.opik.enterprise.workspace.south.port.MemberProfiles;
 import com.opik.enterprise.workspace.south.port.MemberProfiles.MemberProfile;
 import com.opik.enterprise.workspace.south.port.People;
 import com.opik.enterprise.workspace.south.port.RoleRepository;
-import com.opik.enterprise.workspace.south.port.SessionResolver;
 import com.opik.enterprise.workspace.south.port.WorkspaceRepository;
 import java.time.Clock;
 import java.time.Instant;
@@ -27,7 +24,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.BiFunction;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,7 +38,7 @@ public class WorkspaceMembersAppService {
 
     private static final Requirement MANAGE_MEMBERS = Requirement.permissions(Set.of(Permission.MEMBER_MANAGE));
 
-    private final SessionResolver sessions;
+    private final WorkspaceGate gate;
     private final WorkspaceRepository workspaces;
     private final RoleRepository roles;
     private final MemberProfiles profiles;
@@ -51,9 +47,9 @@ public class WorkspaceMembersAppService {
     private final Clock clock;
     private final AccessDecision accessDecision;
 
-    WorkspaceMembersAppService(SessionResolver sessions, WorkspaceRepository workspaces, RoleRepository roles,
+    WorkspaceMembersAppService(WorkspaceGate gate, WorkspaceRepository workspaces, RoleRepository roles,
             MemberProfiles profiles, People people, ApplicationEventPublisher events, Clock clock) {
-        this.sessions = sessions;
+        this.gate = gate;
         this.workspaces = workspaces;
         this.roles = roles;
         this.profiles = profiles;
@@ -66,7 +62,7 @@ public class WorkspaceMembersAppService {
     /** The members of the workspace, in the order they joined; only for whoever holds {@code member_manage} there. */
     @Transactional(readOnly = true)
     public Guarded<List<WorkspaceMember>> listMembers(String sessionToken, String workspaceName) {
-        return inWorkspace(sessionToken, workspaceName, MANAGE_MEMBERS, (subject, workspace) -> {
+        return gate.inWorkspace(sessionToken, workspaceName, MANAGE_MEMBERS, (subject, workspace) -> {
             Map<String, MemberProfile> known = profiles.of(
                     workspace.members().stream().map(Membership::account).toList());
             return workspace.members().stream()
@@ -88,7 +84,7 @@ public class WorkspaceMembersAppService {
     @Transactional
     public Guarded<List<WorkspaceMember>> addMembers(String sessionToken, String workspaceName, List<String> accounts,
             String roleId) {
-        return inWorkspace(sessionToken, workspaceName, MANAGE_MEMBERS, (subject, workspace) -> {
+        return gate.inWorkspace(sessionToken, workspaceName, MANAGE_MEMBERS, (subject, workspace) -> {
             Role role = Optional.ofNullable(roleId).flatMap(roles::findById)
                     .orElseThrow(() -> new UnknownRoleException(roleId));
             List<Candidate> candidates = accounts == null || accounts.isEmpty() ? List.of()
@@ -109,7 +105,7 @@ public class WorkspaceMembersAppService {
     /** The role I act with in the workspace and its permission names; for anyone who can enter it. */
     @Transactional(readOnly = true)
     public Guarded<MyPermissions> getMyPermissions(String sessionToken, String workspaceName) {
-        return inWorkspace(sessionToken, workspaceName, Requirement.member(), (subject, workspace) -> {
+        return gate.inWorkspace(sessionToken, workspaceName, Requirement.member(), (subject, workspace) -> {
             Role role = accessDecision.roleOf(subject, workspace).orElseThrow();
             return new MyPermissions(role.id(), role.name(), role.permissions().permissions().stream()
                     .sorted(Comparator.naturalOrder())
@@ -124,7 +120,7 @@ public class WorkspaceMembersAppService {
      */
     @Transactional(readOnly = true)
     public Guarded<WorkspaceOverview> getWorkspaceSummary(String sessionToken, String workspaceName) {
-        return inWorkspace(sessionToken, workspaceName, Requirement.member(), (subject, workspace) -> {
+        return gate.inWorkspace(sessionToken, workspaceName, Requirement.member(), (subject, workspace) -> {
             Map<String, MemberProfile> known = profiles.of(workspace.managers());
             return new WorkspaceOverview(workspace.name().value(), workspace.createdAt(), workspace.members().size(),
                     workspace.managers().stream()
@@ -133,26 +129,11 @@ public class WorkspaceMembersAppService {
         });
     }
 
-    private <T> Guarded<T> inWorkspace(String sessionToken, String workspaceName, Requirement requirement,
-            BiFunction<Subject, Workspace, T> answer) {
-        Subject subject = sessions.resolve(sessionToken);
-        Optional<Workspace> workspace = subject.isAuthenticated()
-                ? workspaces.findByName(workspaceName)
-                : Optional.empty();
-        Decision decision = accessDecision.decide(subject, requirement, workspace);
-        return switch (decision.outcome()) {
-            case ALLOWED -> Guarded.allowed(answer.apply(subject, workspace.orElseThrow()));
-            case UNAUTHENTICATED -> Guarded.refused(Guarded.Outcome.UNAUTHENTICATED);
-            case FORBIDDEN -> Guarded.refused(Guarded.Outcome.FORBIDDEN);
-        };
-    }
-
     private static WorkspaceOverview.Manager toManager(String account, MemberProfile profile) {
         return profile == null
                 ? new WorkspaceOverview.Manager(account, null, null)
                 : new WorkspaceOverview.Manager(account, profile.name(), profile.department());
     }
-
     private WorkspaceMember toMember(Membership membership, MemberProfile profile) {
         String roleName = roles.findById(membership.roleId()).map(Role::name).orElse(membership.roleId());
         return new WorkspaceMember(membership.account(), profile.name(), profile.department(), membership.roleId(),

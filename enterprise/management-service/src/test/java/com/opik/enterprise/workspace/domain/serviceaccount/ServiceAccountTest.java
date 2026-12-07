@@ -1,0 +1,122 @@
+package com.opik.enterprise.workspace.domain.serviceaccount;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccountRuleViolation.Rule;
+
+import java.time.Instant;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+/** The service account aggregate's own rules (rules.md §4), without Spring or a database. */
+class ServiceAccountTest {
+
+    private static final Instant NOW = Instant.parse("2026-12-07T09:00:00Z");
+
+    @Test
+    void ac2AManagersApplicationWaitsForApprovalWithNoKeys() {
+        ServiceAccount applied = ServiceAccount.apply("sa-1", "ws-rd", true, "search-eval-ci",
+                ServiceAccountRole.of("Write"), "搜索组流水线写入评测结果", "li.na", NOW);
+
+        assertThat(applied.status()).isEqualTo(ServiceAccountStatus.PENDING_APPROVAL);
+        assertThat(applied.name()).isEqualTo("search-eval-ci");
+        assertThat(applied.role()).isEqualTo(ServiceAccountRole.WRITE);
+        assertThat(applied.purpose()).isEqualTo("搜索组流水线写入评测结果");
+        assertThat(applied.requestedBy()).isEqualTo("li.na");
+        assertThat(applied.keyCount()).isZero();
+        assertThat(applied.lastUsedAt()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"   "})
+    void ac3ANameIsRequired(String name) {
+        assertThatThrownBy(() -> ServiceAccount.apply("sa-1", "ws-rd", true, name, ServiceAccountRole.READ,
+                "搜索组流水线写入评测结果", "li.na", NOW))
+                .isInstanceOfSatisfying(ServiceAccountRuleViolation.class,
+                        refused -> assertThat(refused.rule()).isEqualTo(Rule.NAME_REQUIRED));
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"  "})
+    void ac3APurposeIsRequired(String purpose) {
+        assertThatThrownBy(() -> ServiceAccount.apply("sa-1", "ws-rd", true, "search-eval-ci",
+                ServiceAccountRole.READ, purpose, "li.na", NOW))
+                .isInstanceOfSatisfying(ServiceAccountRuleViolation.class,
+                        refused -> assertThat(refused.rule()).isEqualTo(Rule.PURPOSE_REQUIRED));
+    }
+
+    @Test
+    void anArchivedWorkspaceTakesNoApplication() {
+        assertThatThrownBy(() -> ServiceAccount.apply("sa-1", "ws-rd", false, "search-eval-ci",
+                ServiceAccountRole.READ, "搜索组流水线写入评测结果", "li.na", NOW))
+                .isInstanceOfSatisfying(ServiceAccountRuleViolation.class,
+                        refused -> assertThat(refused.rule()).isEqualTo(Rule.WORKSPACE_ARCHIVED));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"Read, READ", "read, READ", "Write, WRITE", "write, WRITE"})
+    void ac4OnlyReadAndWriteAreAccepted(String asked, ServiceAccountRole expected) {
+        assertThat(ServiceAccountRole.of(asked)).isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Manage", "manage", "Annotate", "评测员", "custom"})
+    void ac4NoOtherRoleIsAccepted(String asked) {
+        assertThatThrownBy(() -> ServiceAccountRole.of(asked))
+                .isInstanceOfSatisfying(ServiceAccountRuleViolation.class,
+                        refused -> assertThat(refused.rule()).isEqualTo(Rule.ROLE_NOT_ALLOWED));
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    void ac4ReadIsTheDefault(String asked) {
+        assertThat(ServiceAccountRole.of(asked)).isEqualTo(ServiceAccountRole.READ);
+    }
+
+    @Test
+    void ac5APendingApplicationCanBeWithdrawn() {
+        ServiceAccount pending = ServiceAccount.apply("sa-1", "ws-rd", true, "rag-search-prompts",
+                ServiceAccountRole.READ, "搜索服务运行时从提示词库读取提示词", "li.na", NOW);
+
+        assertThatCode(pending::withdraw).doesNotThrowAnyException();
+    }
+
+    @Test
+    void ac5AnActiveServiceAccountCannotBeWithdrawn() {
+        assertThatThrownBy(() -> active().withdraw())
+                .isInstanceOfSatisfying(ServiceAccountRuleViolation.class,
+                        refused -> assertThat(refused.rule()).isEqualTo(Rule.NOT_PENDING));
+    }
+
+    @Test
+    void ac6APendingServiceAccountGetsNoKey() {
+        ServiceAccount pending = ServiceAccount.apply("sa-1", "ws-rd", true, "rag-search-prompts",
+                ServiceAccountRole.READ, "搜索服务运行时从提示词库读取提示词", "li.na", NOW);
+
+        assertThatThrownBy(() -> pending.issueKey(true))
+                .isInstanceOfSatisfying(ServiceAccountRuleViolation.class,
+                        refused -> assertThat(refused.rule()).isEqualTo(Rule.NOT_ACTIVE));
+        assertThat(pending.keyCount()).isZero();
+    }
+
+    @Test
+    void anActiveServiceAccountsKeysCountAndTellWhenLastUsed() {
+        assertThat(active().keyCount()).isEqualTo(2);
+        assertThat(active().lastUsedAt()).contains(Instant.parse("2026-12-06T10:00:00Z"));
+    }
+
+    private static ServiceAccount active() {
+        return ServiceAccount.of("sa-2", "ws-rd", "ci-regression-eval", ServiceAccountRole.WRITE,
+                "CI 流水线跑回归评测，写入实验结果", ServiceAccountStatus.ACTIVE, "li.na", NOW,
+                List.of(new ApiKey("k-1", "opik_sa_c91e", NOW, Instant.parse("2026-12-06T10:00:00Z")),
+                        new ApiKey("k-2", "opik_sa_02bd", NOW, null)));
+    }
+}

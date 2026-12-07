@@ -214,6 +214,49 @@ export const XU_LI_MEMBER = {
   neverSignedIn: true,
 };
 
+/** rd-agent-platform's service accounts as `GET /enterprise-api/workspaces/{name}/service-accounts` lists them (fixtures.md). */
+export const RD_SERVICE_ACCOUNTS = [
+  {
+    id: "sa-support-agent-prod",
+    name: "support-agent-prod",
+    workspaceName: "rd-agent-platform",
+    roleId: "read",
+    roleName: "Read",
+    purpose: "客服 Agent 线上服务运行时读取提示词",
+    keyCount: 1,
+    lastUsedAt: "2026-12-02T12:01:00Z",
+    status: "ACTIVE",
+    requestedByAccount: "li.na",
+    requestedByName: "李娜",
+  },
+  {
+    id: "sa-ci-regression-eval",
+    name: "ci-regression-eval",
+    workspaceName: "rd-agent-platform",
+    roleId: "write",
+    roleName: "Write",
+    purpose: "CI 流水线跑回归评测，写入实验结果",
+    keyCount: 2,
+    lastUsedAt: "2026-12-01T12:40:00Z",
+    status: "ACTIVE",
+    requestedByAccount: "li.na",
+    requestedByName: "李娜",
+  },
+  {
+    id: "sa-rag-search-prompts",
+    name: "rag-search-prompts",
+    workspaceName: "rd-agent-platform",
+    roleId: "read",
+    roleName: "Read",
+    purpose: "搜索服务运行时从提示词库读取提示词",
+    keyCount: 0,
+    lastUsedAt: null,
+    status: "PENDING_APPROVAL",
+    requestedByAccount: "li.na",
+    requestedByName: "李娜",
+  },
+];
+
 const employee = (
   account: string,
   name: string,
