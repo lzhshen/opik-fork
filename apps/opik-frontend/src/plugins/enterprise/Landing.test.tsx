@@ -1,4 +1,4 @@
-import { cleanup, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import useAppStore from "@/store/AppStore";
@@ -89,5 +89,79 @@ describe("US-AUTH-02 AC-1: where each person lands after signing in", () => {
       screen.queryByRole("heading", { name: "Projects" }),
     ).not.toBeInTheDocument();
     expect(opikRequests).toEqual([]);
+  });
+});
+
+const openAvatarMenu = async () =>
+  fireEvent.keyDown(
+    await screen.findByRole("button", { name: /用户菜单|user menu/i }),
+    { key: "Enter" },
+  );
+
+describe("US-AUTH-02 AC-2: someone without a workspace is told who to ask", () => {
+  it("shows the title, who to ask and the signed-in account, in Chinese", async () => {
+    signedInAs(ZHAO_MIN);
+    await openInBrowser("/");
+
+    expect(
+      await screen.findByRole("heading", { name: "你还没有加入任何工作区" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "请联系工作区管理员把你添加进去，对方可以按姓名或账号找到你。",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("赵敏（zhao.min）")).toBeInTheDocument();
+    expect(screen.getByText(/当前账号/)).toBeInTheDocument();
+  });
+
+  it("switches the page to English from the avatar menu", async () => {
+    signedInAs(ZHAO_MIN);
+    await openInBrowser("/");
+    await screen.findByRole("heading", { name: "你还没有加入任何工作区" });
+
+    await openAvatarMenu();
+    fireEvent.click(await screen.findByRole("menuitem", { name: /语言/ }));
+
+    expect(
+      await screen.findByRole("heading", {
+        name: "You don't have a workspace yet",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Ask a workspace manager to add you to their workspace. They can find you by name or username.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Signed in as/)).toBeInTheDocument();
+    expect(screen.getByText("赵敏（zhao.min）")).toBeInTheDocument();
+
+    // The language is a browser-wide preference; put it back for the next page.
+    await openAvatarMenu();
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Language/ }));
+    await screen.findByRole("heading", { name: "你还没有加入任何工作区" });
+  });
+
+  it("signs out from the avatar menu", async () => {
+    const fetchSpy = fakeEnterpriseApi({
+      "/enterprise-api/auth/me": { status: 200, body: ZHAO_MIN },
+      "/enterprise-api/workspaces/mine": myWorkspaces(),
+      "/enterprise-api/auth/sign-out": { status: 204 },
+    });
+    await openInBrowser("/");
+    await screen.findByRole("heading", { name: "你还没有加入任何工作区" });
+
+    await openAvatarMenu();
+    fireEvent.click(await screen.findByRole("menuitem", { name: "退出登录" }));
+
+    await waitFor(() =>
+      expect(
+        fetchSpy.mock.calls.some(
+          ([input, init]) =>
+            String(input) === "/enterprise-api/auth/sign-out" &&
+            init?.method === "POST",
+        ),
+      ).toBe(true),
+    );
   });
 });
