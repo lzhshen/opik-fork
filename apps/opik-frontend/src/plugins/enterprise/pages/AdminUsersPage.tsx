@@ -14,6 +14,7 @@ import { EnterpriseUser, fetchUsers, fetchWorkspaceCounts } from "../api";
 import { useMessages } from "../i18n";
 import { usePrincipal } from "../principal";
 import AdminConsolePage from "./AdminConsolePage";
+import PlatformRoleSelect from "./PlatformRoleSelect";
 
 export const USERS_QUERY_KEY = ["enterprise", "admin-users"];
 
@@ -53,7 +54,11 @@ const UserRow: React.FC<{
         {user.department || NOT_AVAILABLE}
       </TableCell>
       <TableCell>
-        {platformAdmin ? messages.platformAdmin : messages.member}
+        <PlatformRoleSelect
+          user={user}
+          locked={isSelf}
+          usersQueryKey={USERS_QUERY_KEY}
+        />
       </TableCell>
       <TableCell>
         {platformAdmin
@@ -80,7 +85,7 @@ const UserRow: React.FC<{
 
 /**
  * The admin console's users (prototype `aUsers()`, US-USR-01): everyone who ever signed in, searchable by name,
- * account or department, read-only. The people come from identity and how many workspaces each is in from the
+ * account or department; another platform admin grants or takes back platform admin in the row (US-USR-02). The people come from identity and how many workspaces each is in from the
  * workspace module (design §2.2: the page puts the two together). A platform admin is in all workspaces. Platform
  * admins only: anyone else opening it is sent back by the WorkspacePreloader before it is rendered.
  */
