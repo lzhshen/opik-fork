@@ -23,6 +23,6 @@ test.describe("AC-5 without the plugin and the auth switch Opik behaves like ope
 
     await expect(page).toHaveURL(/\/default\/projects/);
     await expect(page.getByText("Default Project").first()).toBeVisible();
-    await expect(page.getByRole("heading", { name: "登录 Opik 企业版" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "登录企业 Opik 平台" })).toHaveCount(0);
   });
 });

@@ -1,5 +1,5 @@
 const login = {
-  title: "登录 Opik 企业版",
+  title: "登录企业 Opik 平台",
   subtitle: "使用企业账号登录后进入你的工作区",
   signInWithCompanyAccount: "使用企业账号登录",
   redirectHint: "将跳转到企业统一登录页",

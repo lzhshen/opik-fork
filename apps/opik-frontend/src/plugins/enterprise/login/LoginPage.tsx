@@ -24,6 +24,19 @@ const accountHintFromUrl = () =>
   new URLSearchParams(window.location.search).get("account") ?? "";
 
 /**
+ * Where to come back to after signing in (US-AUTH-01 AC-6): the address the person opened, or the `returnTo` the
+ * `/login` route was given. The management service accepts only paths on this site, never the login page.
+ */
+const returnToFromUrl = () => {
+  const { pathname, search, hash } = window.location;
+  if (pathname === "/login") {
+    return new URLSearchParams(search).get("returnTo") ?? "";
+  }
+  const here = `${pathname}${search}${hash}`;
+  return here === "/" ? "" : here;
+};
+
+/**
  * Login page (prototype `vLogin()`): company sign-in through the identity source, plus the built-in admin
  * sign-in when the deployment enables it (EN-02 AC-3 / AC-4) and the personal language switch (rule 8).
  */
@@ -35,6 +48,7 @@ const LoginPage: React.FC<LoginPageProps> = ({
   const { toggleLocale } = useLocale();
   const [builtInAdminEnabled, setBuiltInAdminEnabled] = useState(false);
   const accountHint = accountHintFromUrl();
+  const returnTo = returnToFromUrl();
 
   useEffect(() => {
     let active = true;
@@ -74,6 +88,7 @@ const LoginPage: React.FC<LoginPageProps> = ({
           {accountHint && (
             <input type="hidden" name="account" value={accountHint} />
           )}
+          {returnTo && <input type="hidden" name="returnTo" value={returnTo} />}
           <Button type="submit" className="w-full">
             {login.signInWithCompanyAccount}
           </Button>

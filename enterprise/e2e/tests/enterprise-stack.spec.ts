@@ -20,7 +20,7 @@ test.describe("AC-1 one command brings up the whole stack", () => {
     test(`opening ${path} shows the login page rendered by the enterprise plugin`, async ({ page }) => {
       await page.goto(path);
 
-      await expect(page.getByRole("heading", { name: "登录 Opik 企业版" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "登录企业 Opik 平台" })).toBeVisible();
       await expect(page.getByRole("button", { name: "使用企业账号登录" })).toBeVisible();
     });
   }

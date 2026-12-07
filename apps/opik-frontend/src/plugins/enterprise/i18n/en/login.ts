@@ -1,7 +1,7 @@
 import type zh from "../zh/login";
 
 const login: Record<keyof typeof zh, string> = {
-  title: "Sign in to Opik Enterprise",
+  title: "Sign in to your company's Opik",
   subtitle: "Sign in with your company account to open your workspaces",
   signInWithCompanyAccount: "Sign in with company account",
   redirectHint: "You will be redirected to the company sign-in page",
