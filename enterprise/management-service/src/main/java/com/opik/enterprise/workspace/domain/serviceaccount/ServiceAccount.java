@@ -42,6 +42,15 @@ public final class ServiceAccount {
      */
     public static ServiceAccount apply(String id, String workspaceId, boolean workspaceUsable, String name,
             ServiceAccountRole role, String purpose, String requestedBy, Instant now) {
+        if (!workspaceUsable) {
+            throw new ServiceAccountRuleViolation(Rule.WORKSPACE_ARCHIVED);
+        }
+        if (isBlank(name)) {
+            throw new ServiceAccountRuleViolation(Rule.NAME_REQUIRED);
+        }
+        if (isBlank(purpose)) {
+            throw new ServiceAccountRuleViolation(Rule.PURPOSE_REQUIRED);
+        }
         return new ServiceAccount(id, workspaceId, name.trim(), role, purpose.trim(),
                 ServiceAccountStatus.PENDING_APPROVAL, requestedBy, now, List.of());
     }
@@ -92,5 +101,9 @@ public final class ServiceAccount {
     /** When any of its keys was last used; empty when none ever was. */
     public Optional<Instant> lastUsedAt() {
         return keys.stream().map(ApiKey::lastUsed).flatMap(Optional::stream).max(Comparator.naturalOrder());
+    }
+
+    private static boolean isBlank(String text) {
+        return text == null || text.isBlank();
     }
 }
