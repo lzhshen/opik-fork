@@ -135,6 +135,19 @@ class AccessDecisionTest {
                 .as("not a member").isEqualTo(Decision.Outcome.FORBIDDEN);
     }
 
+    @ParameterizedTest(name = "US-WS-01 AC-1: the admin console asked by {0} -> {1}")
+    @CsvSource({"nobody, UNAUTHENTICATED", "li.na, FORBIDDEN", "zhang.wei, ALLOWED"})
+    void adminConsoleIsOnlyForPlatformAdminsWhateverTheirWorkspaces(String who, Decision.Outcome expected) {
+        Subject subject = switch (who) {
+            case "nobody" -> Subject.unauthenticated();
+            case "zhang.wei" -> Subject.platformAdmin(who);
+            default -> Subject.employee(who);
+        };
+
+        assertThat(accessDecision.decide(subject, Requirement.platformAdmin(), Optional.empty()).outcome())
+                .isEqualTo(expected);
+    }
+
     private Decision decide(Subject subject, Requirement requirement, String workspace) {
         return accessDecision.decide(subject, requirement, Optional.of(WORKSPACES.get(workspace)));
     }

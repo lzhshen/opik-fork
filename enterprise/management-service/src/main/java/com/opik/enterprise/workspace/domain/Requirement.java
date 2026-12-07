@@ -3,7 +3,10 @@ package com.opik.enterprise.workspace.domain;
 import com.opik.enterprise.workspace.domain.role.Permission;
 import java.util.Set;
 
-/** What a request needs in its workspace: some permission names, or being a member. */
+/**
+ * What a request needs: some permission names or being a member in its workspace, or being a platform admin whatever
+ * the workspace (the admin console).
+ */
 public sealed interface Requirement {
 
     static Requirement permissions(Set<Permission> permissions) {
@@ -12,6 +15,10 @@ public sealed interface Requirement {
 
     static Requirement member() {
         return Member.INSTANCE;
+    }
+
+    static Requirement platformAdmin() {
+        return PlatformAdmin.INSTANCE;
     }
 
     static Requirement unrecognized() {
@@ -29,6 +36,11 @@ public sealed interface Requirement {
 
     /** Being a member of the workspace is enough (Opik's reads that declare no name). */
     enum Member implements Requirement {
+        INSTANCE
+    }
+
+    /** Only a platform admin; no workspace is involved. */
+    enum PlatformAdmin implements Requirement {
         INSTANCE
     }
 }
