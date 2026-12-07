@@ -10,6 +10,7 @@ import com.opik.enterprise.workspace.north.local.ServiceAccountAppService;
 import com.opik.enterprise.workspace.pl.ApiKeyItem;
 import com.opik.enterprise.workspace.pl.IssuedApiKey;
 import com.opik.enterprise.workspace.pl.NewServiceAccount;
+import com.opik.enterprise.workspace.pl.ServiceAccountCounts;
 import com.opik.enterprise.workspace.pl.ServiceAccountItem;
 import com.opik.enterprise.workspace.south.port.ServiceAccountNameTakenException;
 import com.opik.enterprise.workspace.south.port.ServiceAccountNotFoundException;
@@ -94,6 +95,13 @@ class ServiceAccountsController {
     @PlatformAdminOnly
     List<ServiceAccountItem> listAll() {
         return serviceAccounts.listAllServiceAccounts();
+    }
+
+    /** The admin console overview's service accounts card and its "waiting for approval" to-do (US-ADM-01). */
+    @GetMapping("/enterprise-api/service-accounts/summary")
+    @PlatformAdminOnly
+    ServiceAccountCounts summary() {
+        return serviceAccounts.getServiceAccountSummary();
     }
 
     @PostMapping("/enterprise-api/service-accounts/{id}/approve")

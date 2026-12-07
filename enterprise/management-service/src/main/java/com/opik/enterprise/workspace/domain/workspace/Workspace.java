@@ -13,6 +13,7 @@ import java.util.Optional;
 public final class Workspace {
 
     private static final String MANAGE = "manage";
+    private static final String WRITE = "write";
 
     private final String id;
     private final WorkspaceName name;
@@ -152,6 +153,26 @@ public final class Workspace {
             changed.add(new Membership(candidate.account(), MANAGE, now));
         }
         return new Workspace(id, name, status, createdAt, changed);
+    }
+
+    /**
+     * {@code revokeManager} (rule 2): a platform admin takes Manage away from a manager, who stays a member with Write
+     * and keeps the moment they joined. The last manager may be revoked too, leaving the workspace without one.
+     *
+     * @return the changed membership
+     * @throws WorkspaceArchivedException when the workspace is archived
+     * @throws NotAManagerException when the account does not manage this workspace
+     */
+    public Membership revokeManager(String account) {
+        if (!isUsable()) {
+            throw new WorkspaceArchivedException(name.value());
+        }
+        Membership manager = members.stream()
+                .filter(member -> member.account().equals(account) && MANAGE.equals(member.roleId()))
+                .findFirst().orElseThrow(() -> new NotAManagerException(account));
+        Membership revoked = new Membership(account, WRITE, manager.joinedAt());
+        members.set(members.indexOf(manager), revoked);
+        return revoked;
     }
 
     /**

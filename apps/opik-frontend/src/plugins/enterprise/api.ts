@@ -72,6 +72,18 @@ export const signOut = async (): Promise<void> => {
   await send("/enterprise-api/auth/sign-out", { method: "POST" });
 };
 
+/** The admin console overview's user numbers (`getUserSummary`); the built-in admin is in neither. */
+export type UserCounts = {
+  totalCount: number;
+  activeLast7DaysCount: number;
+};
+
+/** Null when the person may not see them or they are unavailable. */
+export const fetchUserSummary = async (): Promise<UserCounts | null> => {
+  const response = await send("/enterprise-api/users/summary");
+  return response.ok ? ((await response.json()) as UserCounts) : null;
+};
+
 /** A workspace the signed-in person can enter, with the name of the role they hold there (built-in or custom). */
 export type MyWorkspace = {
   name: string;
@@ -118,6 +130,57 @@ export const fetchWorkspaces = async (): Promise<WorkspaceSummary[] | null> => {
   const response = await send("/enterprise-api/workspaces");
   return response.ok ? ((await response.json()) as WorkspaceSummary[]) : null;
 };
+
+export type UserStatus = "ACTIVE" | "DISABLED" | "DEACTIVATED";
+
+/** One row of the admin console's user list: an employee who signed in at least once (platform admins only). */
+export type EnterpriseUser = {
+  account: string;
+  name: string;
+  department: string | null;
+  platformRole: PlatformRole;
+  status: UserStatus;
+  lastSignInAt: string | null;
+};
+
+/** Everyone who signed in, narrowed to a name, account or department fragment; null when the list cannot be had. */
+export const fetchUsers = async (
+  keyword: string,
+): Promise<EnterpriseUser[] | null> => {
+  const query = new URLSearchParams({ q: keyword });
+  const response = await send(`/enterprise-api/users?${query}`);
+  return response.ok ? ((await response.json()) as EnterpriseUser[]) : null;
+};
+
+/** In how many non-archived workspaces each account is a member; null when the numbers cannot be had. */
+export const fetchWorkspaceCounts = async (
+  accounts: string[],
+): Promise<Record<string, number> | null> => {
+  const query = new URLSearchParams(
+    accounts.map((account) => ["accounts", account]),
+  );
+  const response = await send(
+    `/enterprise-api/workspaces/member-counts?${query}`,
+  );
+  return response.ok
+    ? ((await response.json()) as Record<string, number>)
+    : null;
+};
+
+/** The admin console overview's workspace numbers (`getWorkspaceSummary`). */
+export type WorkspaceCounts = {
+  activeCount: number;
+  archivedCount: number;
+  /** Workspaces in use without a manager, oldest first. */
+  workspacesWithoutManager: string[];
+};
+
+/** Null when the person may not see them or they are unavailable. */
+export const fetchWorkspaceSummary =
+  async (): Promise<WorkspaceCounts | null> => {
+    const response = await send("/enterprise-api/workspaces/summary");
+    return response.ok ? ((await response.json()) as WorkspaceCounts) : null;
+  };
 
 export type CreateWorkspaceRefusal =
   | "invalid-name"
@@ -386,6 +449,21 @@ export const fetchAllServiceAccounts = async (): Promise<
   return response.ok ? ((await response.json()) as ServiceAccount[]) : null;
 };
 
+/** The admin console overview's service account numbers (`getServiceAccountSummary`). */
+export type ServiceAccountCounts = {
+  activeCount: number;
+  pendingApprovalCount: number;
+};
+
+/** Null when the person may not see them or they are unavailable. */
+export const fetchServiceAccountSummary =
+  async (): Promise<ServiceAccountCounts | null> => {
+    const response = await send(`${ALL_SERVICE_ACCOUNTS}/summary`);
+    return response.ok
+      ? ((await response.json()) as ServiceAccountCounts)
+      : null;
+  };
+
 export type ReviewDecision = "approve" | "reject";
 
 /** How a review ended: done, the request is no longer there (withdrawn meanwhile), or refused for another reason. */
@@ -511,6 +589,44 @@ export const assignManager = async (
     code?: string;
   } | null;
   return { refused: ASSIGN_MANAGER_REFUSALS[error?.code ?? ""] ?? "failed" };
+};
+
+/** One workspace as a platform admin looks into it (`getWorkspace`), archived ones included; projects are asked of Opik. */
+export type WorkspaceDetail = {
+  name: string;
+  status: WorkspaceStatus;
+  createdAt: string;
+  memberCount: number;
+  serviceAccountCount: number;
+  managers: WorkspaceMember[];
+  members: WorkspaceMember[];
+  serviceAccounts: ServiceAccount[];
+};
+
+const workspaceOf = (workspaceName: string) =>
+  `/enterprise-api/workspaces/${encodeURIComponent(workspaceName)}`;
+
+/** Null when there is no such workspace or it cannot be had. */
+export const fetchWorkspaceDetail = async (
+  workspaceName: string,
+): Promise<WorkspaceDetail | null> => {
+  const response = await send(workspaceOf(workspaceName));
+  return response.ok ? ((await response.json()) as WorkspaceDetail) : null;
+};
+
+/**
+ * Takes Manage away from a manager of the workspace (`revokeManager`, platform admins only): they stay a member with
+ * Write; the last manager may go too. Answers the workspace as it is now, or null when refused.
+ */
+export const revokeManager = async (
+  workspaceName: string,
+  account: string,
+): Promise<WorkspaceDetail | null> => {
+  const response = await send(
+    `${workspaceOf(workspaceName)}/managers/${encodeURIComponent(account)}`,
+    { method: "DELETE" },
+  );
+  return response.ok ? ((await response.json()) as WorkspaceDetail) : null;
 };
 
 export type MemberChangeRefusal =

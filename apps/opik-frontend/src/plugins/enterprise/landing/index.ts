@@ -15,8 +15,10 @@ export type LandingInput = {
   lastWorkspace: string | null;
 };
 
-export const ADMIN_CONSOLE_PATH = "/admin/workspaces";
+export const ADMIN_OVERVIEW_PATH = "/admin/overview";
+export const ADMIN_WORKSPACES_PATH = "/admin/workspaces";
 export const ADMIN_SERVICE_ACCOUNTS_PATH = "/admin/service-accounts";
+export const ADMIN_USERS_PATH = "/admin/users";
 export const NO_WORKSPACE_PATH = "/no-workspace";
 
 /** First path segments that are pages of their own rather than a workspace name (ADR-0003). */
@@ -36,8 +38,20 @@ export const workspaceInPath = (pathname: string): string | null => {
 const overviewOf = (workspace: string) =>
   `/${encodeURIComponent(workspace)}/overview`;
 
-/** The admin console's pages; any other admin address goes to the first, its workspace list. */
-const ADMIN_CONSOLE_PAGES = [ADMIN_CONSOLE_PATH, ADMIN_SERVICE_ACCOUNTS_PATH];
+/** One workspace's page in the admin console (US-WS-03). */
+export const adminWorkspacePath = (workspace: string) =>
+  `${ADMIN_WORKSPACES_PATH}/${encodeURIComponent(workspace)}`;
+
+/** The admin console's pages; any other admin address goes to the first, its overview. */
+const ADMIN_CONSOLE_PAGES = [
+  ADMIN_OVERVIEW_PATH,
+  ADMIN_WORKSPACES_PATH,
+  ADMIN_USERS_PATH,
+  ADMIN_SERVICE_ACCOUNTS_PATH,
+];
+
+const isWorkspaceDetailPath = (pathname: string) =>
+  /^\/admin\/workspaces\/[^/]+$/.test(pathname);
 
 /** A page of its own, with a redirect to the first of its addresses unless the address is already one of them. */
 const page = (
@@ -45,12 +59,13 @@ const page = (
   paths: string[],
   pathname: string,
 ): Landing =>
-  paths.includes(pathname)
+  paths.includes(pathname) ||
+  (name === "admin" && isWorkspaceDetailPath(pathname))
     ? { page: name }
     : { page: name, redirectTo: paths[0] };
 
 /**
- * US-AUTH-02 (prototype `enter()`): a platform admin lands in the admin console's workspace list, someone without a
+ * US-AUTH-02 (prototype `enter()`): a platform admin lands in the admin console's overview (US-ADM-01), someone without a
  * workspace on the "no workspace yet" page, anyone else in the overview of the workspace they were last in, or else
  * their oldest one. An address inside a workspace they can enter is kept; any other workspace address is never shown.
  */

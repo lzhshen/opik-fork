@@ -1,6 +1,7 @@
 package com.opik.enterprise.workspace.south.adapter;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.apache.ibatis.annotations.Delete;
@@ -29,6 +30,16 @@ interface WorkspaceMapper {
             + "JOIN workspace_member m ON m.workspace_id = w.id JOIN workspace_role r ON r.id = m.role_id "
             + "WHERE m.account = #{account} AND w.status = 'ACTIVE' ORDER BY w.created_at, w.name")
     List<MembershipRow> findActiveWithRoleOf(@Param("account") String account);
+
+    /** For each of these accounts that is a member anywhere, in how many non-archived workspaces. */
+    @Select({"<script>",
+            "SELECT m.account, COUNT(*) AS workspaces FROM workspace_member m",
+            "JOIN workspace w ON w.id = m.workspace_id",
+            "WHERE w.status = 'ACTIVE' AND m.account IN",
+            "<foreach item='account' collection='accounts' open='(' separator=',' close=')'>#{account}</foreach>",
+            "GROUP BY m.account",
+            "</script>"})
+    List<WorkspaceCountRow> countActiveWorkspacesOf(@Param("accounts") Collection<String> accounts);
 
     /** In the order people joined; on the same moment Manage first, then Write, Annotate, Read. */
     @Select("SELECT account, role_id, joined_at FROM workspace_member WHERE workspace_id = #{workspaceId}"
@@ -63,5 +74,8 @@ interface WorkspaceMapper {
     }
 
     record MembershipRow(String name, String roleName) {
+    }
+
+    record WorkspaceCountRow(String account, int workspaces) {
     }
 }

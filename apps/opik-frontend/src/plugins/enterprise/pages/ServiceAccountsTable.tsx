@@ -14,8 +14,8 @@ type ServiceAccountsTableProps = {
   isPending: boolean;
   /** The admin console lists every workspace's, with one more column for the workspace. */
   showWorkspace?: boolean;
-  /** The buttons at the end of a row. */
-  actionsOf: (serviceAccount: ServiceAccount) => React.ReactNode;
+  /** The buttons at the end of a row; without them the list is read-only and has no column for them. */
+  actionsOf?: (serviceAccount: ServiceAccount) => React.ReactNode;
 };
 
 /**
@@ -39,7 +39,7 @@ const ServiceAccountsTable: React.FC<ServiceAccountsTableProps> = ({
     messages.columnLastUsed,
     messages.columnStatus,
     messages.columnRequestedBy,
-    "",
+    ...(actionsOf ? [""] : []),
   ];
 
   return (
@@ -86,9 +86,11 @@ const ServiceAccountsTable: React.FC<ServiceAccountsTableProps> = ({
             <td className="whitespace-nowrap px-4 py-2 text-muted-slate">
               {account.requestedByName}
             </td>
-            <td className="whitespace-nowrap px-4 py-2 text-right">
-              {actionsOf(account)}
-            </td>
+            {actionsOf && (
+              <td className="whitespace-nowrap px-4 py-2 text-right">
+                {actionsOf(account)}
+              </td>
+            )}
           </tr>
         ))}
         {!isPending && serviceAccounts.length === 0 && (

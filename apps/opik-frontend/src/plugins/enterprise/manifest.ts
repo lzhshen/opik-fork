@@ -5,7 +5,10 @@ import { workspaceInPath } from "./landing";
 import LoginPage from "./login/LoginPage";
 import EnterpriseSidebar from "./navigation/EnterpriseSidebar";
 import AccessManagementPage from "./pages/AccessManagementPage";
+import AdminOverviewPage from "./pages/AdminOverviewPage";
 import AdminServiceAccountsPage from "./pages/AdminServiceAccountsPage";
+import AdminUsersPage from "./pages/AdminUsersPage";
+import AdminWorkspaceDetailPage from "./pages/AdminWorkspaceDetailPage";
 import AdminWorkspacesPage from "./pages/AdminWorkspacesPage";
 import NoWorkspacePage from "./pages/NoWorkspacePage";
 import WorkspaceOverviewPage from "./pages/WorkspaceOverviewPage";
@@ -25,14 +28,29 @@ export default definePlugin({
       component: WorkspaceOverviewPage,
     }),
     createRoute({
+      path: "/admin/overview",
+      getParentRoute: () => workspaceGuard,
+      component: AdminOverviewPage,
+    }),
+    createRoute({
       path: "/admin/service-accounts",
       getParentRoute: () => workspaceGuard,
       component: AdminServiceAccountsPage,
     }),
     createRoute({
+      path: "/admin/users",
+      getParentRoute: () => workspaceGuard,
+      component: AdminUsersPage,
+    }),
+    createRoute({
       path: "/admin/workspaces",
       getParentRoute: () => workspaceGuard,
       component: AdminWorkspacesPage,
+    }),
+    createRoute({
+      path: "/admin/workspaces/$workspaceName",
+      getParentRoute: () => workspaceGuard,
+      component: AdminWorkspaceDetailPage,
     }),
     createRoute({
       path: "/login",

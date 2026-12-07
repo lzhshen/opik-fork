@@ -1,22 +1,33 @@
 package com.opik.enterprise.workspace.north.local;
 
+import com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccount;
 import com.opik.enterprise.workspace.domain.workspace.Candidate;
 import com.opik.enterprise.workspace.domain.workspace.Membership;
 import com.opik.enterprise.workspace.domain.workspace.Workspace;
 import com.opik.enterprise.workspace.domain.workspace.WorkspaceName;
 import com.opik.enterprise.workspace.pl.ManagerAssigned;
+import com.opik.enterprise.workspace.pl.ManagerRevoked;
+import com.opik.enterprise.workspace.pl.ServiceAccountItem;
+import com.opik.enterprise.workspace.pl.WorkspaceCounts;
 import com.opik.enterprise.workspace.pl.WorkspaceCreated;
+import com.opik.enterprise.workspace.pl.WorkspaceDetail;
+import com.opik.enterprise.workspace.pl.WorkspaceMember;
 import com.opik.enterprise.workspace.pl.WorkspaceSummary;
 import com.opik.enterprise.workspace.south.port.People;
 import com.opik.enterprise.workspace.south.port.PeopleUnavailableException;
 import com.opik.enterprise.workspace.south.port.Person;
+import com.opik.enterprise.workspace.south.port.ServiceAccountRepository;
 import com.opik.enterprise.workspace.south.port.WorkspaceNameTakenException;
 import com.opik.enterprise.workspace.south.port.WorkspaceRepository;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -29,13 +40,17 @@ import org.springframework.transaction.annotation.Transactional;
 public class WorkspaceAppService {
 
     private final WorkspaceRepository workspaces;
+    private final ServiceAccountRepository serviceAccounts;
+    private final WorkspaceListings listings;
     private final People people;
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
-    WorkspaceAppService(WorkspaceRepository workspaces, People people, ApplicationEventPublisher events,
-            Clock clock) {
+    WorkspaceAppService(WorkspaceRepository workspaces, ServiceAccountRepository serviceAccounts,
+            WorkspaceListings listings, People people, ApplicationEventPublisher events, Clock clock) {
         this.workspaces = workspaces;
+        this.serviceAccounts = serviceAccounts;
+        this.listings = listings;
         this.people = people;
         this.events = events;
         this.clock = clock;
@@ -50,7 +65,57 @@ public class WorkspaceAppService {
         List<Workspace> all = workspaces.findAll();
         Map<String, String> names = namesOf(all.stream().flatMap(workspace -> workspace.managers().stream())
                 .distinct().toList());
-        return all.stream().map(workspace -> summaryOf(workspace, names)).toList();
+        Map<String, Long> serviceAccountCounts = serviceAccounts.findAll().stream()
+                .collect(Collectors.groupingBy(ServiceAccount::workspaceId, Collectors.counting()));
+        return all.stream().map(workspace -> summaryOf(workspace, names,
+                serviceAccountCounts.getOrDefault(workspace.id(), 0L).intValue())).toList();
+    }
+
+    /**
+     * {@code getWorkspace}: one workspace, archived or not, with its managers, every member and every service
+     * account. Members are described like the member list.
+     *
+     * @throws WorkspaceNotFoundException when there is no workspace with the name
+     */
+    @Transactional(readOnly = true)
+    public WorkspaceDetail getWorkspace(String workspaceName) {
+        return detailOf(workspaces.findByName(workspaceName)
+                .orElseThrow(() -> new WorkspaceNotFoundException(workspaceName)));
+    }
+
+    private WorkspaceDetail detailOf(Workspace workspace) {
+        List<WorkspaceMember> members = listings.members(workspace.members());
+        List<ServiceAccountItem> accounts = listings.serviceAccounts(serviceAccounts.findByWorkspace(workspace.id()),
+                Map.of(workspace.id(), workspace.name().value()));
+        return new WorkspaceDetail(workspace.name().value(), workspace.status().name(), workspace.createdAt(),
+                members.size(), accounts.size(),
+                members.stream().filter(member -> workspace.managers().contains(member.account())).toList(),
+                members, accounts);
+    }
+
+    /**
+     * {@code getWorkspaceSummary}: for the admin console overview, the workspaces in use and archived, and those in use
+     * without a manager, oldest first. An archived workspace never needs a manager (rule 2).
+     */
+    @Transactional(readOnly = true)
+    public WorkspaceCounts getWorkspaceSummary() {
+        List<Workspace> all = workspaces.findAll();
+        List<Workspace> usable = all.stream().filter(Workspace::isUsable).toList();
+        return new WorkspaceCounts(usable.size(), all.size() - usable.size(),
+                usable.stream().filter(workspace -> workspace.managers().isEmpty())
+                        .map(workspace -> workspace.name().value()).toList());
+    }
+
+    /**
+     * {@code countWorkspacesOf}: in how many workspaces each of these accounts is a member, for the user list.
+     * Archived workspaces do not count (rule 2); someone in none counts 0.
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Integer> countWorkspacesOf(Collection<String> accounts) {
+        Set<String> distinct = new LinkedHashSet<>(accounts);
+        Map<String, Integer> counted = workspaces.countUsableWorkspacesOf(distinct);
+        return distinct.stream().collect(Collectors.toMap(Function.identity(),
+                account -> counted.getOrDefault(account, 0), (first, second) -> first, LinkedHashMap::new));
     }
 
     /**
@@ -111,6 +176,25 @@ public class WorkspaceAppService {
         return summaryOf(appointed, namesOf(appointed.managers()));
     }
 
+    /**
+     * {@code revokeManager}: a platform admin takes Manage away from a manager, who stays a member with Write and keeps
+     * when they joined; the last manager may be revoked too (rule 2). Effective on the person's next request.
+     * {@link ManagerRevoked} is published in the same transaction. Returns the workspace as its detail shows it now.
+     *
+     * @throws WorkspaceNotFoundException when there is no workspace with the name
+     * @throws com.opik.enterprise.workspace.domain.workspace.WorkspaceArchivedException when it is archived
+     * @throws com.opik.enterprise.workspace.domain.workspace.NotAManagerException when the account does not manage it
+     */
+    @Transactional
+    public WorkspaceDetail revokeManager(String operatorAccount, String workspaceName, String account) {
+        Workspace workspace = workspaces.findByName(workspaceName)
+                .orElseThrow(() -> new WorkspaceNotFoundException(workspaceName));
+        workspaces.saveMember(workspace.id(), workspace.revokeManager(account));
+        events.publishEvent(new ManagerRevoked(workspace.id(), workspace.name().value(), account, operatorAccount,
+                clock.instant()));
+        return detailOf(workspace);
+    }
+
     private Map<String, String> namesOf(List<String> accounts) {
         if (accounts.isEmpty()) {
             return Map.of();
@@ -124,10 +208,15 @@ public class WorkspaceAppService {
     }
 
     private static WorkspaceSummary summaryOf(Workspace workspace, Map<String, String> names) {
+        return summaryOf(workspace, names, 0);
+    }
+
+    private static WorkspaceSummary summaryOf(Workspace workspace, Map<String, String> names,
+            int serviceAccountCount) {
         return new WorkspaceSummary(workspace.name().value(), workspace.status().name(),
                 workspace.managers().stream()
                         .map(account -> new WorkspaceSummary.Manager(account, names.getOrDefault(account, account)))
                         .toList(),
-                workspace.members().size(), 0, workspace.createdAt());
+                workspace.members().size(), serviceAccountCount, workspace.createdAt());
     }
 }

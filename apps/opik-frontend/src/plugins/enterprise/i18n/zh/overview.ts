@@ -16,6 +16,20 @@ const overview = {
   roleRead: "可查看数据，不能修改。",
   contactManagers: "需要更多权限或添加同事，请联系本工作区的管理者：",
   noManagers: "暂无管理者，请联系平台管理员",
+  serviceAccountCount: "服务账号",
+  members: "成员 ({count})",
+  manageMembers: "管理成员 →",
+  membersOfRole: "{count} 人",
+  noMembers: "还没有成员",
+  serviceAccounts: "服务账号",
+  manageServiceAccounts: "管理服务账号 →",
+  toDo: "待办事项",
+  inReview: "审批中",
+  pendingApplications: "{count} 个服务账号申请正在等待平台管理员审批：{names}",
+  view: "查看",
+  namesSeparator: "、",
+  note: "提示",
+  neverSignedIn: "{count} 名成员被添加后还从未登录：{names}",
 };
 
 export default overview;

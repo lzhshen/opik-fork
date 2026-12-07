@@ -140,4 +140,57 @@ class UserTest {
         assertThat(token.sessionId()).hasSize(64).isNotEqualTo(token.value());
         assertThat(token.toString()).doesNotContain(token.value());
     }
+
+    @Test
+    void usUsr01SigningInRecordsTheLatestSignInTime() {
+        User user = User.enroll("gao.peng", "高鹏", "研发 · Agent 组", false);
+        assertThat(user.lastLoginAt()).isEmpty();
+
+        user.openSession("first", NOW, TTL);
+        assertThat(user.lastLoginAt()).contains(NOW);
+
+        user.openSession("second", NOW.plusSeconds(60), TTL);
+        assertThat(user.lastLoginAt()).contains(NOW.plusSeconds(60));
+    }
+
+    @Test
+    void usUsr01ARefusedSignInLeavesTheLastSignInTimeAlone() {
+        User user = User.restore("li.na", "李娜", "研发 · Agent 组", PlatformRole.MEMBER, UserStatus.DISABLED, false,
+                List.of(), NOW);
+
+        assertThatThrownBy(() -> user.openSession("s-2", NOW.plusSeconds(60), TTL))
+                .isInstanceOf(UserDisabledException.class);
+        assertThat(user.lastLoginAt()).contains(NOW);
+    }
+
+    @Test
+    void signingInRecordsWhenThePersonLastSignedIn() {
+        User user = User.enroll("li.na", "李娜", "研发 · Agent 组", false);
+        assertThat(user.lastLoginAt()).isEmpty();
+
+        user.openSession("s-1", NOW, TTL);
+        user.openSession("s-2", NOW.plus(Duration.ofDays(1)), TTL);
+
+        assertThat(user.lastLoginAt()).contains(NOW.plus(Duration.ofDays(1)));
+    }
+
+    @Test
+    void signingOutKeepsWhenThePersonLastSignedIn() {
+        User user = User.enroll("li.na", "李娜", "研发 · Agent 组", false);
+        user.openSession("s-1", NOW, TTL);
+
+        user.closeSession("s-1");
+
+        assertThat(user.lastLoginAt()).contains(NOW);
+    }
+
+    @Test
+    void aRefusedSignInDoesNotCountAsSigningIn() {
+        Instant before = NOW.minus(Duration.ofDays(3));
+        User user = User.of(new EmployeeProfile("li.na", "李娜", "研发 · Agent 组"), PlatformRole.MEMBER,
+                UserStatus.DISABLED, false, List.of(), before);
+
+        assertThatThrownBy(() -> user.openSession("s-1", NOW, TTL)).isInstanceOf(UserDisabledException.class);
+        assertThat(user.lastLoginAt()).contains(before);
+    }
 }

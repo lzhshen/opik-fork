@@ -21,7 +21,7 @@ const RISK = "risk-llm-eval";
 describe("where a signed-in person lands (US-AUTH-02)", () => {
   it.each([
     ["王磊", WANG_LEI, [RD], { workspace: RD, redirectTo: `/${RD}/overview` }],
-    ["张伟", ZHANG_WEI, [RD, CS, RISK], { redirectTo: "/admin/workspaces" }],
+    ["张伟", ZHANG_WEI, [RD, CS, RISK], { redirectTo: "/admin/overview" }],
     ["赵敏", ZHAO_MIN, [], { redirectTo: "/no-workspace" }],
   ])(
     "AC-1: %s signing in lands on their place",
@@ -150,7 +150,7 @@ describe("where a signed-in person lands (US-AUTH-02)", () => {
     ).toEqual({ page: "workspace", workspace: RD });
   });
 
-  it("a platform admin enters any unarchived workspace but is sent back to the admin console from others", () => {
+  it("a platform admin enters any unarchived workspace but is sent back to the admin console overview from others", () => {
     expect(
       decideLanding({
         principal: ZHANG_WEI,
@@ -167,7 +167,7 @@ describe("where a signed-in person lands (US-AUTH-02)", () => {
           pathname,
           lastWorkspace: null,
         }),
-      ).toEqual({ page: "admin", redirectTo: "/admin/workspaces" });
+      ).toEqual({ page: "admin", redirectTo: "/admin/overview" });
     }
   });
 
@@ -212,7 +212,7 @@ describe("the admin console's service account page (US-SA-02)", () => {
     ).toEqual({ page: "admin" });
   });
 
-  it("a platform admin opening an admin address that is no page is sent to the workspace list", () => {
+  it("a platform admin opening an admin address that is no page is sent to the overview", () => {
     expect(
       decideLanding({
         principal: ZHANG_WEI,
@@ -220,7 +220,7 @@ describe("the admin console's service account page (US-SA-02)", () => {
         pathname: "/admin/no-such-page",
         lastWorkspace: null,
       }),
-    ).toEqual({ page: "admin", redirectTo: "/admin/workspaces" });
+    ).toEqual({ page: "admin", redirectTo: "/admin/overview" });
   });
 
   it("AC-7: anyone else opening it is sent to their workspace, or to the no-workspace page", () => {
@@ -241,6 +241,61 @@ describe("the admin console's service account page (US-SA-02)", () => {
         principal: ZHAO_MIN,
         myWorkspaces: [],
         pathname: "/admin/service-accounts",
+        lastWorkspace: null,
+      }),
+    ).toEqual({ page: "no-workspace", redirectTo: "/no-workspace" });
+  });
+});
+
+describe("the admin console overview (US-ADM-01)", () => {
+  it("AC-1: 张伟 signing in lands on the overview, from wherever he arrives", () => {
+    for (const pathname of ["/", "/login", "/admin", "/admin/xxx"]) {
+      expect(
+        decideLanding({
+          principal: ZHANG_WEI,
+          myWorkspaces: [RD, CS, RISK],
+          pathname,
+          lastWorkspace: null,
+        }),
+      ).toEqual({ page: "admin", redirectTo: "/admin/overview" });
+    }
+  });
+
+  it("AC-1: a platform admin already on a page of the admin console stays there", () => {
+    for (const pathname of [
+      "/admin/overview",
+      "/admin/workspaces",
+      "/admin/service-accounts",
+    ]) {
+      expect(
+        decideLanding({
+          principal: ZHANG_WEI,
+          myWorkspaces: [RD],
+          pathname,
+          lastWorkspace: null,
+        }),
+      ).toEqual({ page: "admin" });
+    }
+  });
+
+  it("李娜 and 赵敏 opening the overview are sent away from it", () => {
+    expect(
+      decideLanding({
+        principal: LI_NA,
+        myWorkspaces: [RD, CS],
+        pathname: "/admin/overview",
+        lastWorkspace: null,
+      }),
+    ).toEqual({
+      page: "workspace",
+      workspace: RD,
+      redirectTo: `/${RD}/overview`,
+    });
+    expect(
+      decideLanding({
+        principal: ZHAO_MIN,
+        myWorkspaces: [],
+        pathname: "/admin/overview",
         lastWorkspace: null,
       }),
     ).toEqual({ page: "no-workspace", redirectTo: "/no-workspace" });

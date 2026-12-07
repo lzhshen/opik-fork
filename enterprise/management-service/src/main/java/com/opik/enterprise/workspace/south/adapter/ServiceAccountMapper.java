@@ -34,6 +34,13 @@ interface ServiceAccountMapper {
             + " WHERE k.secret_hash = #{secretHash}")
     Optional<ServiceAccountRow> findByKeyDigest(@Param("secretHash") String secretHash);
 
+    @Select("SELECT COUNT(*) FROM service_account a JOIN workspace w ON w.id = a.workspace_id"
+            + " WHERE a.status = 'ACTIVE' AND w.status = 'ACTIVE'")
+    int countActiveInActiveWorkspaces();
+
+    @Select("SELECT COUNT(*) FROM service_account WHERE status = 'PENDING_APPROVAL'")
+    int countPendingApproval();
+
     @Select("SELECT id, prefix, secret_hash, created_at, last_used_at FROM service_account_api_key"
             + " WHERE service_account_id = #{serviceAccountId} ORDER BY created_at, prefix")
     List<ApiKeyRow> findKeys(@Param("serviceAccountId") String serviceAccountId);
