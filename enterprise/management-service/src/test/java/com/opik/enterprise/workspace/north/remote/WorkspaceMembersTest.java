@@ -1,0 +1,108 @@
+package com.opik.enterprise.workspace.north.remote;
+
+import static com.opik.enterprise.workspace.north.remote.AccessFixtures.CS;
+import static com.opik.enterprise.workspace.north.remote.AccessFixtures.RD;
+import static com.opik.enterprise.workspace.north.remote.AccessFixtures.RISK;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.opik.enterprise.MySqlTestcontainer;
+import com.opik.enterprise.identity.north.local.IdentityAppService;
+import jakarta.servlet.http.Cookie;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+
+/**
+ * US-MEM-01 through {@code GET /enterprise-api/workspaces/{name}/members} ({@code listMembers}) and
+ * {@code GET /enterprise-api/workspaces/{name}/permissions} ({@code getMyPermissions}): a workspace manager sees who
+ * can reach the workspace's data and with which role. Real MySQL, fixtures.md data.
+ */
+@SpringBootTest(properties = {"enterprise.identity.initial-platform-admins=zhang.wei",
+        "enterprise.identity.directory=stub"})
+@AutoConfigureMockMvc
+@Import(MySqlTestcontainer.class)
+class WorkspaceMembersTest {
+
+    @Autowired
+    MockMvc mockMvc;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Autowired
+    IdentityAppService identity;
+
+    AccessFixtures fixtures;
+
+    String liNa;
+    String wangLei;
+    String liuYang;
+
+    @BeforeEach
+    void seed() {
+        // One Spring context shares the schema: start every case from fixtures.md as written.
+        jdbc.update("DELETE FROM workspace_member");
+        jdbc.update("DELETE FROM workspace");
+        fixtures = new AccessFixtures(jdbc, identity);
+        fixtures.workspace(RD, "ACTIVE", "2026-11-03 09:00:00");
+        fixtures.workspace(CS, "ACTIVE", "2026-11-08 09:00:00");
+        fixtures.workspace(RISK, "ACTIVE", "2026-11-20 09:00:00");
+        fixtures.member(RD, "li.na", "manage", "2026-11-03 09:00:00");
+        fixtures.member(RD, "wang.lei", "write", "2026-11-05 10:30:00");
+        fixtures.member(RD, "liu.yang", "read", "2026-11-12 14:00:00");
+        fixtures.member(CS, "zhou.ting", "manage", "2026-11-08 09:00:00");
+        fixtures.member(CS, "li.na", "write", "2026-11-08 09:00:00");
+        liNa = fixtures.signIn("li.na", "李娜", "研发 · Agent 组");
+        wangLei = fixtures.signIn("wang.lei", "王磊", "研发 · Agent 组");
+        liuYang = fixtures.signIn("liu.yang", "刘洋", "产品部");
+    }
+
+    @Test
+    void ac1ManagerSeesEveryMemberWithRoleAccountDepartmentAndJoinDate() throws Exception {
+        members(liNa, RD)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[0].account").value("li.na"))
+                .andExpect(jsonPath("$[0].name").value("李娜"))
+                .andExpect(jsonPath("$[0].department").value("研发 · Agent 组"))
+                .andExpect(jsonPath("$[0].roleId").value("manage"))
+                .andExpect(jsonPath("$[0].roleName").value("Manage"))
+                .andExpect(jsonPath("$[0].joinedAt").value("2026-11-03T09:00:00Z"))
+                .andExpect(jsonPath("$[0].neverSignedIn").value(false))
+                .andExpect(jsonPath("$[1].account").value("wang.lei"))
+                .andExpect(jsonPath("$[1].name").value("王磊"))
+                .andExpect(jsonPath("$[1].roleName").value("Write"))
+                .andExpect(jsonPath("$[1].joinedAt").value("2026-11-05T10:30:00Z"))
+                .andExpect(jsonPath("$[2].account").value("liu.yang"))
+                .andExpect(jsonPath("$[2].name").value("刘洋"))
+                .andExpect(jsonPath("$[2].department").value("产品部"))
+                .andExpect(jsonPath("$[2].roleName").value("Read"))
+                .andExpect(jsonPath("$[2].neverSignedIn").value(false));
+    }
+
+    @Test
+    void ac1ManagerHoldsMemberManageInTheWorkspace() throws Exception {
+        permissions(liNa, RD)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.roleId").value("manage"))
+                .andExpect(jsonPath("$.permissions[?(@ == 'member_manage')]").exists());
+    }
+
+    ResultActions members(String sessionToken, String workspace) throws Exception {
+        return mockMvc.perform(get("/enterprise-api/workspaces/{name}/members", workspace)
+                .cookie(new Cookie("sessionToken", sessionToken)));
+    }
+
+    ResultActions permissions(String sessionToken, String workspace) throws Exception {
+        return mockMvc.perform(get("/enterprise-api/workspaces/{name}/permissions", workspace)
+                .cookie(new Cookie("sessionToken", sessionToken)));
+    }
+}

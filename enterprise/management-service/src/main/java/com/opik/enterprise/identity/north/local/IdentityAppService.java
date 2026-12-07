@@ -5,6 +5,7 @@ import com.opik.enterprise.identity.domain.user.Session;
 import com.opik.enterprise.identity.domain.user.SessionToken;
 import com.opik.enterprise.identity.domain.user.User;
 import com.opik.enterprise.identity.domain.user.UserDisabledException;
+import com.opik.enterprise.identity.pl.EmployeeRecord;
 import com.opik.enterprise.identity.pl.SessionPrincipal;
 import com.opik.enterprise.identity.pl.SessionTicket;
 import com.opik.enterprise.identity.pl.SignInFailed;
@@ -20,6 +21,7 @@ import com.opik.enterprise.identity.south.port.UserRepository;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -159,6 +161,19 @@ public class IdentityAppService {
     /** {@code searchDirectory}: employees matching a name, account or department fragment. */
     public List<EmployeeProfile> searchDirectory(String keyword) {
         return directory.search(keyword);
+    }
+
+    /**
+     * {@code lookUpEmployees}: name, department and whether they ever signed in, for each account in the given order.
+     * People who signed in are described as enrolled.
+     */
+    @Transactional(readOnly = true)
+    public List<EmployeeRecord> lookUpEmployees(Collection<String> accounts) {
+        return accounts.stream()
+                .map(account -> users.findByAccount(account)
+                        .map(user -> new EmployeeRecord(account, user.name(), user.department(), true))
+                        .orElseGet(() -> new EmployeeRecord(account, null, null, false)))
+                .toList();
     }
 
     private SignInResult openSession(User user, Instant now) {

@@ -52,6 +52,12 @@ final class AccessFixtures {
                 + "SELECT id, ?, ? FROM workspace WHERE name = ?", account, roleId, workspace);
     }
 
+    /** A membership that began at the given time ({@code joinedAt}, UTC, {@code yyyy-MM-dd HH:mm:ss}). */
+    void member(String workspace, String account, String roleId, String joinedAt) {
+        jdbc.update("INSERT IGNORE INTO workspace_member (workspace_id, account, role_id, joined_at) "
+                + "SELECT id, ?, ?, ? FROM workspace WHERE name = ?", account, roleId, joinedAt, workspace);
+    }
+
     void removeMember(String workspace, String account) {
         jdbc.update("DELETE m FROM workspace_member m JOIN workspace w ON w.id = m.workspace_id "
                 + "WHERE w.name = ? AND m.account = ?", workspace, account);
@@ -68,5 +74,10 @@ final class AccessFixtures {
     /** Signs the person in and returns the session token Opik would forward in the {@code sessionToken} cookie. */
     String signIn(String account) {
         return identity.signIn(new VerifiedEmployee(account, account, "fixtures")).token();
+    }
+
+    /** Signs the person in with the name and department the identity source vouches for (fixtures.md). */
+    String signIn(String account, String name, String department) {
+        return identity.signIn(new VerifiedEmployee(account, name, department)).token();
     }
 }

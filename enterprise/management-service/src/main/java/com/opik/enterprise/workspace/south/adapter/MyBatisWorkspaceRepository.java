@@ -23,7 +23,7 @@ class MyBatisWorkspaceRepository implements WorkspaceRepository {
         return mapper.findByName(name).map(row -> Workspace.of(row.id(), WorkspaceName.of(row.name()),
                 WorkspaceStatus.valueOf(row.status()),
                 mapper.findMembers(row.id()).stream()
-                        .map(member -> new Membership(member.account(), member.roleId()))
+                        .map(member -> new Membership(member.account(), member.roleId(), member.joinedAt()))
                         .toList()));
     }
 

@@ -39,6 +39,11 @@ public final class Workspace {
         return status == WorkspaceStatus.ACTIVE;
     }
 
+    /** Everyone who belongs here, in the order they joined. Platform admins are never members (rule 1). */
+    public List<Membership> members() {
+        return members;
+    }
+
     /** The id of the role this account holds here; empty when the account is not a member. */
     public Optional<String> roleOf(String account) {
         return members.stream()

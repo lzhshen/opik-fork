@@ -44,14 +44,20 @@ public final class AccessDecision {
      * closed to everyone.
      */
     public Optional<PermissionSet> permissionsOf(Subject subject, Workspace workspace) {
+        return roleOf(subject, workspace).map(Role::permissions);
+    }
+
+    /**
+     * The role this subject acts with in this workspace: their own as a member, Manage for a platform admin; empty
+     * when they have no access to it at all.
+     */
+    public Optional<Role> roleOf(Subject subject, Workspace workspace) {
         if (!workspace.isUsable()) {
             return Optional.empty();
         }
         if (subject.countsAsManager()) {
-            return roles.findById(Role.MANAGE_ID).map(Role::permissions);
+            return roles.findById(Role.MANAGE_ID);
         }
-        return workspace.roleOf(subject.account())
-                .flatMap(roles::findById)
-                .map(Role::permissions);
+        return workspace.roleOf(subject.account()).flatMap(roles::findById);
     }
 }

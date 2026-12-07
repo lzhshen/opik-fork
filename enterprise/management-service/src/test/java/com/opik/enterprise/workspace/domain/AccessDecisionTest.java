@@ -8,6 +8,7 @@ import com.opik.enterprise.workspace.domain.workspace.Membership;
 import com.opik.enterprise.workspace.domain.workspace.Workspace;
 import com.opik.enterprise.workspace.domain.workspace.WorkspaceName;
 import com.opik.enterprise.workspace.domain.workspace.WorkspaceStatus;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -19,14 +20,16 @@ import org.junit.jupiter.params.provider.CsvSource;
 /** Rule 1 (roles and permissions) answered by the one access decision, with the fixtures.md people. */
 class AccessDecisionTest {
 
+    private static final Instant JOINED = Instant.parse("2026-11-03T09:00:00Z");
+
     private static final Map<String, Workspace> WORKSPACES = Map.of(
             "rd-agent-platform", workspace("rd-agent-platform", WorkspaceStatus.ACTIVE,
-                    new Membership("li.na", Role.MANAGE_ID),
-                    new Membership("wang.lei", Role.WRITE_ID),
-                    new Membership("liu.yang", Role.READ_ID)),
+                    new Membership("li.na", Role.MANAGE_ID, JOINED),
+                    new Membership("wang.lei", Role.WRITE_ID, JOINED),
+                    new Membership("liu.yang", Role.READ_ID, JOINED)),
             "cs-chatbot", workspace("cs-chatbot", WorkspaceStatus.ACTIVE,
-                    new Membership("li.na", Role.WRITE_ID),
-                    new Membership("chen.jing", Role.ANNOTATE_ID)),
+                    new Membership("li.na", Role.WRITE_ID, JOINED),
+                    new Membership("chen.jing", Role.ANNOTATE_ID, JOINED)),
             "risk-llm-eval", workspace("risk-llm-eval", WorkspaceStatus.ACTIVE));
 
     private final AccessDecision accessDecision = new AccessDecision(Role::builtIn);
@@ -100,7 +103,7 @@ class AccessDecisionTest {
     @Test
     void archivedWorkspaceIsRefusedToEveryone() {
         Workspace archived = workspace("rd-agent-platform", WorkspaceStatus.ARCHIVED,
-                new Membership("li.na", Role.MANAGE_ID));
+                new Membership("li.na", Role.MANAGE_ID, JOINED));
         Requirement viewProjects = Requirement.permissions(Set.of(Permission.PROJECT_DATA_VIEW));
 
         assertThat(accessDecision.decide(Subject.platformAdmin("zhang.wei"), viewProjects, Optional.of(archived))
