@@ -275,3 +275,83 @@ describe("US-WS-02 AC-3: the new manager gets the manager's menu at once", () =>
     ]);
   });
 });
+
+describe("US-WS-02 AC-4: the search leaves out platform admins and current managers", () => {
+  it("searching 张伟 and then 李娜 for rd-agent-platform both show 没有找到员工", async () => {
+    // The directory leaves platform admins out itself when asked to (excludePlatformAdmins=true).
+    const { fetchSpy } = zhangWeiAppointing((keyword) => ({
+      status: 200,
+      body: DIRECTORY.filter(({ name }) => name.includes(keyword)),
+    }));
+    await openInBrowser("/admin/workspaces");
+
+    const dialog = await openAppointDialog(RD);
+    search(dialog, "张伟");
+    expect(await within(dialog).findByText("没有找到员工")).toBeInTheDocument();
+    search(dialog, "李娜");
+    await waitFor(() =>
+      expect(
+        fetchSpy.mock.calls.some(([input]) =>
+          String(input).includes(encodeURIComponent("李娜")),
+        ),
+      ).toBe(true),
+    );
+    expect(await within(dialog).findByText("没有找到员工")).toBeInTheDocument();
+    expect(
+      within(dialog).queryByRole("button", { name: /李娜/ }),
+    ).not.toBeInTheDocument();
+
+    const searches = fetchSpy.mock.calls
+      .map(([input]) => new URL(String(input), "http://localhost"))
+      .filter(
+        ({ pathname }) => pathname === "/enterprise-api/directory/employees",
+      );
+    expect(searches.map((url) => url.searchParams.get("q"))).toEqual(
+      expect.arrayContaining(["张伟", "李娜"]),
+    );
+    searches.forEach((url) =>
+      expect(url.searchParams.get("excludePlatformAdmins")).toBe("true"),
+    );
+  });
+
+  it("says the directory is temporarily unavailable rather than nobody found", async () => {
+    zhangWeiAppointing(() => ({
+      status: 503,
+      body: { code: "DIRECTORY_UNAVAILABLE" },
+    }));
+    await openInBrowser("/admin/workspaces");
+
+    const dialog = await openAppointDialog(RD);
+    search(dialog, "王磊");
+
+    expect(
+      await within(dialog).findByText("员工目录暂时不可用"),
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByText("没有找到员工")).not.toBeInTheDocument();
+  });
+
+  it("offers no 指定管理者 for an archived workspace", async () => {
+    fakeEnterpriseApi({
+      "/enterprise-api/auth/me": { status: 200, body: ZHANG_WEI },
+      "/enterprise-api/workspaces/mine": myWorkspaces(CS),
+      "/enterprise-api/workspaces": {
+        status: 200,
+        body: [
+          {
+            name: RD,
+            status: "ARCHIVED",
+            managers: [{ account: "li.na", name: "李娜" }],
+            memberCount: 3,
+            serviceAccountCount: 0,
+            createdAt: "2026-11-03T09:00:00Z",
+          },
+        ],
+      },
+    });
+    await openInBrowser("/admin/workspaces");
+
+    expect(
+      within(await rowOf(RD)).queryByRole("button", { name: "指定管理者" }),
+    ).not.toBeInTheDocument();
+  });
+});
