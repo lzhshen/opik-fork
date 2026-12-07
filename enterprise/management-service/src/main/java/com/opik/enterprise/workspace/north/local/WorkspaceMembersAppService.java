@@ -10,6 +10,7 @@ import com.opik.enterprise.workspace.domain.workspace.Membership;
 import com.opik.enterprise.workspace.domain.workspace.Workspace;
 import com.opik.enterprise.workspace.pl.MyPermissions;
 import com.opik.enterprise.workspace.pl.WorkspaceMember;
+import com.opik.enterprise.workspace.pl.WorkspaceOverview;
 import com.opik.enterprise.workspace.south.port.MemberProfiles;
 import com.opik.enterprise.workspace.south.port.MemberProfiles.MemberProfile;
 import com.opik.enterprise.workspace.south.port.RoleRepository;
@@ -24,7 +25,10 @@ import java.util.function.BiFunction;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** {@code listMembers} and {@code getMyPermissions} (US-MEM-01): who can reach a workspace, and what I may do there. */
+/**
+ * {@code listMembers} and {@code getMyPermissions} (US-MEM-01): who can reach a workspace, and what I may do there;
+ * {@code getWorkspaceSummary} (US-OVW-01): what any member sees about it on the overview.
+ */
 @Service
 public class WorkspaceMembersAppService {
 
@@ -67,6 +71,13 @@ public class WorkspaceMembersAppService {
                     .map(Permission::permissionName)
                     .toList());
         });
+    }
+
+    /** The workspace's creation date and number of members; for anyone who can enter it. */
+    @Transactional(readOnly = true)
+    public Guarded<WorkspaceOverview> getWorkspaceSummary(String sessionToken, String workspaceName) {
+        return inWorkspace(sessionToken, workspaceName, Requirement.member(), (subject, workspace) ->
+                new WorkspaceOverview(workspace.name().value(), workspace.createdAt(), workspace.members().size()));
     }
 
     private <T> Guarded<T> inWorkspace(String sessionToken, String workspaceName, Requirement requirement,
