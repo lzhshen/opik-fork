@@ -1,11 +1,22 @@
 import React from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link, useNavigate } from "@tanstack/react-router";
 import dayjs from "dayjs";
 
+import useProjectStatisticsList from "@/api/projects/useProjectStatisticList";
 import useProjectsList from "@/api/projects/useProjectsList";
 import { useActiveWorkspaceName } from "@/store/AppStore";
+import { Project } from "@/types/projects";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/ui/table";
 import { fetchWorkspaceOverview } from "../api";
-import { useMessages } from "../i18n";
+import { Locale, useLocale, useMessages } from "../i18n";
 
 const NOT_AVAILABLE = "—";
 
@@ -14,6 +25,115 @@ const PROJECTS_SHOWN = 5;
 
 const formatDate = (value: string | null | undefined) =>
   value ? dayjs(value).format("YYYY-MM-DD") : NOT_AVAILABLE;
+
+/** Counts as ui.md writes them: 万 from ten thousand on in Chinese, thousands separators otherwise. */
+const formatCount = (value: number | undefined, locale: Locale) => {
+  if (value === undefined) return NOT_AVAILABLE;
+  if (locale === "zh" && value >= 10_000) {
+    return `${(value / 10_000).toLocaleString("en-US", { maximumFractionDigits: 1 })} 万`;
+  }
+  return value.toLocaleString("en-US");
+};
+
+const Section: React.FC<{
+  id: string;
+  title: string;
+  link?: React.ReactNode;
+  children: React.ReactNode;
+}> = ({ id, title, link, children }) => (
+  <section
+    aria-labelledby={id}
+    className="mb-3 rounded-md border bg-background"
+  >
+    <div className="flex items-center px-4 pb-2 pt-3">
+      <h2 id={id} className="comet-title-s">
+        {title}
+      </h2>
+      <span className="ml-auto">{link}</span>
+    </div>
+    {children}
+  </section>
+);
+
+/**
+ * The workspace's first projects with their trace count and last update; a click opens the project. Without projects
+ * it says so rather than showing an empty table (ui.md).
+ */
+const ProjectsSection: React.FC<{
+  workspaceName: string;
+  projects: { content: Project[]; total: number } | undefined;
+}> = ({ workspaceName, projects }) => {
+  const { overview } = useMessages();
+  const { locale } = useLocale();
+  const navigate = useNavigate();
+  const { data: statistics } = useProjectStatisticsList(
+    { workspaceName, page: 1, size: PROJECTS_SHOWN },
+    { enabled: Boolean(workspaceName) },
+  );
+  const tracesOf = (projectId: string) =>
+    statistics?.content.find(({ project_id }) => project_id === projectId)
+      ?.trace_count;
+  const shown = (projects?.content ?? []).slice(0, PROJECTS_SHOWN);
+
+  return (
+    <Section
+      id="overview-projects"
+      title={overview.projects.replace("{count}", String(projects?.total ?? 0))}
+      link={
+        <Link
+          to="/$workspaceName/projects"
+          params={{ workspaceName }}
+          className="comet-body-xs text-primary"
+        >
+          {overview.allProjects}
+        </Link>
+      }
+    >
+      {projects && shown.length === 0 && (
+        <p className="comet-body-s px-4 pb-4 text-muted-slate">
+          {overview.noProjects}
+        </p>
+      )}
+      {shown.length > 0 && (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{overview.name}</TableHead>
+              <TableHead>{overview.traces}</TableHead>
+              <TableHead>{overview.lastUpdated}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {shown.map((project) => (
+              <TableRow
+                key={project.id}
+                className="cursor-pointer"
+                onClick={() =>
+                  navigate({
+                    to: "/$workspaceName/projects/$projectId/home",
+                    params: { workspaceName, projectId: project.id },
+                  })
+                }
+              >
+                <TableCell className="font-medium text-primary">
+                  {project.name}
+                </TableCell>
+                <TableCell>
+                  {formatCount(tracesOf(project.id), locale)}
+                </TableCell>
+                <TableCell className="text-muted-slate">
+                  {formatDate(
+                    project.last_updated_trace_at ?? project.last_updated_at,
+                  )}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </Section>
+  );
+};
 
 const NumberCard: React.FC<{ label: string; value: React.ReactNode }> = ({
   label,
@@ -65,6 +185,8 @@ const WorkspaceOverviewPage: React.FC = () => {
           value={formatDate(summary?.createdAt)}
         />
       </div>
+
+      <ProjectsSection workspaceName={workspaceName} projects={projects} />
     </div>
   );
 };

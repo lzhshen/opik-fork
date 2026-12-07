@@ -14,6 +14,7 @@ import usePluginsStore from "@/store/PluginsStore";
 import { useLocale } from "./i18n";
 import {
   LIU_YANG,
+  ZHAO_MIN,
   fakeEnterpriseApi,
   myPermissions,
   myWorkspaces,
@@ -63,9 +64,7 @@ const RD_SUMMARY = {
   name: RD,
   createdAt: "2026-11-03T09:00:00Z",
   memberCount: 3,
-  managers: [
-    { account: "li.na", name: "李娜", department: "研发 · Agent 组" },
-  ],
+  managers: [{ account: "li.na", name: "李娜", department: "研发 · Agent 组" }],
 };
 
 let opikRequests: OpikRequest[] = [];
@@ -141,6 +140,11 @@ const signedIn = (
     },
   });
 
+const cellsOf = (row: HTMLElement) =>
+  within(row)
+    .getAllByRole("cell")
+    .map((cell) => cell.textContent);
+
 /** The value shown on the number card labelled `label`. */
 const card = (label: string) =>
   screen.getByRole("group", { name: label }).textContent?.replace(label, "");
@@ -157,10 +161,72 @@ describe("US-OVW-01 AC-1: number cards", () => {
     await waitFor(() => expect(card("项目数")).toBe("3"));
     await waitFor(() => expect(card("成员数")).toBe("3"));
     expect(card("创建时间")).toBe("2026-11-03");
-    expect(screen.getAllByRole("group").map((group) => group.getAttribute("aria-label"))).toEqual([
-      "项目数",
-      "成员数",
-      "创建时间",
-    ]);
+    expect(
+      screen
+        .getAllByRole("group")
+        .map((group) => group.getAttribute("aria-label")),
+    ).toEqual(["项目数", "成员数", "创建时间"]);
+  });
+});
+
+describe("US-OVW-01 AC-2: project list", () => {
+  it("刘洋 sees the three projects with their traces and last update, and opens one", async () => {
+    opikHas(RD_PROJECTS);
+    signedIn(LIU_YANG, RD, "Read", RD_SUMMARY);
+    await openInBrowser(`/${RD}/overview`);
+
+    const section = await screen.findByRole("region", { name: "项目 (3)" });
+    await waitFor(() =>
+      expect(within(section).getAllByRole("row").slice(1).map(cellsOf)).toEqual(
+        [
+          ["support-agent", "1,284", "2026-12-06"],
+          ["rag-search", "312", "2026-12-05"],
+          ["code-review-bot", "45", "2026-12-02"],
+        ],
+      ),
+    );
+    expect(
+      within(section)
+        .getAllByRole("columnheader")
+        .map((cell) => cell.textContent),
+    ).toEqual(["名称", "Trace 数", "最近更新"]);
+
+    fireEvent.click(within(section).getByText("support-agent"));
+
+    await waitFor(() =>
+      expect(window.location.pathname).toBe(
+        `/${RD}/projects/p-support-agent/home`,
+      ),
+    );
+  });
+
+  it("「全部项目 →」 opens the Projects page", async () => {
+    opikHas(RD_PROJECTS);
+    signedIn(LIU_YANG, RD, "Read", RD_SUMMARY);
+    await openInBrowser(`/${RD}/overview`);
+
+    fireEvent.click(await screen.findByRole("link", { name: "全部项目 →" }));
+
+    await waitFor(() =>
+      expect(window.location.pathname).toBe(`/${RD}/projects`),
+    );
+  });
+});
+
+describe("US-OVW-01 AC-7: no projects yet", () => {
+  it("赵敏 opens the new rd-search-team and is told there are no projects yet, with no empty table", async () => {
+    opikHas([]);
+    signedIn(ZHAO_MIN, "rd-search-team", "Write", {
+      name: "rd-search-team",
+      createdAt: "2026-12-02T09:00:00Z",
+      memberCount: 1,
+      managers: [],
+    });
+    await openInBrowser("/rd-search-team/overview");
+
+    const section = await screen.findByRole("region", { name: "项目 (0)" });
+    expect(await within(section).findByText("还没有项目")).toBeInTheDocument();
+    expect(within(section).queryByRole("table")).not.toBeInTheDocument();
+    expect(card("项目数")).toBe("0");
   });
 });
