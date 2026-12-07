@@ -351,3 +351,69 @@ describe("US-MEM-03 AC-6: nobody removes themselves", () => {
     ).toBeEnabled();
   });
 });
+
+describe("US-MEM-03 AC-5: what a removed person created is kept", () => {
+  it("after 王磊 is removed, his project tmp-check is still in 李娜's project list", async () => {
+    const service = rdService();
+    await liNaOpensAccess();
+
+    fireEvent.click(
+      within(memberRow("王磊")).getByRole("button", { name: "移除 王磊" }),
+    );
+    fireEvent.click(
+      within(
+        await screen.findByRole("dialog", { name: "移出工作区" }),
+      ).getByRole("button", { name: "移除" }),
+    );
+    expect(await screen.findByText("已移除 王磊")).toBeInTheDocument();
+    expect(service.removals).toEqual(["wang.lei"]);
+
+    closePage();
+    await openInBrowser(`/${RD}/projects`);
+
+    expect(await screen.findByText("tmp-check")).toBeInTheDocument();
+    expect(
+      opikRequests.filter(({ method }) => method && method !== "get"),
+    ).toEqual([]);
+  });
+});
+
+describe("US-MEM-03 AC-7: a workspace keeps at least one manager", () => {
+  it("when the service refuses with LAST_MANAGER, 李娜 is told so and the role shown does not change", async () => {
+    const service = rdService();
+    service.members[1].roleId = "manage";
+    service.members[1].roleName = "Manage";
+    service.state.refuseWith = { status: 409, code: "LAST_MANAGER" };
+    await liNaOpensAccess();
+
+    const wangLei = within(memberRow("王磊")).getByRole("combobox");
+    fireEvent.change(wangLei, { target: { value: "read" } });
+
+    expect(
+      await screen.findByText("工作区至少要保留一名管理者"),
+    ).toBeInTheDocument();
+    expect(wangLei).toHaveDisplayValue("管理");
+    expect(service.changes).toEqual([]);
+  });
+
+  it("removing is refused the same way and the member stays listed", async () => {
+    const service = rdService();
+    service.state.refuseWith = { status: 409, code: "LAST_MANAGER" };
+    await liNaOpensAccess();
+
+    fireEvent.click(
+      within(memberRow("王磊")).getByRole("button", { name: "移除 王磊" }),
+    );
+    fireEvent.click(
+      within(
+        await screen.findByRole("dialog", { name: "移出工作区" }),
+      ).getByRole("button", { name: "移除" }),
+    );
+
+    expect(
+      await screen.findByText("工作区至少要保留一名管理者"),
+    ).toBeInTheDocument();
+    expect(memberNames()).toEqual(["李娜", "王磊", "刘洋"]);
+    expect(service.removals).toEqual([]);
+  });
+});
