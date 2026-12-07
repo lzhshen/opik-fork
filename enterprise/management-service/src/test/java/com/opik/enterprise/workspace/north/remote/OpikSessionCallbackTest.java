@@ -3,7 +3,10 @@ package com.opik.enterprise.workspace.north.remote;
 import static com.opik.enterprise.workspace.north.remote.AccessFixtures.CS;
 import static com.opik.enterprise.workspace.north.remote.AccessFixtures.RD;
 import static com.opik.enterprise.workspace.north.remote.AccessFixtures.RISK;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -111,6 +114,20 @@ class OpikSessionCallbackTest {
         callback(fixtures.signIn("zhao.min"), RISK, "/v1/private/workspaces/configurations",
                 List.of("workspace_settings_configure"))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void allowedAnswerTellsOpikWhoIsActingAndInWhichWorkspace() throws Exception {
+        String wangLei = fixtures.signIn("wang.lei");
+
+        allowedAs(callback(wangLei, RD, "/v1/private/projects", List.of("project_create")), "wang.lei", RD)
+                .andExpect(jsonPath("$.workspaceId").value(not(fixtures.workspaceId(CS))))
+                .andExpect(jsonPath("$.sessionToken").doesNotExist())
+                .andExpect(content().string(not(containsString(wangLei))));
+
+        String liNa = fixtures.signIn("li.na");
+        allowedAs(callback(liNa, CS, "/v1/private/projects", List.of("project_create")), "li.na", CS);
+        allowedAs(callback(liNa, RD, "/v1/private/projects", List.of("project_create")), "li.na", RD);
     }
 
     ResultActions callback(String sessionToken, String workspaceName, String path, List<String> permissions)
