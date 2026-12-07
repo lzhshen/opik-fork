@@ -17,6 +17,8 @@ public class MySqlTestcontainer {
     @ServiceConnection
     MySQLContainer<?> mysql() {
         return new MySQLContainer<>(DockerImageName.parse("mysql:8.4.2"))
-                .withDatabaseName("opik_enterprise");
+                .withDatabaseName("opik_enterprise")
+                // Same as the deployed DB_URL: instants are stored as UTC whatever the JVM's zone.
+                .withUrlParam("connectionTimeZone", "UTC");
     }
 }

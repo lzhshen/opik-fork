@@ -14,11 +14,7 @@ load-story:
   scenario_count: 5
   issue_number: 0
   issue_url: ""
-assemble-context:
-  ok: true
-  criteria_count: 5
-  seams_summary: "容器启动接缝"
-  question: ""
+assemble-context: '{"ok":true,"criteria_count":5,"seams_summary":"容器启动接缝","question":""}'
 implement:
   done: true
   summary: "完成骨架代码"
@@ -31,11 +27,9 @@ verify-gates:
       log: "/tmp/stub/1-backend-maven-verify.log"
   head: "abc1234"
   dir: "/tmp/stub"
-classify:
-  cause: "environment"
-  summary: "Docker daemon 未运行，Testcontainers 无法启动 MySQL 容器"
+classify: '{"cause":"environment","summary":"Docker daemon 未运行，Testcontainers 无法启动 MySQL 容器"}'
 fixture:
   inputs: { story: "EN-01" }
   expect: cancelled
-  reached: [implement, verify-gates, classify, round, gate, abort-on-exhausted]
+  reached: [implement, verify-gates, classify, classify-parse, round, gate, abort-on-exhausted]
 exec-code: true

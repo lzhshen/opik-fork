@@ -1,8 +1,8 @@
 package com.opik.enterprise.identity.south.adapter;
 
-import com.opik.enterprise.identity.domain.user.PlatformRole;
-import com.opik.enterprise.identity.domain.user.UserStatus;
+import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
@@ -12,33 +12,35 @@ import org.apache.ibatis.annotations.Select;
 @Mapper
 interface UserMapper {
 
-    @Select("SELECT account, name, department, platform_role, status, built_in FROM identity_user"
+    @Select("SELECT account, display_name, department, platform_role, status, built_in FROM identity_user"
             + " WHERE account = #{account}")
-    UserRow findUser(String account);
+    Optional<UserRow> findByAccount(@Param("account") String account);
 
-    @Select("SELECT account FROM identity_session WHERE session_id = #{sessionId}")
-    String findAccountBySession(String sessionId);
+    @Select("SELECT u.account, u.display_name, u.department, u.platform_role, u.status, u.built_in"
+            + " FROM identity_user u"
+            + " JOIN identity_session s ON s.account = u.account WHERE s.id = #{sessionId}")
+    Optional<UserRow> findBySessionId(@Param("sessionId") String sessionId);
 
-    @Select("SELECT session_id, expires_at FROM identity_session WHERE account = #{account}")
-    List<SessionRow> findSessions(String account);
+    @Select("SELECT id, expires_at FROM identity_session WHERE account = #{account}")
+    List<SessionRow> findSessions(@Param("account") String account);
 
-    @Insert("INSERT INTO identity_user (account, name, department, platform_role, status, built_in)"
-            + " VALUES (#{account}, #{name}, #{department}, #{platformRole}, #{status}, #{builtIn})"
-            + " ON DUPLICATE KEY UPDATE name = VALUES(name), department = VALUES(department),"
+    @Insert("INSERT INTO identity_user (account, display_name, department, platform_role, status, built_in, created_at)"
+            + " VALUES (#{account}, #{displayName}, #{department}, #{platformRole}, #{status}, #{builtIn}, NOW(3))"
+            + " ON DUPLICATE KEY UPDATE display_name = VALUES(display_name), department = VALUES(department),"
             + " platform_role = VALUES(platform_role), status = VALUES(status)")
     void upsertUser(UserRow user);
 
     @Delete("DELETE FROM identity_session WHERE account = #{account}")
-    void deleteSessions(String account);
+    void deleteSessions(@Param("account") String account);
 
-    @Insert("INSERT INTO identity_session (session_id, account, expires_at)"
-            + " VALUES (#{session.sessionId}, #{account}, #{session.expiresAt})")
-    void insertSession(@Param("account") String account, @Param("session") SessionRow session);
+    @Insert("INSERT INTO identity_session (id, account, expires_at) VALUES (#{id}, #{account}, #{expiresAt})")
+    void insertSession(@Param("id") String id, @Param("account") String account,
+            @Param("expiresAt") Instant expiresAt);
 
-    record UserRow(String account, String name, String department, PlatformRole platformRole, UserStatus status,
+    record UserRow(String account, String displayName, String department, String platformRole, String status,
             boolean builtIn) {
     }
 
-    record SessionRow(String sessionId, long expiresAt) {
+    record SessionRow(String id, Instant expiresAt) {
     }
 }

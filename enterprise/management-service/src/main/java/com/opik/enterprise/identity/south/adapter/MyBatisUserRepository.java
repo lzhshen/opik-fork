@@ -1,11 +1,11 @@
 package com.opik.enterprise.identity.south.adapter;
 
+import com.opik.enterprise.identity.domain.user.EmployeeProfile;
+import com.opik.enterprise.identity.domain.user.PlatformRole;
 import com.opik.enterprise.identity.domain.user.Session;
 import com.opik.enterprise.identity.domain.user.User;
-import com.opik.enterprise.identity.south.adapter.UserMapper.SessionRow;
-import com.opik.enterprise.identity.south.adapter.UserMapper.UserRow;
+import com.opik.enterprise.identity.domain.user.UserStatus;
 import com.opik.enterprise.identity.south.port.UserRepository;
-import java.time.Instant;
 import java.util.Optional;
 import org.springframework.stereotype.Repository;
 
@@ -20,28 +20,28 @@ class MyBatisUserRepository implements UserRepository {
 
     @Override
     public Optional<User> findByAccount(String account) {
-        return Optional.ofNullable(mapper.findUser(account)).map(this::toUser);
+        return mapper.findByAccount(account).map(this::toUser);
     }
 
     @Override
-    public Optional<User> findBySession(String sessionId) {
-        return Optional.ofNullable(mapper.findAccountBySession(sessionId)).flatMap(this::findByAccount);
+    public Optional<User> findBySessionId(String sessionId) {
+        return mapper.findBySessionId(sessionId).map(this::toUser);
     }
 
     @Override
     public void save(User user) {
-        mapper.upsertUser(new UserRow(user.account(), user.name(), user.department(), user.platformRole(),
-                user.status(), user.builtIn()));
+        EmployeeProfile profile = user.profile();
+        mapper.upsertUser(new UserMapper.UserRow(profile.account(), profile.displayName(), profile.department(),
+                user.platformRole().name(), user.status().name(), user.builtIn()));
         mapper.deleteSessions(user.account());
-        user.sessions().forEach(session -> mapper.insertSession(user.account(),
-                new SessionRow(session.id(), session.expiresAt().toEpochMilli())));
+        user.sessions().forEach(session -> mapper.insertSession(session.id(), user.account(), session.expiresAt()));
     }
 
-    private User toUser(UserRow row) {
-        return User.restore(row.account(), row.name(), row.department(), row.platformRole(), row.status(),
-                row.builtIn(),
+    private User toUser(UserMapper.UserRow row) {
+        return User.of(new EmployeeProfile(row.account(), row.displayName(), row.department()),
+                PlatformRole.valueOf(row.platformRole()), UserStatus.valueOf(row.status()), row.builtIn(),
                 mapper.findSessions(row.account()).stream()
-                        .map(session -> new Session(session.sessionId(), Instant.ofEpochMilli(session.expiresAt())))
+                        .map(session -> new Session(session.id(), session.expiresAt()))
                         .toList());
     }
 }

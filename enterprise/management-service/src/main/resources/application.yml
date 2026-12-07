@@ -31,7 +31,7 @@ enterprise:
     # Optional seed for the local directory, e.g. classpath:directory/sample-employees.csv (dev/test only).
     directory-seed: ${ENTERPRISE_DIRECTORY_SEED:}
     # Accounts that are platform admins from their first sign-in (Q5), comma separated.
-    initial-platform-admins: ${ENTERPRISE_INITIAL_PLATFORM_ADMINS:}
+    initial-platform-admins: ${ENTERPRISE_INITIAL_PLATFORM_ADMINS:${INITIAL_PLATFORM_ADMINS:}}
     session-ttl: ${ENTERPRISE_SESSION_TTL:8h}
     secure-cookies: ${ENTERPRISE_SECURE_COOKIES:false}
     built-in-admin:

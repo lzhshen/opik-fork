@@ -19,4 +19,4 @@
 3. **实现偏差**：看似写了代码，但文案与原型/PRD 原话不符、状态码/边界条件/错误提示偏离规则，或违背 `$ARTIFACTS_DIR/seams.md` 中确认的接缝契约。
 
 每条 `findings` 必须填写 `where`（文件/测试位置）、`spec_ref`（具体 AC 编号或 PRD 原句）、`finding`（偏差说明）。
-次要提示放进 `notes`（非阻塞）。`blocking` 在 `findings` 非空时为 `true`。返回 JSON：`blocking`、`findings`、`notes`。
+次要提示放进 `notes`（非阻塞）。`blocking` 在 `findings` 非空时为 `true`。**必须**将合法 JSON 写入 `$ARTIFACTS_DIR/review/spec.json`（先 `mkdir -p "$ARTIFACTS_DIR/review"`；字段：`blocking` boolean、`findings` 数组每项含 `where`/`spec_ref`/`finding`、`notes` 字符串数组），完成后简短确认即可。

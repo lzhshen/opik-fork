@@ -1,10 +1,15 @@
 package com.opik.enterprise.identity.north.local;
 
 import com.opik.enterprise.identity.domain.user.Principal;
+import com.opik.enterprise.identity.domain.user.Session;
+import com.opik.enterprise.identity.domain.user.SessionToken;
 import com.opik.enterprise.identity.domain.user.User;
 import com.opik.enterprise.identity.domain.user.UserDisabledException;
+import com.opik.enterprise.identity.pl.SessionPrincipal;
+import com.opik.enterprise.identity.pl.SessionTicket;
 import com.opik.enterprise.identity.pl.SignInFailed;
 import com.opik.enterprise.identity.pl.SignedIn;
+import com.opik.enterprise.identity.pl.VerifiedEmployee;
 import com.opik.enterprise.identity.south.port.Authentication;
 import com.opik.enterprise.identity.south.port.BuiltInAdminAuthenticator;
 import com.opik.enterprise.identity.south.port.EmployeeDirectoryPort;
@@ -22,7 +27,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Identity use cases for the browser: sign in through the identity source and tell who a session belongs to. */
+/** Identity use cases for the browser and for the other contexts: sign-in, sessions, and directory search. */
 @Service
 @EnableConfigurationProperties(IdentityProperties.class)
 public class IdentityAppService {
@@ -74,6 +79,22 @@ public class IdentityAppService {
         return openSession(user, now);
     }
 
+    /**
+     * Signs in an employee the identity source has already verified: enrolls them on first sign-in (as platform admin
+     * when the deployment lists them as an initial platform admin) and opens a session.
+     */
+    @Transactional
+    public SessionTicket signIn(VerifiedEmployee employee) {
+        Instant now = clock.instant();
+        User user = users.findByAccount(employee.account())
+                .orElseGet(() -> User.enroll(employee.account(), employee.displayName(), employee.department(),
+                        properties.initialPlatformAdmins().contains(employee.account())));
+        SessionToken token = SessionToken.generate();
+        Session session = user.openSession(token.sessionId(), now, properties.sessionTtl());
+        users.save(user);
+        return new SessionTicket(token.value(), session.expiresAt());
+    }
+
     /** {@code signInAsBuiltInAdmin}: refused when the account is switched off or the password is wrong. */
     @Transactional
     public SignInResult signInAsBuiltInAdmin(String username, String password) {
@@ -99,9 +120,16 @@ public class IdentityAppService {
         if (sessionToken == null || sessionToken.isBlank()) {
             return Optional.empty();
         }
-        String sessionId = SessionTokens.sessionIdOf(sessionToken);
+        String sessionId = new SessionToken(sessionToken).sessionId();
         Instant now = clock.instant();
-        return users.findBySession(sessionId).flatMap(user -> user.principalOf(sessionId, now));
+        return users.findBySessionId(sessionId).flatMap(user -> user.principalOf(sessionId, now));
+    }
+
+    /** Who this session token belongs to; empty when the session is unknown, expired or the account deactivated. */
+    @Transactional(readOnly = true)
+    public Optional<SessionPrincipal> resolveSession(String sessionToken) {
+        return whoAmI(sessionToken)
+                .map(principal -> new SessionPrincipal(principal.account(), principal.platformAdmin()));
     }
 
     /** {@code searchDirectory}: employees matching a name, account or department fragment. */
@@ -110,16 +138,16 @@ public class IdentityAppService {
     }
 
     private SignInResult openSession(User user, Instant now) {
-        String token = SessionTokens.newToken();
+        SessionToken token = SessionToken.generate();
         try {
-            user.openSession(SessionTokens.sessionIdOf(token), now, properties.sessionTtl());
+            user.openSession(token.sessionId(), now, properties.sessionTtl());
         } catch (UserDisabledException e) {
             return refuse(user.account(), SignInResult.Reason.DISABLED, now);
         }
         users.save(user);
         events.publishEvent(new SignedIn(user.account(), user.builtIn(), now));
-        return new SignInResult.SignedIn(token,
-                user.principalOf(SessionTokens.sessionIdOf(token), now).orElseThrow());
+        return new SignInResult.SignedIn(token.value(),
+                user.principalOf(token.sessionId(), now).orElseThrow());
     }
 
     private SignInResult refuse(String account, SignInResult.Reason reason, Instant now) {

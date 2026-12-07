@@ -15,6 +15,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 public record IdentityProperties(@DefaultValue("8h") Duration sessionTtl, Set<String> initialPlatformAdmins) {
 
     public IdentityProperties {
-        initialPlatformAdmins = initialPlatformAdmins == null ? Set.of() : Set.copyOf(initialPlatformAdmins);
+        initialPlatformAdmins = initialPlatformAdmins == null ? Set.of()
+                : Set.copyOf(initialPlatformAdmins.stream().map(String::trim)
+                        .filter(account -> !account.isEmpty()).toList());
     }
 }

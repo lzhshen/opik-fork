@@ -20,6 +20,8 @@ n=$(( $(cat "$count_file" 2>/dev/null || echo 0) + 1 ))
 printf '%s' "$n" > "$count_file"
 dir="$ARTIFACTS/regression/round-$n"
 mkdir -p "$dir"
+# Clear stale per-round agent JSON artifacts so later nodes never read a previous round's verdict.
+rm -f "$ARTIFACTS/classify.json" "$ARTIFACTS/review/standards.json" "$ARTIFACTS/review/spec.json" "$ARTIFACTS/acceptance/result.json"
 
 failed='[]'
 total=0

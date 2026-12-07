@@ -2,7 +2,10 @@ package com.opik.enterprise.identity.domain.user;
 
 import java.time.Instant;
 
-/** One signed-in browser. The id is a digest of the cookie token, never the token itself. */
+/**
+ * A signed-in session. Its id is the SHA-256 digest of the token held in the browser's {@code sessionToken} cookie;
+ * the token itself is never stored.
+ */
 public record Session(String id, Instant expiresAt) {
 
     public boolean isAlive(Instant now) {

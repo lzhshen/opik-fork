@@ -25,4 +25,4 @@
 
 把完整逐条验收报告写入 `$ARTIFACTS_DIR/acceptance/acceptance-report.md`（每轮覆盖），包含汇总表：`| AC 编号 | 场景 | 验证方式 | 结论 | 证据/原因 |`。
 
-返回 JSON：`ui_touched`、`passed`、`unverified`、`failed`（每项含 `id` 和 `reason`）、`summary`。
+**必须**同时将合法 JSON 写入 `$ARTIFACTS_DIR/acceptance/result.json`（字段：`ui_touched` boolean、`passed` integer、`unverified` integer、`failed` 数组每项含 `id` 和 `reason`、`summary` 字符串），完成后简短确认即可。

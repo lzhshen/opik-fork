@@ -23,4 +23,4 @@
    - 结合 `ready_frontier` 列出当前解锁的下一批可开工故事或下一个波次命令；
    - 若存在失败子故事，写出对应的 `archon workflow resume <run-id>` 或重跑命令。
 
-返回 JSON：`wave`（integer）、`completed_count`（成功交付的子故事数）、`failed_count`（失败子故事数）、`summary`（一句中文总结）。
+完成后在回复中输出一句中文总结即可。

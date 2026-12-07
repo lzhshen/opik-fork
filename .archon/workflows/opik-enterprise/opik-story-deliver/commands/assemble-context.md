@@ -40,8 +40,8 @@
 ### 3. `$ARTIFACTS_DIR/seams.md`
 - 按 `codebase-design` 的**深模块与接缝（Seam）**原则，列出本故事的公开测试接缝（每条写清：测什么、不测什么、替换哪个南向替身）。若关联 Issue 评论中已拍板接缝，直接采用。
 
-## 校验与返回 JSON
+## 校验与写入结果 JSON
 
 - 若 Gherkin 存在无法验证的致命矛盾，或仓库缺少必须的前置代码骨架，设 `ok: false` 并在 `question` 中用中文写明原因。
 - 正常可进入 TDD 时，设 `ok: true`，`question` 为空串。
-- 返回 `ok`、`criteria_count`、`seams_summary`（3–6 行精炼摘要）、`question`。
+- **必须**将合法 JSON 写入 `$ARTIFACTS_DIR/context.json`（字段：`ok` boolean、`criteria_count` integer、`seams_summary` 3–6 行精炼摘要字符串、`question` 字符串），完成后简短确认即可。

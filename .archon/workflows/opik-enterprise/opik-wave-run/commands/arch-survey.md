@@ -20,4 +20,4 @@
 - 收益（Leverage & Locality、测试如何变简单）
 - 末尾给出 **Top Recommendation**（下一个里程碑开工前最值得先处理的一项）。
 
-返回 JSON：`candidates_count`（integer）与 `top_recommendation`（一句话中文，无候选项时写「结构健康，无需重构」）。
+完成后在回复中给出简短结论（候选项数与 Top Recommendation）即可。

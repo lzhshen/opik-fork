@@ -7,24 +7,23 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Someone enrolled in the management service: an employee after their first sign-in, or the built-in admin account.
- * Sessions live inside the aggregate so that "a disabled user has no live session" holds without coordination.
+ * The user aggregate: someone enrolled in the management service (an employee after their first sign-in, or the
+ * built-in admin account), with their platform role, account status and sessions together so that "disabled or
+ * deactivated means signed out" holds inside one aggregate without coordination.
  */
 public final class User {
 
-    private final String account;
-    private final String name;
-    private final String department;
+    static final Duration SESSION_LIFETIME = Duration.ofHours(12);
+
+    private final EmployeeProfile profile;
     private final PlatformRole platformRole;
     private final UserStatus status;
     private final boolean builtIn;
     private final List<Session> sessions;
 
-    private User(String account, String name, String department, PlatformRole platformRole, UserStatus status,
-            boolean builtIn, List<Session> sessions) {
-        this.account = account;
-        this.name = name;
-        this.department = department;
+    private User(EmployeeProfile profile, PlatformRole platformRole, UserStatus status, boolean builtIn,
+            List<Session> sessions) {
+        this.profile = profile;
         this.platformRole = platformRole;
         this.status = status;
         this.builtIn = builtIn;
@@ -32,25 +31,44 @@ public final class User {
     }
 
     /** First successful sign-in of an employee; people on the initial admin list start as platform admins (Q5). */
-    public static User enroll(String account, String name, String department, boolean initialPlatformAdmin) {
-        return new User(account, name, department,
+    public static User enroll(EmployeeProfile profile, boolean initialPlatformAdmin) {
+        return new User(profile,
                 initialPlatformAdmin ? PlatformRole.PLATFORM_ADMIN : PlatformRole.MEMBER,
                 UserStatus.ACTIVE, false, List.of());
     }
 
+    /** First successful sign-in of an employee; people on the initial admin list start as platform admins (Q5). */
+    public static User enroll(String account, String name, String department, boolean initialPlatformAdmin) {
+        return enroll(new EmployeeProfile(account, name, department), initialPlatformAdmin);
+    }
+
     /** The deployment's emergency account: not an employee, always a platform admin (rule 5, Q5). */
     public static User builtInAdmin(String account) {
-        return new User(account, account, "", PlatformRole.PLATFORM_ADMIN, UserStatus.ACTIVE, true, List.of());
+        return new User(new EmployeeProfile(account, account, ""), PlatformRole.PLATFORM_ADMIN, UserStatus.ACTIVE,
+                true, List.of());
+    }
+
+    /** Rebuilds a stored user. */
+    public static User of(EmployeeProfile profile, PlatformRole platformRole, UserStatus status,
+            List<Session> sessions) {
+        return of(profile, platformRole, status, false, sessions);
+    }
+
+    /** Rebuilds a stored user, including the built-in admin marker. */
+    public static User of(EmployeeProfile profile, PlatformRole platformRole, UserStatus status, boolean builtIn,
+            List<Session> sessions) {
+        return new User(profile, platformRole, status, builtIn, sessions);
     }
 
     public static User restore(String account, String name, String department, PlatformRole platformRole,
             UserStatus status, boolean builtIn, List<Session> sessions) {
-        return new User(account, name, department, platformRole, status, builtIn, sessions);
+        return of(new EmployeeProfile(account, name, department), platformRole, status, builtIn, sessions);
     }
 
+    /** Opens a session with the given lifetime; an inactive account cannot sign in. */
     public Session openSession(String sessionId, Instant now, Duration ttl) {
-        if (status == UserStatus.DISABLED) {
-            throw new UserDisabledException(account);
+        if (status != UserStatus.ACTIVE) {
+            throw new UserDisabledException(account());
         }
         sessions.removeIf(session -> !session.isAlive(now));
         Session session = new Session(sessionId, now.plus(ttl));
@@ -58,31 +76,41 @@ public final class User {
         return session;
     }
 
+    /** Opens a session for the token the browser will carry using the default lifetime. */
+    public Session openSession(SessionToken token, Instant now) {
+        return openSession(token.sessionId(), now, SESSION_LIFETIME);
+    }
+
     public void closeSession(String sessionId) {
         sessions.removeIf(session -> session.id().equals(sessionId));
     }
 
-    /** Who this session stands for right now; empty when it is unknown, expired, or the user is disabled. */
+    /** Who this session stands for right now; empty when unknown, expired, or the account is not active. */
     public Optional<Principal> principalOf(String sessionId, Instant now) {
-        if (status == UserStatus.DISABLED) {
+        if (status != UserStatus.ACTIVE) {
             return Optional.empty();
         }
         return sessions.stream()
                 .filter(session -> session.id().equals(sessionId) && session.isAlive(now))
                 .findFirst()
-                .map(session -> new Principal(account, name, department, platformRole));
+                .map(session -> new Principal(profile.account(), profile.displayName(), profile.department(),
+                        platformRole));
     }
 
     public String account() {
-        return account;
+        return profile.account();
     }
 
     public String name() {
-        return name;
+        return profile.displayName();
     }
 
     public String department() {
-        return department;
+        return profile.department();
+    }
+
+    public EmployeeProfile profile() {
+        return profile;
     }
 
     public PlatformRole platformRole() {
