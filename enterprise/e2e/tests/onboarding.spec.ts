@@ -1,7 +1,8 @@
 import { type Browser, type BrowserContext, type Page, expect, test } from "@playwright/test";
 
 import { AGENT_CHAT, SEARCH_TEAM, resetOnboardingFixture } from "../lib/onboarding";
-import { opik, signedInAs } from "../lib/people";
+import { CS, RD, opik, signedInAs } from "../lib/people";
+import { expectNoProjects } from "../lib/stack";
 
 // US-ACC-01 · 场景一「新项目组入驻」 on the real stack: Opik's frontend with the enterprise plugin, Opik's backend
 // calling back the real management service, real MySQL/ClickHouse. Only the identity source is the local stub.
@@ -138,5 +139,30 @@ test.describe("US-ACC-01 AC-1 from creating the workspace to working in Opik's o
     expect([401, 403]).toContain(refused.status());
     const left = await opik((await as(browser, "gao.peng")).request, SEARCH_TEAM).get(`/projects?name=${name}`);
     expect(((await left.json()).content ?? []).length).toBe(0);
+  });
+});
+
+// AC-2 · 别的项目组看不到这个工作区
+test.describe("US-ACC-01 AC-2 another team cannot see rd-search-team", () => {
+  test("李娜's workspace switcher does not offer rd-search-team", async ({ browser }) => {
+    const page = await pageOf(await as(browser, "li.na"));
+    await page.goto(`/${RD}/overview`);
+
+    await page.getByRole("button", { name: "切换工作区" }).click();
+    const menu = page.getByRole("menu");
+    await expect(menu.getByRole("menuitem", { name: RD })).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: CS })).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: SEARCH_TEAM })).toHaveCount(0);
+    await page.close();
+  });
+
+  test("李娜 asking Opik for rd-search-team's projects directly is refused and gets none", async ({ browser }) => {
+    const response = await opik((await as(browser, "li.na")).request, SEARCH_TEAM).get("/projects");
+
+    // GET /v1/private/projects is on Opik's public-read list: refused for a non-member, Opik asks the management
+    // service for the workspace id as a public read, is answered 400 and refuses with 400 (opik-permission-mapping.md
+    // 「公开可见」回退的返回码, measured in EN-01). Any of these is a refusal; what matters is that no project comes back.
+    expect([400, 401, 403]).toContain(response.status());
+    await expectNoProjects(response);
   });
 });
