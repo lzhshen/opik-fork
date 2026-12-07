@@ -3,8 +3,10 @@ package com.opik.enterprise.workspace.north.remote;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opik.enterprise.shared.Operator;
 import com.opik.enterprise.shared.PlatformAdminOnly;
+import com.opik.enterprise.shared.WorkspaceMemberOnly;
 import com.opik.enterprise.workspace.domain.Requirement;
 import com.opik.enterprise.workspace.north.local.AccessAppService;
+import com.opik.enterprise.workspace.pl.CallbackAuthorization;
 import com.opik.enterprise.workspace.pl.OperationAuthorization;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
@@ -16,6 +18,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
+import org.springframework.web.servlet.HandlerMapping;
 
 /**
  * {@code authorizeOperation} at the entry of every module: reads the identity an entry point declares with the
@@ -37,7 +40,14 @@ class OperationAuthorizationInterceptor implements HandlerInterceptor {
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)
             throws IOException {
-        if (!(handler instanceof HandlerMethod method) || !declaresPlatformAdminOnly(method)) {
+        if (!(handler instanceof HandlerMethod method)) {
+            return true;
+        }
+        WorkspaceMemberOnly memberOnly = method.getMethodAnnotation(WorkspaceMemberOnly.class);
+        if (memberOnly != null) {
+            return authorizeWorkspaceMember(request, response, memberOnly.value());
+        }
+        if (!declaresPlatformAdminOnly(method)) {
             return true;
         }
         OperationAuthorization authorization = access.authorizeOperation(sessionToken(request),
@@ -51,6 +61,22 @@ class OperationAuthorizationInterceptor implements HandlerInterceptor {
             case UNAUTHENTICATED -> refuse(response, HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "Not authenticated");
             case FORBIDDEN -> refuse(response, HttpStatus.FORBIDDEN, "PLATFORM_ADMIN_ONLY",
                     "Only platform admins can do this");
+        };
+    }
+
+    private boolean authorizeWorkspaceMember(HttpServletRequest request, HttpServletResponse response,
+            String pathVariable) throws IOException {
+        @SuppressWarnings("unchecked")
+        Map<String, String> variables = (Map<String, String>) request.getAttribute(
+                HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE);
+        String workspaceName = variables == null ? null : variables.get(pathVariable);
+        CallbackAuthorization authorization = access.authorizeSession(sessionToken(request), workspaceName,
+                Requirement.member());
+        return switch (authorization.outcome()) {
+            case ALLOWED -> true;
+            case UNAUTHENTICATED -> refuse(response, HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "Not authenticated");
+            case FORBIDDEN -> refuse(response, HttpStatus.FORBIDDEN, "WORKSPACE_MEMBER_ONLY",
+                    "Only members of this workspace can do this");
         };
     }
 
