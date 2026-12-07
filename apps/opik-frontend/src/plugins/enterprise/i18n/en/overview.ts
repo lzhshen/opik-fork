@@ -28,7 +28,8 @@ const overview: Record<keyof typeof zh, string> = {
   manageServiceAccounts: "Manage service accounts →",
   toDo: "To do",
   inReview: "In review",
-  pendingApplications: "{count} service account request(s) waiting for a platform admin: {names}",
+  pendingApplications:
+    "{count} service account request(s) waiting for a platform admin: {names}",
   view: "View",
   namesSeparator: ", ",
   note: "Note",

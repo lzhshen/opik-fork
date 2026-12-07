@@ -446,7 +446,8 @@ const managerSignedIn = (
   fakeEnterpriseApi({
     "/enterprise-api/auth/me": { status: 200, body: principal },
     "/enterprise-api/workspaces/mine": myWorkspaces(RD),
-    [`/enterprise-api/workspaces/${RD}/my-permissions`]: myPermissions("Manage"),
+    [`/enterprise-api/workspaces/${RD}/my-permissions`]:
+      myPermissions("Manage"),
     [`/enterprise-api/workspaces/${RD}/summary`]: {
       status: 200,
       body: { ...RD_SUMMARY, memberCount: members.length },
@@ -498,7 +499,11 @@ describe("US-OVW-02 AC-1: what a manager sees beyond other members", () => {
           .getAllByRole("row")
           .slice(1)
           .map((row) => within(row).getAllByRole("cell")[0].textContent),
-      ).toEqual(["support-agent-prod", "ci-regression-eval", "rag-search-prompts"]),
+      ).toEqual([
+        "support-agent-prod",
+        "ci-regression-eval",
+        "rag-search-prompts",
+      ]),
     );
     expect(
       within(serviceAccounts)
@@ -679,7 +684,8 @@ describe("US-OVW-02 AC-5: other members see none of it", () => {
       const fetchSpy = fakeEnterpriseApi({
         "/enterprise-api/auth/me": { status: 200, body: principal },
         "/enterprise-api/workspaces/mine": myWorkspaces(RD),
-        [`/enterprise-api/workspaces/${RD}/my-permissions`]: myPermissions(role),
+        [`/enterprise-api/workspaces/${RD}/my-permissions`]:
+          myPermissions(role),
         [`/enterprise-api/workspaces/${RD}/summary`]: {
           status: 200,
           body: RD_SUMMARY,
