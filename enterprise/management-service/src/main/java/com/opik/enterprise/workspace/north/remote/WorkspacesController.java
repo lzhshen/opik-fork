@@ -13,13 +13,17 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** The admin console's workspaces (US-WS-01): the list and creating one. Platform admins only. */
+/**
+ * The admin console's workspaces: the list and creating one (US-WS-01), appointing a manager (US-WS-02). Platform
+ * admins only.
+ */
 @RestController
 @PlatformAdminOnly
 class WorkspacesController {
@@ -40,6 +44,12 @@ class WorkspacesController {
     WorkspaceSummary create(@RequestAttribute(Operator.REQUEST_ATTRIBUTE) Operator operator,
             @RequestBody CreateWorkspaceRequest request) {
         return workspaces.createWorkspace(operator.account(), request.name(), request.firstManagerAccount());
+    }
+
+    @PostMapping("/enterprise-api/workspaces/{workspaceName}/managers")
+    WorkspaceSummary assignManager(@RequestAttribute(Operator.REQUEST_ATTRIBUTE) Operator operator,
+            @PathVariable String workspaceName, @RequestBody AssignManagerRequest request) {
+        return workspaces.assignManager(operator.account(), workspaceName, request.account());
     }
 
     @ExceptionHandler(InvalidWorkspaceNameException.class)
@@ -72,6 +82,10 @@ class WorkspacesController {
 
     /** {@code code} tells the page which message to show in the person's language. */
     record ErrorResponse(String code, String message) {
+    }
+
+    /** The account of the person to appoint. */
+    record AssignManagerRequest(String account) {
     }
 
     /** {@code firstManagerAccount} may be left out: a workspace can be created without a manager. */

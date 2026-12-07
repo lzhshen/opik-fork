@@ -1,0 +1,108 @@
+package com.opik.enterprise.workspace.north.remote;
+
+import static com.opik.enterprise.workspace.north.remote.WorkspacesTest.WORKSPACES;
+import static com.opik.enterprise.workspace.north.remote.WorkspacesTest.as;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.opik.enterprise.MySqlTestcontainer;
+import com.opik.enterprise.identity.north.local.IdentityAppService;
+import com.opik.enterprise.workspace.pl.ManagerAssigned;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+/**
+ * US-WS-02 through {@code POST /enterprise-api/workspaces/{workspaceName}/managers} ({@code assignManager}): a
+ * platform admin appoints a manager. Real MySQL with fixtures.md data plus rd-search-team, created for the acceptance
+ * without a manager; people sign in like a real login.
+ */
+@SpringBootTest(properties = "enterprise.identity.initial-platform-admins=zhang.wei")
+@AutoConfigureMockMvc
+@Import(MySqlTestcontainer.class)
+@RecordApplicationEvents
+class AssignManagerTest {
+
+    static final String SEARCH = "rd-search-team";
+
+    @Autowired
+    MockMvc mockMvc;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Autowired
+    IdentityAppService identity;
+
+    @Autowired
+    ApplicationEvents events;
+
+    AccessFixtures fixtures;
+
+    @BeforeEach
+    void seed() {
+        // One Spring context shares the schema: start every case from fixtures.md as written.
+        jdbc.update("DELETE FROM workspace_member");
+        jdbc.update("DELETE FROM workspace");
+        fixtures = new AccessFixtures(jdbc, identity);
+        fixtures.seedWorkspaces();
+        fixtures.workspace(SEARCH, "ACTIVE", "2026-12-07 08:00:00");
+    }
+
+    @Test
+    void ac1SomeoneWhoIsNotAMemberJoinsTheWorkspaceWithoutAManagerAsItsManager() throws Exception {
+        String zhangWei = fixtures.signIn("zhang.wei");
+
+        mockMvc.perform(as(zhangWei, assign(SEARCH, "gao.peng")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value(SEARCH))
+                .andExpect(jsonPath("$.managers.length()").value(1))
+                .andExpect(jsonPath("$.managers[0].account").value("gao.peng"))
+                .andExpect(jsonPath("$.managers[0].name").value("高鹏"))
+                .andExpect(jsonPath("$.memberCount").value(1));
+
+        assertThat(roleOf(SEARCH, "gao.peng")).isEqualTo("manage");
+        mockMvc.perform(as(zhangWei, get(WORKSPACES)))
+                .andExpect(jsonPath("$[3].name").value(SEARCH))
+                .andExpect(jsonPath("$[3].managers[*].name").value(org.hamcrest.Matchers.contains("高鹏")));
+        assertThat(events.stream(ManagerAssigned.class)).singleElement().satisfies(assigned -> {
+            assertThat(assigned.workspaceId()).isEqualTo(fixtures.workspaceId(SEARCH));
+            assertThat(assigned.workspaceName()).isEqualTo(SEARCH);
+            assertThat(assigned.managerAccount()).isEqualTo("gao.peng");
+            assertThat(assigned.previousRoleId()).isNull();
+            assertThat(assigned.operatorAccount()).isEqualTo("zhang.wei");
+            assertThat(assigned.occurredAt()).isNotNull();
+        });
+    }
+
+    /** {@code POST /enterprise-api/workspaces/{workspaceName}/managers} with {@code {"account": ...}}. */
+    static MockHttpServletRequestBuilder assign(String workspace, String account) {
+        return post(WORKSPACES + "/" + workspace + "/managers").contentType(MediaType.APPLICATION_JSON)
+                .content(account == null ? "{}" : "{\"account\":\"" + account + "\"}");
+    }
+
+    String roleOf(String workspace, String account) {
+        List<String> roles = jdbc.queryForList("SELECT m.role_id FROM workspace_member m JOIN workspace w"
+                + " ON w.id = m.workspace_id WHERE w.name = ? AND m.account = ?", String.class, workspace, account);
+        return roles.isEmpty() ? null : roles.get(0);
+    }
+
+    List<Map<String, Object>> memberRows() {
+        return jdbc.queryForList("SELECT workspace_id, account, role_id, joined_at FROM workspace_member"
+                + " ORDER BY workspace_id, account");
+    }
+}

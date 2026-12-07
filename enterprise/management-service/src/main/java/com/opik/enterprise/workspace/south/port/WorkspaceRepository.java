@@ -1,5 +1,6 @@
 package com.opik.enterprise.workspace.south.port;
 
+import com.opik.enterprise.workspace.domain.workspace.Membership;
 import com.opik.enterprise.workspace.domain.workspace.Workspace;
 import com.opik.enterprise.workspace.domain.workspace.WorkspaceName;
 import java.util.List;
@@ -19,6 +20,12 @@ public interface WorkspaceRepository {
      * @throws WorkspaceNameTakenException when another workspace got the name first (the unique index)
      */
     void add(Workspace workspace);
+
+    /**
+     * Stores one person's membership of a workspace: adds it when they are not a member yet, otherwise changes their
+     * role and keeps the moment they joined.
+     */
+    void saveMember(String workspaceId, Membership member);
 
     /** Every workspace that is not archived, oldest first (ties by name). */
     List<WorkspaceName> findUsableNames();
