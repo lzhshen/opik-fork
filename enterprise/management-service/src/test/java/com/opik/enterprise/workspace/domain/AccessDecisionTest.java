@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.opik.enterprise.workspace.domain.role.Permission;
 import com.opik.enterprise.workspace.domain.role.Role;
+import com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccount;
+import com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccountRole;
+import com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccountStatus;
 import com.opik.enterprise.workspace.domain.workspace.Membership;
 import com.opik.enterprise.workspace.domain.workspace.Workspace;
 import com.opik.enterprise.workspace.domain.workspace.WorkspaceName;
@@ -149,6 +152,59 @@ class AccessDecisionTest {
 
         assertThat(accessDecision.decide(subject, Requirement.platformAdmin(), Optional.empty()).outcome())
                 .isEqualTo(expected);
+    }
+
+    private static final ServiceAccount CI_REGRESSION_EVAL = ServiceAccount.of("sa-ci", "id-rd-agent-platform",
+            "ci-regression-eval", ServiceAccountRole.WRITE, "CI", ServiceAccountStatus.ACTIVE, "li.na", JOINED,
+            List.of());
+    private static final ServiceAccount SUPPORT_AGENT_PROD = ServiceAccount.of("sa-support", "id-rd-agent-platform",
+            "support-agent-prod", ServiceAccountRole.READ, "support", ServiceAccountStatus.ACTIVE, "li.na", JOINED,
+            List.of());
+
+    @ParameterizedTest(name = "US-SA-04 AC-1: the key of {0} in {1} asking for {2} -> {3}")
+    @CsvSource({
+            "ci-regression-eval, rd-agent-platform, EXPERIMENT_CREATE,    ALLOWED",
+            "ci-regression-eval, rd-agent-platform, TRACE_SPAN_THREAD_LOG, ALLOWED",
+            "support-agent-prod, rd-agent-platform, PROMPT_VIEW,          ALLOWED",
+            "support-agent-prod, rd-agent-platform, TRACE_SPAN_THREAD_LOG, FORBIDDEN",
+            "support-agent-prod, rd-agent-platform, PROMPT_CREATE,        FORBIDDEN",
+            "ci-regression-eval, cs-chatbot,        PROJECT_DATA_VIEW,    FORBIDDEN",
+            "ci-regression-eval, rd-agent-platform, AI_PROVIDER_UPDATE,   FORBIDDEN"})
+    void serviceAccountKeyIsAllowedOnlyInItsWorkspaceAndByItsRole(String serviceAccount, String workspace,
+            Permission permission, Decision.Outcome expected) {
+        ServiceAccount holder = serviceAccount.equals("ci-regression-eval") ? CI_REGRESSION_EVAL : SUPPORT_AGENT_PROD;
+
+        assertThat(decide(Subject.serviceAccount(holder), Requirement.permissions(Set.of(permission)), workspace)
+                .outcome()).isEqualTo(expected);
+    }
+
+    @Test
+    void serviceAccountKeyIsNeverAPlatformAdminNorPassesAnUnrecognisedRequest() {
+        Subject key = Subject.serviceAccount(CI_REGRESSION_EVAL);
+
+        assertThat(accessDecision.decide(key, Requirement.platformAdmin(), Optional.empty()).outcome())
+                .isEqualTo(Decision.Outcome.FORBIDDEN);
+        assertThat(decide(key, Requirement.unrecognized(), "rd-agent-platform").outcome())
+                .isEqualTo(Decision.Outcome.FORBIDDEN);
+        assertThat(decide(key, Requirement.member(), "rd-agent-platform").outcome())
+                .as("a read that names no permission, in its own workspace").isEqualTo(Decision.Outcome.ALLOWED);
+        assertThat(decide(key, Requirement.member(), "cs-chatbot").outcome())
+                .as("the same read in another workspace").isEqualTo(Decision.Outcome.FORBIDDEN);
+    }
+
+    @Test
+    void serviceAccountKeyIsRefusedInItsOwnWorkspaceOnceArchived() {
+        Workspace archived = workspace("rd-agent-platform", WorkspaceStatus.ARCHIVED);
+
+        assertThat(accessDecision.decide(Subject.serviceAccount(SUPPORT_AGENT_PROD),
+                Requirement.permissions(Set.of(Permission.PROMPT_VIEW)), Optional.of(archived)).outcome())
+                .isEqualTo(Decision.Outcome.FORBIDDEN);
+    }
+
+    @Test
+    void serviceAccountActsUnderItsOwnName() {
+        assertThat(Subject.serviceAccount(CI_REGRESSION_EVAL).account()).isEqualTo("ci-regression-eval");
+        assertThat(Subject.serviceAccount(CI_REGRESSION_EVAL).countsAsManager()).isFalse();
     }
 
     private Decision decide(Subject subject, Requirement requirement, String workspace) {

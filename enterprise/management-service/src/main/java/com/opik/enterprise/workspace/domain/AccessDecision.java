@@ -2,6 +2,7 @@ package com.opik.enterprise.workspace.domain;
 
 import com.opik.enterprise.workspace.domain.role.PermissionSet;
 import com.opik.enterprise.workspace.domain.role.Role;
+import com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccount;
 import com.opik.enterprise.workspace.domain.workspace.Workspace;
 import com.opik.enterprise.workspace.south.port.RoleRepository;
 import java.util.Optional;
@@ -50,8 +51,8 @@ public final class AccessDecision {
 
     /**
      * The role this subject acts with in this workspace; empty when they have no access to it at all. A platform
-     * admin borrows Manage in every unarchived workspace without being a member; an archived workspace is closed to
-     * everyone.
+     * admin borrows Manage in every unarchived workspace without being a member; a service account's key holds its
+     * Read or Write role in its own workspace only; an archived workspace is closed to everyone.
      */
     public Optional<Role> roleOf(Subject subject, Workspace workspace) {
         if (!subject.isAuthenticated() || !workspace.isUsable()) {
@@ -59,6 +60,12 @@ public final class AccessDecision {
         }
         if (subject.countsAsManager()) {
             return roles.findById(Role.MANAGE_ID);
+        }
+        if (subject.serviceAccount().isPresent()) {
+            ServiceAccount holder = subject.serviceAccount().get();
+            return holder.workspaceId().equals(workspace.id())
+                    ? roles.findById(holder.role().roleId())
+                    : Optional.empty();
         }
         return workspace.roleOf(subject.account()).flatMap(roles::findById);
     }

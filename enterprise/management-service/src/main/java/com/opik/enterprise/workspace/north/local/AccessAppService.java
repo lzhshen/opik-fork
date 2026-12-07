@@ -4,13 +4,21 @@ import com.opik.enterprise.workspace.domain.AccessDecision;
 import com.opik.enterprise.workspace.domain.Decision;
 import com.opik.enterprise.workspace.domain.Requirement;
 import com.opik.enterprise.workspace.domain.Subject;
+import com.opik.enterprise.workspace.domain.serviceaccount.ApiKey;
+import com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccount;
 import com.opik.enterprise.workspace.domain.workspace.Workspace;
 import com.opik.enterprise.workspace.pl.OperationAuthorization;
-import com.opik.enterprise.workspace.pl.SessionAuthorization;
+import com.opik.enterprise.workspace.pl.CallbackAuthorization;
 import com.opik.enterprise.workspace.south.port.RoleRepository;
+import com.opik.enterprise.workspace.south.port.ServiceAccountRepository;
 import com.opik.enterprise.workspace.south.port.SessionResolver;
 import com.opik.enterprise.workspace.south.port.WorkspaceRepository;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,30 +26,69 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AccessAppService {
 
+    private static final Logger log = LoggerFactory.getLogger(AccessAppService.class);
+    /** "Last used" is kept to the minute (design §3.2.3), so a key's use is written at most once a minute. */
+    private static final Duration LAST_USED_PRECISION = Duration.ofMinutes(1);
+
     private final SessionResolver sessions;
     private final WorkspaceRepository workspaces;
+    private final ServiceAccountRepository serviceAccounts;
     private final AccessDecision accessDecision;
+    private final Clock clock;
 
-    AccessAppService(SessionResolver sessions, WorkspaceRepository workspaces, RoleRepository roles) {
+    AccessAppService(SessionResolver sessions, WorkspaceRepository workspaces, ServiceAccountRepository serviceAccounts,
+            RoleRepository roles, Clock clock) {
         this.sessions = sessions;
         this.workspaces = workspaces;
+        this.serviceAccounts = serviceAccounts;
         this.accessDecision = new AccessDecision(roles);
+        this.clock = clock;
     }
 
     /** Opik's session callback: may the holder of this session make a request needing this, in this workspace. */
     @Transactional(readOnly = true)
-    public SessionAuthorization authorizeSession(String sessionToken, String workspaceName, Requirement requirement) {
-        Subject subject = sessions.resolve(sessionToken);
+    public CallbackAuthorization authorizeSession(String sessionToken, String workspaceName, Requirement requirement) {
+        return authorize(sessions.resolve(sessionToken), workspaceName, requirement);
+    }
+
+    /**
+     * Opik's API-key callback: may the holder of this key make a request needing this, in this workspace. Only a key
+     * of a service account in effect counts; it acts under the service account's name. Never leaves this context.
+     */
+    public CallbackAuthorization authorizeApiKey(String secret, String workspaceName, Requirement requirement) {
+        Optional<ServiceAccount> holder = secret == null || secret.isBlank()
+                ? Optional.empty()
+                : serviceAccounts.findByKeyDigest(ApiKey.digestOf(secret));
+        Optional<ApiKey> key = holder.flatMap(serviceAccount -> serviceAccount.keyFor(secret));
+        Subject subject = key.isPresent() ? Subject.serviceAccount(holder.get()) : Subject.unauthenticated();
+        CallbackAuthorization authorization = authorize(subject, workspaceName, requirement);
+        if (authorization.outcome() == CallbackAuthorization.Outcome.ALLOWED) {
+            recordUse(key.get());
+        }
+        return authorization;
+    }
+
+    /** Only a statistic: failing to write it is logged and never holds up the application's call. */
+    private void recordUse(ApiKey key) {
+        Instant now = clock.instant();
+        try {
+            serviceAccounts.recordKeyUsed(key.id(), now, now.minus(LAST_USED_PRECISION));
+        } catch (RuntimeException e) {
+            log.warn("Could not record the last use of key {}", key.prefix(), e);
+        }
+    }
+
+    private CallbackAuthorization authorize(Subject subject, String workspaceName, Requirement requirement) {
         Optional<Workspace> workspace = subject.isAuthenticated() && workspaceName != null
                 ? workspaces.findByName(workspaceName)
                 : Optional.empty();
         Decision decision = accessDecision.decide(subject, requirement, workspace);
         return switch (decision.outcome()) {
-            case ALLOWED -> new SessionAuthorization(SessionAuthorization.Outcome.ALLOWED, subject.account(),
+            case ALLOWED -> new CallbackAuthorization(CallbackAuthorization.Outcome.ALLOWED, subject.account(),
                     workspace.orElseThrow().id(), workspace.orElseThrow().name().value(), decision.reason());
-            case UNAUTHENTICATED -> new SessionAuthorization(SessionAuthorization.Outcome.UNAUTHENTICATED, null, null,
+            case UNAUTHENTICATED -> new CallbackAuthorization(CallbackAuthorization.Outcome.UNAUTHENTICATED, null, null,
                     null, decision.reason());
-            case FORBIDDEN -> new SessionAuthorization(SessionAuthorization.Outcome.FORBIDDEN, null, null, null,
+            case FORBIDDEN -> new CallbackAuthorization(CallbackAuthorization.Outcome.FORBIDDEN, null, null, null,
                     decision.reason());
         };
     }

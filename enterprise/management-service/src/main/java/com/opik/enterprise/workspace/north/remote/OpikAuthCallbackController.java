@@ -1,8 +1,9 @@
 package com.opik.enterprise.workspace.north.remote;
 
 import com.opik.enterprise.workspace.north.local.AccessAppService;
-import com.opik.enterprise.workspace.pl.SessionAuthorization;
+import com.opik.enterprise.workspace.pl.CallbackAuthorization;
 import java.util.List;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -10,15 +11,15 @@ import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Entry points Opik's backend calls back on every request (CAP-OPIK-AUTH; Opik's {@code RemoteAuthService}).
  * <p>
- * The session callback is answered by the access decision. The API-key callback stays closed until service accounts
- * exist (US-SA-04). The workspace-id lookup is answered 400 rather than with an id, because answering it would let
- * Opik serve its PUBLIC_ENDPOINTS (e.g. {@code GET /v1/private/projects}) with {@code Visibility.PUBLIC}
- * (opik-permission-mapping.md §8).
+ * Both the session callback and the API-key callback are answered by the access decision. The workspace-id lookup
+ * is answered 400 rather than with an id, because answering it would let Opik serve its PUBLIC_ENDPOINTS (e.g.
+ * {@code GET /v1/private/projects}) with {@code Visibility.PUBLIC} (opik-permission-mapping.md §8).
  */
 @RestController
 class OpikAuthCallbackController {
@@ -35,8 +36,21 @@ class OpikAuthCallbackController {
             @CookieValue(name = "sessionToken", required = false) String sessionToken,
             @RequestBody(required = false) OpikAuthRequest request) {
         OpikAuthRequest callback = request == null ? new OpikAuthRequest(null, null, null) : request;
-        SessionAuthorization authorization = access.authorizeSession(sessionToken, callback.workspaceName(),
-                translator.translate(callback.path(), callback.requiredPermissionsOrEmpty()));
+        return answer(access.authorizeSession(sessionToken, callback.workspaceName(),
+                translator.translate(callback.path(), callback.requiredPermissionsOrEmpty())));
+    }
+
+    /** Opik forwards the caller's {@code Authorization} header as is: the service account key. */
+    @PostMapping("/opik/auth")
+    ResponseEntity<?> authenticateApiKey(
+            @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String apiKey,
+            @RequestBody(required = false) OpikAuthRequest request) {
+        OpikAuthRequest callback = request == null ? new OpikAuthRequest(null, null, null) : request;
+        return answer(access.authorizeApiKey(apiKey, callback.workspaceName(),
+                translator.translate(callback.path(), callback.requiredPermissionsOrEmpty())));
+    }
+
+    private static ResponseEntity<?> answer(CallbackAuthorization authorization) {
         return switch (authorization.outcome()) {
             case ALLOWED -> ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON)
                     .body(new OpikAuthResponse(authorization.account(), authorization.workspaceId(),
@@ -44,11 +58,6 @@ class OpikAuthCallbackController {
             case UNAUTHENTICATED -> refuse(HttpStatus.UNAUTHORIZED, "Not authenticated");
             case FORBIDDEN -> refuse(HttpStatus.FORBIDDEN, "Not allowed to access this workspace resource");
         };
-    }
-
-    @PostMapping("/opik/auth")
-    ResponseEntity<OpikErrorResponse> authenticateApiKey() {
-        return refuse(HttpStatus.UNAUTHORIZED, "Not authenticated");
     }
 
     @GetMapping("/workspaces/workspace-id")

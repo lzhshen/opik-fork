@@ -9,6 +9,11 @@ import java.util.Optional;
  */
 public record ApiKey(String id, String prefix, String secretHash, Instant createdAt, Instant lastUsedAt) {
 
+    /** The digest a key with this secret is kept under, to find its service account without keeping the secret. */
+    public static String digestOf(String secret) {
+        return KeySecret.digestOf(secret);
+    }
+
     public Optional<Instant> lastUsed() {
         return Optional.ofNullable(lastUsedAt);
     }
