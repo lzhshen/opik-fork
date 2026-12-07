@@ -75,3 +75,58 @@ describe("US-NAV-03 AC-1: only the workspaces one has joined are listed", () => 
     expect(switcher.queryByText(RISK)).not.toBeInTheDocument();
   });
 });
+
+const workspaceButton = () =>
+  sidebar().findByRole("button", { name: /切换工作区|switch workspace/i });
+
+const landsOn = async (pathname: string) =>
+  waitFor(() => expect(window.location.pathname).toBe(pathname));
+
+const toggleLanguage = async (current: RegExp) => {
+  fireEvent.keyDown(
+    await screen.findByRole("button", { name: /用户菜单|user menu/i }),
+    { key: "Enter" },
+  );
+  fireEvent.click(await screen.findByRole("menuitem", { name: current }));
+};
+
+describe("US-NAV-03 AC-2: after switching, the new workspace's role is shown", () => {
+  it("李娜, Manage in rd-agent-platform, clicks cs-chatbot and is in its overview as 读写", async () => {
+    liNaSignedIn();
+    await openInBrowser(`/${RD}/overview`);
+    await waitFor(async () =>
+      expect(await workspaceButton()).toHaveTextContent("工作区 · 管理"),
+    );
+    expect(await workspaceButton()).toHaveTextContent(RD);
+
+    const switcher = await openSwitcher();
+    fireEvent.click(await switcher.findByRole("menuitem", { name: new RegExp(CS) }));
+
+    await landsOn(`/${CS}/overview`);
+    expect(
+      await screen.findByRole("heading", { name: "概览" }),
+    ).toBeInTheDocument();
+    expect(useAppStore.getState().activeWorkspaceName).toBe(CS);
+    await waitFor(async () =>
+      expect(await workspaceButton()).toHaveTextContent("工作区 · 读写"),
+    );
+    expect(await workspaceButton()).toHaveTextContent(CS);
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
+
+  it("shows the role in English as Workspace · Write", async () => {
+    liNaSignedIn();
+    await openInBrowser(`/${CS}/overview`);
+    await toggleLanguage(/语言/);
+
+    await waitFor(async () =>
+      expect(await workspaceButton()).toHaveTextContent("Workspace · Write"),
+    );
+
+    // The language is a browser-wide preference; put it back for the next page.
+    await toggleLanguage(/Language/);
+    await waitFor(async () =>
+      expect(await workspaceButton()).toHaveTextContent("工作区 · 读写"),
+    );
+  });
+});

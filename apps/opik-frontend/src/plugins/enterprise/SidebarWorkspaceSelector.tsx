@@ -1,4 +1,5 @@
 import React from "react";
+import { useNavigate } from "@tanstack/react-router";
 import { ChevronDown } from "lucide-react";
 
 import { useActiveWorkspaceName } from "@/store/AppStore";
@@ -8,7 +9,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/ui/dropdown-menu";
-import { useMessages } from "./i18n";
+import { formatRoleLabel, useLocale, useMessages } from "./i18n";
 import { useMyWorkspaces } from "./myWorkspaces";
 
 type SidebarWorkspaceSelectorProps = {
@@ -19,14 +20,21 @@ const initialOf = (name: string) => name.charAt(0).toUpperCase();
 
 /**
  * The workspace switcher at the top of Opik's workspace sidebar (CAP-OPIK-FE slot `SidebarWorkspaceSelector`,
- * prototype `wsSelector()`, US-NAV-03): lists only the workspaces the signed-in person can enter.
+ * prototype `wsSelector()`, US-NAV-03): lists only the workspaces the signed-in person can enter, labelled with the
+ * role held in the current one; picking one opens its overview, where WorkspacePreloader makes it the active one.
  */
 const SidebarWorkspaceSelector: React.FC<SidebarWorkspaceSelectorProps> = ({
   expanded = true,
 }) => {
   const { workspaceSelector: text } = useMessages();
   const activeWorkspace = useActiveWorkspaceName();
+  const { locale } = useLocale();
   const { workspaces } = useMyWorkspaces();
+  const navigate = useNavigate();
+
+  const role = workspaces.find(({ name }) => name === activeWorkspace)?.role;
+  const switchTo = (workspaceName: string) =>
+    navigate({ to: "/$workspaceName/overview", params: { workspaceName } });
 
   return (
     <DropdownMenu>
@@ -43,7 +51,9 @@ const SidebarWorkspaceSelector: React.FC<SidebarWorkspaceSelectorProps> = ({
             <>
               <span className="flex min-w-0 flex-1 flex-col items-stretch text-left">
                 <span className="comet-body-xs-accented text-light-slate">
-                  {text.workspace}
+                  {role
+                    ? `${text.workspace} · ${formatRoleLabel(role, locale)}`
+                    : text.workspace}
                 </span>
                 <span className="comet-body-s-accented truncate text-foreground">
                   {activeWorkspace}
@@ -56,7 +66,9 @@ const SidebarWorkspaceSelector: React.FC<SidebarWorkspaceSelectorProps> = ({
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-[300px]" align="start">
         {workspaces.map(({ name }) => (
-          <DropdownMenuItem key={name}>{name}</DropdownMenuItem>
+          <DropdownMenuItem key={name} onSelect={() => switchTo(name)}>
+            {name}
+          </DropdownMenuItem>
         ))}
       </DropdownMenuContent>
     </DropdownMenu>
