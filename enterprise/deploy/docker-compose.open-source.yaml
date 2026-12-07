@@ -1,0 +1,7 @@
+# Open-source comparison (AC-5): the upstream stack built from this repository without the enterprise plugin
+# and with AUTH_ENABLED left at its default (false). Only the image name changes, so the local build does not
+# overwrite the pulled upstream image tag.
+services:
+  frontend:
+    image: opik-enterprise/opik-frontend-oss:local
+    pull_policy: build
