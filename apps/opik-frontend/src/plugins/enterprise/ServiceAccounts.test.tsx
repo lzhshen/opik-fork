@@ -137,7 +137,16 @@ describe("US-SA-01 AC-1: the service accounts tab explains approval and lists th
     await waitFor(() => expect(serviceAccountRows()).toHaveLength(3));
     expect(
       screen.getAllByRole("columnheader").map((cell) => cell.textContent),
-    ).toEqual(["名称", "角色", "用途", "Key", "最近使用", "状态", "申请人", ""]);
+    ).toEqual([
+      "名称",
+      "角色",
+      "用途",
+      "Key",
+      "最近使用",
+      "状态",
+      "申请人",
+      "",
+    ]);
 
     const [support, ci, rag] = serviceAccountRows();
     expect(within(support).getByText("support-agent-prod")).toBeInTheDocument();
@@ -146,7 +155,9 @@ describe("US-SA-01 AC-1: the service accounts tab explains approval and lists th
       within(support).getByText("客服 Agent 线上服务运行时读取提示词"),
     ).toBeInTheDocument();
     expect(within(support).getByText("1")).toBeInTheDocument();
-    expect(within(support).getByText(/^2026-12-02 \d\d:\d\d$/)).toBeInTheDocument();
+    expect(
+      within(support).getByText(/^2026-12-02 \d\d:\d\d$/),
+    ).toBeInTheDocument();
     expect(within(support).getByText("已生效")).toBeInTheDocument();
     expect(within(support).getByText("李娜")).toBeInTheDocument();
     expect(within(ci).getByText("ci-regression-eval")).toBeInTheDocument();
@@ -251,7 +262,9 @@ describe("US-SA-01 AC-2: a submitted request waits for approval", () => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
     await waitFor(() => expect(serviceAccountRows()).toHaveLength(4));
-    expect(screen.getByRole("tab", { name: "服务账号 (4)" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("tab", { name: "服务账号 (4)" }),
+    ).toBeInTheDocument();
     const added = serviceAccountRows()[3];
     expect(within(added).getByText("search-eval-ci")).toBeInTheDocument();
     expect(within(added).getByText("读写")).toBeInTheDocument();
@@ -279,21 +292,32 @@ describe("US-SA-01 AC-2: a submitted request waits for approval", () => {
 
 describe("US-SA-01 AC-3: a request without name or purpose, or with a taken name, is not submitted", () => {
   it.each([
-    ["名称为空", { name: "  ", purpose: "搜索组流水线写入评测结果" }, "请输入名称"],
-    ["用途说明为空", { name: "search-eval-ci", purpose: " " }, "请填写用途说明"],
-  ])("%s: the dialog says so and nothing is sent", async (_, filled, notice) => {
-    const { fetchSpy, accounts } = liNaManagesRd();
-    await openServiceAccounts();
+    [
+      "名称为空",
+      { name: "  ", purpose: "搜索组流水线写入评测结果" },
+      "请输入名称",
+    ],
+    [
+      "用途说明为空",
+      { name: "search-eval-ci", purpose: " " },
+      "请填写用途说明",
+    ],
+  ])(
+    "%s: the dialog says so and nothing is sent",
+    async (_, filled, notice) => {
+      const { fetchSpy, accounts } = liNaManagesRd();
+      await openServiceAccounts();
 
-    const dialog = await openRequestDialog();
-    submitRequest(dialog, filled);
+      const dialog = await openRequestDialog();
+      submitRequest(dialog, filled);
 
-    expect(await within(dialog).findByText(notice)).toBeInTheDocument();
-    expect(
-      fetchSpy.mock.calls.some(([, init]) => init?.method === "POST"),
-    ).toBe(false);
-    expect(accounts).toHaveLength(3);
-  });
+      expect(await within(dialog).findByText(notice)).toBeInTheDocument();
+      expect(
+        fetchSpy.mock.calls.some(([, init]) => init?.method === "POST"),
+      ).toBe(false);
+      expect(accounts).toHaveLength(3);
+    },
+  );
 
   it.each([
     ["SERVICE_ACCOUNT_NAME_REQUIRED", 400, "请输入名称"],
@@ -336,7 +360,9 @@ describe("US-SA-01 AC-5: withdrawing a pending request", () => {
     expect(await screen.findByText("申请已撤回")).toBeInTheDocument();
     await waitFor(() => expect(serviceAccountRows()).toHaveLength(2));
     expect(screen.queryByText("rag-search-prompts")).not.toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "服务账号 (2)" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("tab", { name: "服务账号 (2)" }),
+    ).toBeInTheDocument();
     expect(
       fetchSpy.mock.calls.some(
         ([input, init]) =>
@@ -495,19 +521,25 @@ describe("US-SA-01: service accounts in English (rule 8)", () => {
       within(dialog).getByRole("button", { name: "Cancel" }),
     ).toBeInTheDocument();
 
-    fireEvent.click(within(dialog).getByRole("button", { name: "Submit request" }));
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Submit request" }),
+    );
     expect(await within(dialog).findByText("Enter a name")).toBeInTheDocument();
     fireEvent.change(within(dialog).getByLabelText("Name"), {
       target: { value: "search-eval-ci" },
     });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Submit request" }));
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Submit request" }),
+    );
     expect(
       await within(dialog).findByText("Enter a purpose"),
     ).toBeInTheDocument();
     fireEvent.change(within(dialog).getByLabelText("Purpose"), {
       target: { value: "搜索组流水线写入评测结果" },
     });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Submit request" }));
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Submit request" }),
+    );
     expect(
       await screen.findByText("Request submitted for approval"),
     ).toBeInTheDocument();
