@@ -14,6 +14,7 @@ import {
 import { formatRoleLabel, useLocale, useMessages } from "../i18n";
 import { usePrincipal } from "../principal";
 import AddMembersDialog from "./AddMembersDialog";
+import MemberRoleSelect from "./MemberRoleSelect";
 import ServiceAccountsTab from "./ServiceAccountsTab";
 
 type Tab = "members" | "serviceAccounts";
@@ -169,7 +170,7 @@ const AccessManagementPage: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map(({ member, roleLabel }) => (
+                  {rows.map(({ member }) => (
                     <tr key={member.account} className="border-b last:border-0">
                       <td className="px-4 py-2">
                         <div className="flex items-center gap-2">
@@ -193,7 +194,14 @@ const AccessManagementPage: React.FC = () => {
                       <td className="px-4 py-2 text-muted-slate">
                         {formatDate(member.joinedAt)}
                       </td>
-                      <td className="px-4 py-2">{roleLabel}</td>
+                      <td className="px-4 py-2">
+                        <MemberRoleSelect
+                          workspaceName={workspaceName}
+                          member={member}
+                          self={member.account === principal?.account}
+                          membersQueryKey={membersQueryKey}
+                        />
+                      </td>
                     </tr>
                   ))}
                   {!isPending && rows.length === 0 && (

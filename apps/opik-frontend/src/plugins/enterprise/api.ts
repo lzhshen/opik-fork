@@ -394,3 +394,54 @@ export const assignManager = async (
   } | null;
   return { refused: ASSIGN_MANAGER_REFUSALS[error?.code ?? ""] ?? "failed" };
 };
+
+export type MemberChangeRefusal =
+  | "cannot-modify-self"
+  | "last-manager"
+  | "not-a-member"
+  | "failed";
+
+const MEMBER_CHANGE_REFUSALS: Record<string, MemberChangeRefusal> = {
+  CANNOT_MODIFY_SELF: "cannot-modify-self",
+  LAST_MANAGER: "last-manager",
+  NOT_A_MEMBER: "not-a-member",
+};
+
+const memberOf = (workspaceName: string, account: string) =>
+  `/enterprise-api/workspaces/${encodeURIComponent(workspaceName)}/members/${encodeURIComponent(account)}`;
+
+const refusalOf = async (
+  response: Response,
+): Promise<{ refused: MemberChangeRefusal }> => {
+  const error = (await response.json().catch(() => null)) as {
+    code?: string;
+  } | null;
+  return { refused: MEMBER_CHANGE_REFUSALS[error?.code ?? ""] ?? "failed" };
+};
+
+/** Gives a member another role (`changeMemberRole`); it applies from their next request. */
+export const changeMemberRole = async (
+  workspaceName: string,
+  account: string,
+  roleId: string,
+): Promise<{ changed: WorkspaceMember } | { refused: MemberChangeRefusal }> => {
+  const response = await send(`${memberOf(workspaceName, account)}/role`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ roleId }),
+  });
+  return response.ok
+    ? { changed: (await response.json()) as WorkspaceMember }
+    : refusalOf(response);
+};
+
+/** Takes a member out of the workspace (`removeMember`); what they created is kept. */
+export const removeMember = async (
+  workspaceName: string,
+  account: string,
+): Promise<{ removed: true } | { refused: MemberChangeRefusal }> => {
+  const response = await send(memberOf(workspaceName, account), {
+    method: "DELETE",
+  });
+  return response.ok ? { removed: true } : refusalOf(response);
+};

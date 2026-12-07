@@ -23,7 +23,7 @@ import {
 import { formatRoleLabel, useLocale, useMessages } from "../i18n";
 
 /** The built-in roles, in the prototype's order; custom roles arrive with US-ROLE-04. Write is the default. */
-const BUILT_IN_ROLES = [
+export const BUILT_IN_ROLES = [
   { id: "manage", name: "Manage", describe: "describeManage" },
   { id: "write", name: "Write", describe: "describeWrite" },
   { id: "annotate", name: "Annotate", describe: "describeAnnotate" },
