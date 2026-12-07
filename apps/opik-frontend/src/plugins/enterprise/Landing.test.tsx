@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import useAppStore from "@/store/AppStore";
 import usePluginsStore from "@/store/PluginsStore";
 import {
+  LI_NA,
+  LIU_YANG,
   WANG_LEI,
   ZHANG_WEI,
   ZHAO_MIN,
@@ -163,5 +165,85 @@ describe("US-AUTH-02 AC-2: someone without a workspace is told who to ask", () =
         ),
       ).toBe(true),
     );
+  });
+});
+
+describe("US-AUTH-02 AC-3: added to a workspace, the next sign-in enters it", () => {
+  it.each(["/", "/no-workspace"])(
+    "赵敏 opening %s after being added to rd-agent-platform lands in its overview",
+    async (path) => {
+      signedInAs(ZHAO_MIN);
+      await openInBrowser("/");
+      await landsOn("/no-workspace");
+      cleanup();
+
+      signedInAs(ZHAO_MIN, RD);
+      await openInBrowser(path);
+
+      await landsOn(`/${RD}/overview`);
+      expect(
+        await screen.findByRole("heading", { name: "概览" }),
+      ).toBeInTheDocument();
+      expect(useAppStore.getState().activeWorkspaceName).toBe(RD);
+    },
+  );
+});
+
+describe("US-AUTH-02 AC-4 / AC-5: back to the workspace they were last in", () => {
+  it("李娜 returns to cs-chatbot, and to rd-agent-platform once removed from cs-chatbot", async () => {
+    signedInAs(LI_NA, RD, CS);
+    await openInBrowser(`/${CS}/projects`);
+    expect(
+      await screen.findByRole("heading", { name: "Projects" }),
+    ).toBeInTheDocument();
+    cleanup(); // signs out; the browser keeps its preferences
+
+    signedInAs(LI_NA, RD, CS);
+    await openInBrowser("/");
+    await landsOn(`/${CS}/overview`);
+    expect(useAppStore.getState().activeWorkspaceName).toBe(CS);
+    cleanup();
+
+    opikRequests.length = 0;
+    signedInAs(LI_NA, RD);
+    await openInBrowser("/");
+    await landsOn(`/${RD}/overview`);
+    expect(
+      await screen.findByRole("heading", { name: "概览" }),
+    ).toBeInTheDocument();
+    expect(useAppStore.getState().activeWorkspaceName).toBe(RD);
+    expect(opikRequests.some(({ workspace }) => workspace === CS)).toBe(false);
+  });
+
+  it("someone else signing in on the same browser does not get 李娜's last workspace", async () => {
+    signedInAs(LI_NA, RD, CS);
+    await openInBrowser(`/${CS}/projects`);
+    await screen.findByRole("heading", { name: "Projects" });
+    cleanup();
+
+    signedInAs({ ...LI_NA, account: "zhou.ting", name: "周婷" }, RD, CS);
+    await openInBrowser("/");
+
+    await landsOn(`/${RD}/overview`);
+  });
+});
+
+describe("US-AUTH-02 AC-6: opening the address of a workspace they cannot enter", () => {
+  it("刘洋 sees nothing of cs-chatbot, nothing is asked of Opik for it, and he is back in rd-agent-platform", async () => {
+    signedInAs(LIU_YANG, RD);
+    await openInBrowser(`/${CS}/projects`);
+
+    await landsOn(`/${RD}/overview`);
+    expect(
+      await screen.findByRole("heading", { name: "概览" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Projects" }),
+    ).not.toBeInTheDocument();
+    expect(useAppStore.getState().activeWorkspaceName).toBe(RD);
+    expect(opikRequests.filter(({ workspace }) => workspace === CS)).toEqual(
+      [],
+    );
+    expect(opikRequests.filter(({ url }) => url.includes(CS))).toEqual([]);
   });
 });
