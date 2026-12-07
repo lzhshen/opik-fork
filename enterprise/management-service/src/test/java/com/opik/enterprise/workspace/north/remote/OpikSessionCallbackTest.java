@@ -1,5 +1,7 @@
 package com.opik.enterprise.workspace.north.remote;
 
+import static com.opik.enterprise.workspace.north.remote.AccessFixtures.CS;
+import static com.opik.enterprise.workspace.north.remote.AccessFixtures.RD;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -12,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -66,6 +69,38 @@ class OpikSessionCallbackTest {
             throws Exception {
         callback(fixtures.signIn(account), workspace, "/v1/private/projects", List.of(permission))
                 .andExpect(status().is(expected));
+    }
+
+    @Test
+    void endpointDeclaringTwoNamesNeedsBoth() throws Exception {
+        List<String> addTraceToDataset = List.of("project_data_view", "dataset_edit");
+
+        callback(fixtures.signIn("chen.jing"), CS, "/v1/private/datasets/0190a1b2-0000-7000-8000-000000000001/items/from-traces", addTraceToDataset)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(403))
+                .andExpect(jsonPath("$.user").doesNotExist());
+        allowedAs(callback(fixtures.signIn("li.na"), CS, "/v1/private/datasets/0190a1b2-0000-7000-8000-000000000001/items/from-traces",
+                addTraceToDataset), "li.na", CS);
+    }
+
+    @Test
+    void workspaceThePersonIsNotAMemberOfIsRefusedWith403() throws Exception {
+        String liuYang = fixtures.signIn("liu.yang");
+
+        callback(liuYang, CS, "/v1/private/projects", List.of("project_data_view"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(403))
+                .andExpect(jsonPath("$.workspaceId").doesNotExist());
+        allowedAs(callback(liuYang, RD, "/v1/private/projects", List.of("project_data_view")), "liu.yang", RD);
+    }
+
+    @Test
+    void samePersonIsJudgedByTheRoleOfEachWorkspace() throws Exception {
+        String liNa = fixtures.signIn("li.na");
+
+        callback(liNa, CS, "/v1/private/llm-provider-key", List.of("ai_provider_update"))
+                .andExpect(status().isForbidden());
+        allowedAs(callback(liNa, RD, "/v1/private/llm-provider-key", List.of("ai_provider_update")), "li.na", RD);
     }
 
     ResultActions callback(String sessionToken, String workspaceName, String path, List<String> permissions)

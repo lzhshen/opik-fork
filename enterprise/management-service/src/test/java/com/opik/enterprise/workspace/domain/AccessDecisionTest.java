@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -46,6 +47,46 @@ class AccessDecisionTest {
                 Requirement.permissions(Set.of(permission)), Optional.of(WORKSPACES.get(workspace)));
 
         assertThat(decision.outcome()).isEqualTo(expected);
+    }
+
+    @Test
+    void endpointDeclaringTwoNamesNeedsBoth() {
+        Requirement addTraceToDataset = Requirement.permissions(
+                Set.of(Permission.PROJECT_DATA_VIEW, Permission.DATASET_EDIT));
+
+        assertThat(decide(Subject.employee("chen.jing"), addTraceToDataset, "cs-chatbot").outcome())
+                .as("AC-2: Annotate has project_data_view but not dataset_edit")
+                .isEqualTo(Decision.Outcome.FORBIDDEN);
+        assertThat(decide(Subject.employee("li.na"), addTraceToDataset, "cs-chatbot").outcome())
+                .as("Write holds both")
+                .isEqualTo(Decision.Outcome.ALLOWED);
+    }
+
+    @Test
+    void workspaceThePersonIsNotAMemberOfIsRefused() {
+        Requirement viewProjects = Requirement.permissions(Set.of(Permission.PROJECT_DATA_VIEW));
+
+        assertThat(decide(Subject.employee("liu.yang"), viewProjects, "cs-chatbot").outcome())
+                .as("AC-3: liu.yang is only a member of rd-agent-platform")
+                .isEqualTo(Decision.Outcome.FORBIDDEN);
+        assertThat(decide(Subject.employee("liu.yang"), viewProjects, "rd-agent-platform").outcome())
+                .isEqualTo(Decision.Outcome.ALLOWED);
+    }
+
+    @Test
+    void samePersonIsJudgedByTheRoleOfEachWorkspace() {
+        Requirement configureAiProvider = Requirement.permissions(Set.of(Permission.AI_PROVIDER_UPDATE));
+
+        assertThat(decide(Subject.employee("li.na"), configureAiProvider, "cs-chatbot").outcome())
+                .as("AC-4: li.na is Write in cs-chatbot")
+                .isEqualTo(Decision.Outcome.FORBIDDEN);
+        assertThat(decide(Subject.employee("li.na"), configureAiProvider, "rd-agent-platform").outcome())
+                .as("li.na is Manage in rd-agent-platform")
+                .isEqualTo(Decision.Outcome.ALLOWED);
+    }
+
+    private Decision decide(Subject subject, Requirement requirement, String workspace) {
+        return accessDecision.decide(subject, requirement, Optional.of(WORKSPACES.get(workspace)));
     }
 
     static Workspace workspace(String name, WorkspaceStatus status, Membership... members) {
