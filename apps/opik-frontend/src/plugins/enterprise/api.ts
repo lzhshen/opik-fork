@@ -291,6 +291,39 @@ export const withdrawServiceAccount = async (
   return response.ok;
 };
 
+const ALL_SERVICE_ACCOUNTS = "/enterprise-api/service-accounts";
+
+/** Every workspace's service accounts, those waiting for approval first; null when the person may not see them. */
+export const fetchAllServiceAccounts = async (): Promise<
+  ServiceAccount[] | null
+> => {
+  const response = await send(ALL_SERVICE_ACCOUNTS);
+  return response.ok ? ((await response.json()) as ServiceAccount[]) : null;
+};
+
+export type ReviewDecision = "approve" | "reject";
+
+/** How a review ended: done, the request is no longer there (withdrawn meanwhile), or refused for another reason. */
+export type ReviewOutcome = "done" | "gone" | "failed";
+
+/** Approves or rejects a request waiting for approval; the comment is optional. */
+export const reviewServiceAccount = async (
+  serviceAccountId: string,
+  decision: ReviewDecision,
+  comment: string,
+): Promise<ReviewOutcome> => {
+  const response = await send(
+    `${ALL_SERVICE_ACCOUNTS}/${encodeURIComponent(serviceAccountId)}/${decision}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ comment: comment.trim() || null }),
+    },
+  );
+  if (response.ok) return "done";
+  return response.status === 404 ? "gone" : "failed";
+};
+
 /** A manager to contact; name and department are null when nothing is known about them. */
 export type WorkspaceManager = {
   account: string;

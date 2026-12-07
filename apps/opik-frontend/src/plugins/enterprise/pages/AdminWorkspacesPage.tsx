@@ -13,9 +13,9 @@ import {
 } from "@/ui/table";
 import { WorkspaceSummary, fetchWorkspaces } from "../api";
 import { useMessages } from "../i18n";
+import AdminConsolePage from "./AdminConsolePage";
 import AppointManagerDialog from "./AppointManagerDialog";
 import CreateWorkspaceDialog from "./CreateWorkspaceDialog";
-import StandalonePage from "./StandalonePage";
 
 export const WORKSPACES_QUERY_KEY = ["enterprise", "admin-workspaces"];
 
@@ -116,60 +116,43 @@ const AdminWorkspacesPage: React.FC = () => {
   });
 
   return (
-    <StandalonePage section={adminConsole.title}>
-      <div className="flex grow">
-        <nav
-          aria-label={adminConsole.title}
-          className="w-48 shrink-0 border-r px-3 py-4"
-        >
-          <span
-            aria-current="page"
-            className="comet-body-s-accented block rounded bg-primary-100 px-3 py-1.5 text-primary"
-          >
-            {adminConsole.workspaces}
-          </span>
-        </nav>
-        <div className="flex grow flex-col gap-4 px-6 py-4">
-          <div className="flex items-center justify-between">
-            <h1 className="comet-title-l">{adminConsole.workspaces}</h1>
-            <Button onClick={() => setCreating(true)}>
-              {workspaces.create}
-            </Button>
-          </div>
-          <p className="comet-body-s rounded border bg-muted px-4 py-3 text-muted-slate">
-            {workspaces.intro}
-          </p>
-          {data === null && (
-            <p role="alert" className="comet-body-s text-destructive">
-              {workspaces.listUnavailable}
-            </p>
-          )}
-          {!isPending && data && (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{workspaces.name}</TableHead>
-                  <TableHead>{workspaces.managers}</TableHead>
-                  <TableHead>{workspaces.members}</TableHead>
-                  <TableHead>{workspaces.projects}</TableHead>
-                  <TableHead>{workspaces.serviceAccounts}</TableHead>
-                  <TableHead>{workspaces.created}</TableHead>
-                  <TableHead />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {data.map((workspace) => (
-                  <WorkspaceRow
-                    key={workspace.name}
-                    workspace={workspace}
-                    onAppointManager={setAppointingIn}
-                  />
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </div>
+    <AdminConsolePage>
+      <div className="flex items-center justify-between">
+        <h1 className="comet-title-l">{adminConsole.workspaces}</h1>
+        <Button onClick={() => setCreating(true)}>{workspaces.create}</Button>
       </div>
+      <p className="comet-body-s rounded border bg-muted px-4 py-3 text-muted-slate">
+        {workspaces.intro}
+      </p>
+      {data === null && (
+        <p role="alert" className="comet-body-s text-destructive">
+          {workspaces.listUnavailable}
+        </p>
+      )}
+      {!isPending && data && (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{workspaces.name}</TableHead>
+              <TableHead>{workspaces.managers}</TableHead>
+              <TableHead>{workspaces.members}</TableHead>
+              <TableHead>{workspaces.projects}</TableHead>
+              <TableHead>{workspaces.serviceAccounts}</TableHead>
+              <TableHead>{workspaces.created}</TableHead>
+              <TableHead />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {data.map((workspace) => (
+              <WorkspaceRow
+                key={workspace.name}
+                workspace={workspace}
+                onAppointManager={setAppointingIn}
+              />
+            ))}
+          </TableBody>
+        </Table>
+      )}
       <CreateWorkspaceDialog
         open={creating}
         onOpenChange={setCreating}
@@ -180,7 +163,7 @@ const AdminWorkspacesPage: React.FC = () => {
         onClose={() => setAppointingIn(null)}
         listQueryKey={WORKSPACES_QUERY_KEY}
       />
-    </StandalonePage>
+    </AdminConsolePage>
   );
 };
 

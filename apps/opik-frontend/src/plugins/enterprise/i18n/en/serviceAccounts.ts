@@ -18,6 +18,7 @@ const serviceAccounts: Record<keyof typeof zh, string> = {
   pending: "Pending approval",
   active: "Active",
   withdraw: "Withdraw",
+  manageKeys: "Keys",
   dialogTitle: "Request service account",
   name: "Name",
   namePlaceholder: "e.g. support-agent-prod",

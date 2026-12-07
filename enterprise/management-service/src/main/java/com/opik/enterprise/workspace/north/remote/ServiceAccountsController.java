@@ -1,5 +1,6 @@
 package com.opik.enterprise.workspace.north.remote;
 
+import com.opik.enterprise.shared.Operator;
 import com.opik.enterprise.shared.PlatformAdminOnly;
 import com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccountRuleViolation;
 import com.opik.enterprise.workspace.north.local.Guarded;
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -62,6 +64,25 @@ class ServiceAccountsController {
         return serviceAccounts.listAllServiceAccounts();
     }
 
+    @PostMapping("/enterprise-api/service-accounts/{id}/approve")
+    @PlatformAdminOnly
+    ServiceAccountItem approve(@RequestAttribute(Operator.REQUEST_ATTRIBUTE) Operator operator,
+            @PathVariable String id, @RequestBody(required = false) ReviewRequest request) {
+        return serviceAccounts.approveApplication(operator.account(), id, commentOf(request));
+    }
+
+    @PostMapping("/enterprise-api/service-accounts/{id}/reject")
+    @PlatformAdminOnly
+    ResponseEntity<Void> reject(@RequestAttribute(Operator.REQUEST_ATTRIBUTE) Operator operator,
+            @PathVariable String id, @RequestBody(required = false) ReviewRequest request) {
+        serviceAccounts.rejectApplication(operator.account(), id, commentOf(request));
+        return ResponseEntity.noContent().build();
+    }
+
+    private static String commentOf(ReviewRequest request) {
+        return request == null ? null : request.comment();
+    }
+
     /** Which rule refused it, as a code the page turns into a message in the person's language. */
     @ExceptionHandler(ServiceAccountRuleViolation.class)
     ResponseEntity<ErrorResponse> ruleBroken(ServiceAccountRuleViolation violation) {
@@ -74,7 +95,7 @@ class ServiceAccountsController {
             case WORKSPACE_ARCHIVED -> refuse(HttpStatus.FORBIDDEN, "WORKSPACE_ARCHIVED",
                     "The workspace is archived");
             case NOT_PENDING -> refuse(HttpStatus.CONFLICT, "SERVICE_ACCOUNT_NOT_PENDING",
-                    "Only a request waiting for approval can be withdrawn");
+                    "Only a request waiting for approval can be withdrawn, approved or rejected");
             case NOT_ACTIVE -> refuse(HttpStatus.CONFLICT, "SERVICE_ACCOUNT_NOT_ACTIVE",
                     "Keys can only be created after the request is approved");
         };
@@ -111,6 +132,10 @@ class ServiceAccountsController {
 
     /** {@code role} is Read or Write (by English name or id); Read when left out. */
     record ApplyRequest(String name, String role, String purpose) {
+    }
+
+    /** {@code comment}: the reviewer's note; may be left out, null or blank. */
+    record ReviewRequest(String comment) {
     }
 
     /** {@code code} tells the page which message to show in the person's language. */
