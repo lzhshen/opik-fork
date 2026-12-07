@@ -22,6 +22,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -220,6 +221,78 @@ class WorkspaceDetailTest {
     List<Map<String, Object>> memberRows() {
         return jdbc.queryForList("SELECT workspace_id, account, role_id, joined_at FROM workspace_member"
                 + " ORDER BY workspace_id, account");
+    }
+
+    @Test
+    void ac3WangLeiLosesTheManagementPermissionsAndTheMemberListOnHisNextRequest() throws Exception {
+        jdbc.update("UPDATE workspace_member SET role_id = 'manage' WHERE account = 'wang.lei'");
+        String wangLei = fixtures.signIn("wang.lei");
+        mockMvc.perform(as(wangLei, get(WORKSPACES + "/" + RD + "/members"))).andExpect(status().isOk());
+
+        revoke(zhangWei, RD, "wang.lei").andExpect(status().isOk());
+
+        mockMvc.perform(as(wangLei, get(WORKSPACES + "/" + RD + "/permissions")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.roleId").value("write"))
+                .andExpect(jsonPath("$.permissions[*]").value(Matchers.not(Matchers.hasItem(
+                        "workspace_settings_configure"))))
+                .andExpect(jsonPath("$.permissions[*]").value(Matchers.not(Matchers.hasItem("member_manage"))));
+        mockMvc.perform(as(wangLei, get(WORKSPACES + "/" + RD + "/members"))).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void ac4RevokingTheLastManagerLeavesTheWorkspaceWithoutAManagerInTheDetailAndTheList() throws Exception {
+        revoke(zhangWei, RISK, "sun.hao")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.managers").isEmpty())
+                .andExpect(jsonPath("$.members[0].roleId").value("write"));
+
+        assertThat(roleOf(RISK, "sun.hao")).isEqualTo("write");
+        detail(zhangWei, RISK).andExpect(jsonPath("$.managers").isEmpty());
+        mockMvc.perform(as(zhangWei, get(WORKSPACES)))
+                .andExpect(jsonPath("$[2].name").value(RISK))
+                .andExpect(jsonPath("$[2].managers").isEmpty());
+        assertThat(events.stream(ManagerRevoked.class)).singleElement()
+                .satisfies(revoked -> assertThat(revoked.managerAccount()).isEqualTo("sun.hao"));
+    }
+
+    @Test
+    void ac5LinYueAppointedFromTheDetailShowsAmongItsManagers() throws Exception {
+        mockMvc.perform(as(zhangWei, AssignManagerTest.assign(RISK, "lin.yue"))).andExpect(status().isOk());
+
+        detail(zhangWei, RISK)
+                .andExpect(jsonPath("$.managers[*].name").value(Matchers.contains("孙浩", "林悦")))
+                .andExpect(jsonPath("$.members[1].roleName").value("Manage"));
+        mockMvc.perform(as(zhangWei, get(WORKSPACES)))
+                .andExpect(jsonPath("$[2].managers[*].name").value(Matchers.contains("孙浩", "林悦")));
+    }
+
+    @Test
+    void withoutASessionTheDetailAndRevokingAreRefusedWith401AndNothingChanges() throws Exception {
+        List<Map<String, Object>> before = memberRows();
+
+        mockMvc.perform(get(WORKSPACES + "/" + RD)).andExpect(status().isUnauthorized());
+        mockMvc.perform(delete(WORKSPACES + "/" + RD + "/managers/li.na")).andExpect(status().isUnauthorized());
+        detail("not-a-session", RD).andExpect(status().isUnauthorized());
+        revoke("not-a-session", RD, "li.na").andExpect(status().isUnauthorized());
+
+        assertThat(memberRows()).isEqualTo(before);
+        assertThat(events.stream(ManagerRevoked.class)).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0}, who is not a platform admin, is refused with 403 and nothing changes")
+    @ValueSource(strings = {"li.na", "wang.lei"})
+    void someoneWhoIsNotAPlatformAdminIsRefusedWith403AndNothingChanges(String account) throws Exception {
+        jdbc.update("UPDATE workspace_member SET role_id = 'manage' WHERE account = 'wang.lei'");
+        String session = fixtures.signIn(account);
+        List<Map<String, Object>> before = memberRows();
+
+        detail(session, RD).andExpect(status().isForbidden());
+        revoke(session, RD, "li.na").andExpect(status().isForbidden());
+        revoke(session, RD, "wang.lei").andExpect(status().isForbidden());
+
+        assertThat(memberRows()).isEqualTo(before);
+        assertThat(events.stream(ManagerRevoked.class)).isEmpty();
     }
 
     ResultActions detail(String session, String workspace) throws Exception {
