@@ -28,6 +28,8 @@ const serviceAccounts = {
   reviewNotice: "提交后由平台管理员审批。通过后你可以在这里生成 Key。",
   cancel: "取消",
   submit: "提交申请",
+  submittedToast: "申请已提交，等待平台管理员审批",
+  failed: "操作失败，请稍后重试",
   noAccess: "你没有管理本工作区服务账号的权限。",
 };
 

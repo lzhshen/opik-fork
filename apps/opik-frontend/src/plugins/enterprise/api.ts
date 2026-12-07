@@ -221,3 +221,23 @@ export const fetchServiceAccounts = async (
   const response = await send(serviceAccountsOf(workspaceName));
   return response.ok ? ((await response.json()) as ServiceAccount[]) : null;
 };
+
+export type ApplyServiceAccountOutcome =
+  | { applied: ServiceAccount }
+  | { refused: "failed" };
+
+/** Applies for a service account in the workspace; it waits for a platform admin's approval. */
+export const applyServiceAccount = async (
+  workspaceName: string,
+  application: { name: string; role: "Read" | "Write"; purpose: string },
+): Promise<ApplyServiceAccountOutcome> => {
+  const response = await send(serviceAccountsOf(workspaceName), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(application),
+  });
+  if (response.ok) {
+    return { applied: (await response.json()) as ServiceAccount };
+  }
+  return { refused: "failed" };
+};

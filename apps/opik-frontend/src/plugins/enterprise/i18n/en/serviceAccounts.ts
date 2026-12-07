@@ -31,6 +31,8 @@ const serviceAccounts: Record<keyof typeof zh, string> = {
     "A platform admin reviews the request. After approval you can create keys here.",
   cancel: "Cancel",
   submit: "Submit request",
+  submittedToast: "Request submitted for approval",
+  failed: "Something went wrong. Try again later.",
   noAccess:
     "You do not have permission to manage this workspace's service accounts.",
 };

@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { Button } from "@/ui/button";
 import {
@@ -10,6 +11,8 @@ import {
 } from "@/ui/dialog";
 import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
+import { useToast } from "@/ui/use-toast";
+import { applyServiceAccount } from "../api";
 import { formatRoleLabel, useLocale, useMessages } from "../i18n";
 
 /** The two roles a service account may hold, as the prototype lists them (rules.md §4); Read is the default. */
@@ -20,6 +23,8 @@ type RequestServiceAccountDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   workspaceName: string;
+  /** The list to refresh once the request is submitted. */
+  listQueryKey: readonly unknown[];
 };
 
 /**
@@ -28,19 +33,42 @@ type RequestServiceAccountDialogProps = {
  */
 const RequestServiceAccountDialog: React.FC<
   RequestServiceAccountDialogProps
-> = ({ open, onOpenChange, workspaceName }) => {
+> = ({ open, onOpenChange, workspaceName, listQueryKey }) => {
   const { locale } = useLocale();
   const { serviceAccounts: messages } = useMessages();
   const [name, setName] = useState("");
   const [role, setRole] = useState<ServiceAccountRole>("Read");
   const [purpose, setPurpose] = useState("");
+  const [failed, setFailed] = useState(false);
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
 
   const close = () => {
     setName("");
     setRole("Read");
     setPurpose("");
+    setFailed(false);
     onOpenChange(false);
   };
+
+  const application = useMutation({
+    mutationFn: () =>
+      applyServiceAccount(workspaceName, {
+        name: name.trim(),
+        role,
+        purpose: purpose.trim(),
+      }),
+    onSuccess: async (outcome) => {
+      if ("refused" in outcome) {
+        setFailed(true);
+        return;
+      }
+      toast({ description: messages.submittedToast });
+      close();
+      await queryClient.invalidateQueries({ queryKey: listQueryKey });
+    },
+    onError: () => setFailed(true),
+  });
 
   return (
     <Dialog
@@ -103,11 +131,22 @@ const RequestServiceAccountDialog: React.FC<
         <div className="comet-body-s rounded-md bg-[var(--tag-yellow-bg)] px-4 py-3 text-[var(--tag-yellow-text)]">
           {messages.reviewNotice}
         </div>
+        {failed && (
+          <p role="alert" className="comet-body-s text-destructive">
+            {messages.failed}
+          </p>
+        )}
         <DialogFooter>
           <Button type="button" variant="outline" onClick={close}>
             {messages.cancel}
           </Button>
-          <Button type="button">{messages.submit}</Button>
+          <Button
+            type="button"
+            onClick={() => application.mutate()}
+            disabled={application.isPending}
+          >
+            {messages.submit}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

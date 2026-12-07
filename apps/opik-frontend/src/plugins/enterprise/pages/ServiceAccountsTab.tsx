@@ -12,6 +12,8 @@ const formatLastUsed = (value: string | null) =>
 
 type ServiceAccountsTabProps = {
   workspaceName: string;
+  /** Where the list is kept, to refresh it after a change. */
+  listQueryKey: readonly unknown[];
   /** The workspace's service accounts; null when the person may not manage them. */
   serviceAccounts: ServiceAccount[] | null | undefined;
   isPending: boolean;
@@ -23,6 +25,7 @@ type ServiceAccountsTabProps = {
  */
 const ServiceAccountsTab: React.FC<ServiceAccountsTabProps> = ({
   workspaceName,
+  listQueryKey,
   serviceAccounts,
   isPending,
 }) => {
@@ -72,6 +75,7 @@ const ServiceAccountsTab: React.FC<ServiceAccountsTabProps> = ({
         open={requesting}
         onOpenChange={setRequesting}
         workspaceName={workspaceName}
+        listQueryKey={listQueryKey}
       />
 
       <table className="comet-body-s w-full rounded-md border bg-background">
@@ -112,7 +116,13 @@ const ServiceAccountsTab: React.FC<ServiceAccountsTabProps> = ({
               <td className="whitespace-nowrap px-4 py-2 text-muted-slate">
                 {account.requestedByName}
               </td>
-              <td className="px-4 py-2 text-right" />
+              <td className="px-4 py-2 text-right">
+                {account.status === "PENDING_APPROVAL" && (
+                  <Button type="button" variant="ghost" size="sm">
+                    {messages.withdraw}
+                  </Button>
+                )}
+              </td>
             </tr>
           ))}
           {!isPending && rows.length === 0 && (

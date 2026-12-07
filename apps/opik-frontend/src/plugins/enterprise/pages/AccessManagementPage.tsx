@@ -45,9 +45,10 @@ const AccessManagementPage: React.FC = () => {
     enabled: Boolean(workspaceName),
   });
 
+  const serviceAccountsKey = ["enterprise", "service-accounts", workspaceName];
   const { data: serviceAccounts, isPending: serviceAccountsPending } = useQuery(
     {
-      queryKey: ["enterprise", "service-accounts", workspaceName],
+      queryKey: serviceAccountsKey,
       queryFn: () => fetchServiceAccounts(workspaceName),
       enabled: Boolean(workspaceName),
     },
@@ -111,6 +112,7 @@ const AccessManagementPage: React.FC = () => {
           {tab === "serviceAccounts" ? (
             <ServiceAccountsTab
               workspaceName={workspaceName}
+              listQueryKey={serviceAccountsKey}
               serviceAccounts={serviceAccounts}
               isPending={serviceAccountsPending}
             />

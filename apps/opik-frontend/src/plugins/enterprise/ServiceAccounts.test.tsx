@@ -214,3 +214,65 @@ describe("US-SA-01 AC-4: the role is Read or Write only", () => {
     ).toBeInTheDocument();
   });
 });
+
+/** Fills in the request dialog the way 李娜 does and submits it. */
+const submitRequest = (
+  dialog: HTMLElement,
+  { name, role, purpose }: { name: string; role?: string; purpose: string },
+) => {
+  fireEvent.change(within(dialog).getByLabelText("名称"), {
+    target: { value: name },
+  });
+  if (role)
+    fireEvent.change(within(dialog).getByLabelText("角色"), {
+      target: { value: role },
+    });
+  fireEvent.change(within(dialog).getByLabelText("用途说明"), {
+    target: { value: purpose },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "提交申请" }));
+};
+
+describe("US-SA-01 AC-2: a submitted request waits for approval", () => {
+  it("search-eval-ci is listed pending with no key, by 李娜, and can only be withdrawn", async () => {
+    const { fetchSpy } = liNaManagesRd();
+    await openServiceAccounts();
+
+    submitRequest(await openRequestDialog(), {
+      name: "search-eval-ci",
+      role: "Write",
+      purpose: "搜索组流水线写入评测结果",
+    });
+
+    expect(
+      await screen.findByText("申请已提交，等待平台管理员审批"),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    await waitFor(() => expect(serviceAccountRows()).toHaveLength(4));
+    expect(screen.getByRole("tab", { name: "服务账号 (4)" })).toBeInTheDocument();
+    const added = serviceAccountRows()[3];
+    expect(within(added).getByText("search-eval-ci")).toBeInTheDocument();
+    expect(within(added).getByText("读写")).toBeInTheDocument();
+    expect(within(added).getByText("待审批")).toBeInTheDocument();
+    expect(within(added).getByText("0")).toBeInTheDocument();
+    expect(within(added).getByText("李娜")).toBeInTheDocument();
+    expect(
+      within(added)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["撤回申请"]);
+    expect(within(added).queryByText("管理 Key")).not.toBeInTheDocument();
+
+    const [, init] = fetchSpy.mock.calls.find(
+      ([input, init]) =>
+        String(input).endsWith(SERVICE_ACCOUNTS) && init?.method === "POST",
+    )!;
+    expect(JSON.parse(String(init?.body))).toEqual({
+      name: "search-eval-ci",
+      role: "Write",
+      purpose: "搜索组流水线写入评测结果",
+    });
+  });
+});
