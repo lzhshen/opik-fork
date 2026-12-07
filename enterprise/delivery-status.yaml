@@ -151,38 +151,38 @@ stories:
     title: "平台概览：待办与数字"
     wave: 9
     priority: P1
-    status: pending
-    pr: ""
+    status: done
+    pr: "#25"
   US-WS-03:
     title: "工作区详情与取消管理者"
     wave: 9
     priority: P1
-    status: pending
-    pr: ""
+    status: done
+    pr: "#24"
   US-WS-05:
     title: "平台管理员进入任意工作区"
     wave: 9
     priority: P1
-    status: pending
-    pr: ""
+    status: done
+    pr: "#23"
   US-USR-01:
     title: "用户列表"
     wave: 9
     priority: P1
-    status: pending
-    pr: ""
+    status: done
+    pr: "#27"
   US-OVW-02:
     title: "工作区概览（管理者视角）"
     wave: 9
     priority: P1
-    status: pending
-    pr: ""
+    status: done
+    pr: "#26"
   US-SA-05:
     title: "删除服务账号"
     wave: 9
     priority: P1
-    status: pending
-    pr: ""
+    status: done
+    pr: "#28"
   # --- Wave 10（可并行 · 优先级闭环里程碑）---
   US-WS-04:
     title: "归档与恢复工作区"
