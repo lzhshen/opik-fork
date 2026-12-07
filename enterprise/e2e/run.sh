@@ -39,7 +39,7 @@ run_on_stack() {
   return "$status"
 }
 
-npx playwright test --project=boundary
+npx playwright test --project=boundary --project=example-app
 run_on_stack "" \
   "--project=enterprise --project=enterprise-locale --project=enterprise-roles --project=enterprise-onboarding --project=enterprise-keys" \
   "--project=enterprise-onboarding" \

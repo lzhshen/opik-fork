@@ -3,6 +3,7 @@ import { defineConfig, devices } from "@playwright/test";
 /**
  * Projects map to the stack each acceptance scenario needs:
  * - boundary: no containers (AC-4)
+ * - example-app: no containers, the agent-chat example built, started and stopped as its README says (US-ING-01 AC-5)
  * - enterprise: the enterprise stack from enterprise/deploy/up.sh (AC-1, AC-2)
  * - enterprise-locale: same stack, login page language (EN-04)
  * - enterprise-roles: same stack, Opik's own pages and API follow the role (US-NAV-02)
@@ -25,6 +26,7 @@ export default defineConfig({
   },
   projects: [
     { name: "boundary", testMatch: /boundary\.spec\.ts/ },
+    { name: "example-app", testMatch: /agent-chat-example\.spec\.ts/ },
     { name: "enterprise", testMatch: /enterprise-stack\.spec\.ts/ },
     { name: "enterprise-locale", testMatch: /locale\.spec\.ts/ },
     { name: "enterprise-roles", testMatch: /opik-pages-by-role\.spec\.ts/ },
