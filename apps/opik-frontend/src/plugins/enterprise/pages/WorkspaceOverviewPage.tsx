@@ -15,7 +15,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/ui/table";
-import { fetchWorkspaceOverview } from "../api";
+import { WorkspaceManager, fetchWorkspaceOverview } from "../api";
 import { Locale, formatRoleLabel, useLocale, useMessages } from "../i18n";
 import { useWorkspaceAccess } from "../navigation/WorkspaceAccessGate";
 
@@ -136,8 +136,36 @@ const ProjectsSection: React.FC<{
   );
 };
 
-/** The role the person acts with here and what it lets them do (prototype `roleDesc()`; built-in roles only). */
-const MyRoleSection: React.FC = () => {
+/** A manager as ui.md shows people: name, then account · department; by account when nothing more is known. */
+const ManagerEntry: React.FC<{ manager: WorkspaceManager }> = ({ manager }) => {
+  const name = manager.name ?? manager.account;
+  return (
+    <div className="flex items-center gap-2 px-4 py-1.5">
+      <span
+        aria-hidden
+        className="flex size-7 items-center justify-center rounded-full bg-primary-100 text-primary"
+      >
+        {name.charAt(0)}
+      </span>
+      <div>
+        <div className="comet-body-s-accented">{name}</div>
+        <div className="comet-body-xs text-muted-slate">
+          {manager.department
+            ? `${manager.account} · ${manager.department}`
+            : manager.account}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/**
+ * The role the person acts with here and what it lets them do (prototype `roleDesc()`; built-in roles only), then the
+ * workspace's managers to contact for more access (prototype `managersOf()`), or a platform admin when there are none.
+ */
+const MyRoleSection: React.FC<{ managers: WorkspaceManager[] | undefined }> = ({
+  managers,
+}) => {
   const { overview } = useMessages();
   const { locale } = useLocale();
   const { role } = useWorkspaceAccess();
@@ -160,6 +188,18 @@ const MyRoleSection: React.FC = () => {
           </p>
         )}
       </div>
+      <p className="comet-body-xs px-4 py-1 text-muted-slate">
+        {overview.contactManagers}
+      </p>
+      {managers?.map((manager) => (
+        <ManagerEntry key={manager.account} manager={manager} />
+      ))}
+      {managers?.length === 0 && (
+        <p className="comet-body-s px-4 py-1.5 text-muted-slate">
+          {overview.noManagers}
+        </p>
+      )}
+      <div className="h-2" />
     </Section>
   );
 };
@@ -217,7 +257,7 @@ const WorkspaceOverviewPage: React.FC = () => {
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <ProjectsSection workspaceName={workspaceName} projects={projects} />
-        <MyRoleSection />
+        <MyRoleSection managers={summary?.managers} />
       </div>
     </div>
   );

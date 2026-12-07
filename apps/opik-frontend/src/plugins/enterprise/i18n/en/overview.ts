@@ -16,6 +16,9 @@ const overview: Record<keyof typeof zh, string> = {
   roleWrite: "Create projects, log traces, run experiments.",
   roleAnnotate: "View data and add annotations / feedback.",
   roleRead: "View data, cannot make changes.",
+  contactManagers:
+    "Need more access or want to add a colleague? Contact a manager of this workspace:",
+  noManagers: "No manager yet. Contact a platform admin",
 };
 
 export default overview;

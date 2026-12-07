@@ -300,6 +300,50 @@ describe("US-OVW-01 AC-4: my role and what it can do", () => {
   );
 });
 
+describe("US-OVW-01 AC-5: whom to contact for more access", () => {
+  it("刘洋 is told to contact 李娜 (li.na · 研发 · Agent 组)", async () => {
+    opikHas(RD_PROJECTS);
+    signedIn(LIU_YANG, RD, "Read", RD_SUMMARY);
+    await openInBrowser(`/${RD}/overview`);
+
+    const section = await screen.findByRole("region", { name: "我的角色" });
+    expect(
+      within(section).getByText(
+        "需要更多权限或添加同事，请联系本工作区的管理者：",
+      ),
+    ).toBeInTheDocument();
+    expect(await within(section).findByText("李娜")).toBeInTheDocument();
+    expect(
+      within(section).getByText("li.na · 研发 · Agent 组"),
+    ).toBeInTheDocument();
+  });
+
+  it("a manager the directory knows nothing about is shown by account", async () => {
+    opikHas(RD_PROJECTS);
+    signedIn(LIU_YANG, RD, "Read", {
+      ...RD_SUMMARY,
+      managers: [{ account: "xu.li", name: null, department: null }],
+    });
+    await openInBrowser(`/${RD}/overview`);
+
+    const section = await screen.findByRole("region", { name: "我的角色" });
+    expect(await within(section).findAllByText("xu.li")).toHaveLength(2);
+  });
+});
+
+describe("US-OVW-01 AC-6: a workspace without managers", () => {
+  it("王磊 is told there is no manager yet and to contact a platform admin", async () => {
+    opikHas(RD_PROJECTS);
+    signedIn(WANG_LEI, RD, "Write", { ...RD_SUMMARY, managers: [] });
+    await openInBrowser(`/${RD}/overview`);
+
+    const section = await screen.findByRole("region", { name: "我的角色" });
+    expect(
+      await within(section).findByText("暂无管理者，请联系平台管理员"),
+    ).toBeInTheDocument();
+  });
+});
+
 describe("US-OVW-01 AC-7: no projects yet", () => {
   it("赵敏 opens the new rd-search-team and is told there are no projects yet, with no empty table", async () => {
     opikHas([]);
