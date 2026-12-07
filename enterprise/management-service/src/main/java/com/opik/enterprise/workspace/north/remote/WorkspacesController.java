@@ -2,10 +2,14 @@ package com.opik.enterprise.workspace.north.remote;
 
 import com.opik.enterprise.shared.Operator;
 import com.opik.enterprise.shared.PlatformAdminOnly;
+import com.opik.enterprise.workspace.domain.workspace.InvalidWorkspaceNameException;
 import com.opik.enterprise.workspace.north.local.WorkspaceAppService;
 import com.opik.enterprise.workspace.pl.WorkspaceSummary;
+import com.opik.enterprise.workspace.south.port.WorkspaceNameTakenException;
 import java.util.List;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
@@ -34,6 +38,25 @@ class WorkspacesController {
     WorkspaceSummary create(@RequestAttribute(Operator.REQUEST_ATTRIBUTE) Operator operator,
             @RequestBody CreateWorkspaceRequest request) {
         return workspaces.createWorkspace(operator.account(), request.name(), request.firstManagerAccount());
+    }
+
+    @ExceptionHandler(InvalidWorkspaceNameException.class)
+    ResponseEntity<ErrorResponse> invalidName() {
+        return refuse(HttpStatus.BAD_REQUEST, "INVALID_WORKSPACE_NAME",
+                "Use at least 3 lowercase letters, numbers or dashes");
+    }
+
+    @ExceptionHandler(WorkspaceNameTakenException.class)
+    ResponseEntity<ErrorResponse> nameTaken() {
+        return refuse(HttpStatus.CONFLICT, "WORKSPACE_NAME_TAKEN", "A workspace with this name already exists");
+    }
+
+    private static ResponseEntity<ErrorResponse> refuse(HttpStatus status, String code, String message) {
+        return ResponseEntity.status(status).body(new ErrorResponse(code, message));
+    }
+
+    /** {@code code} tells the page which message to show in the person's language. */
+    record ErrorResponse(String code, String message) {
     }
 
     /** {@code firstManagerAccount} may be left out: a workspace can be created without a manager. */

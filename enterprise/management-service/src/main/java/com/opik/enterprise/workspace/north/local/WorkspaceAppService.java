@@ -8,6 +8,7 @@ import com.opik.enterprise.workspace.pl.WorkspaceSummary;
 import com.opik.enterprise.workspace.south.port.People;
 import com.opik.enterprise.workspace.south.port.PeopleUnavailableException;
 import com.opik.enterprise.workspace.south.port.Person;
+import com.opik.enterprise.workspace.south.port.WorkspaceNameTakenException;
 import com.opik.enterprise.workspace.south.port.WorkspaceRepository;
 import java.time.Clock;
 import java.time.Instant;
@@ -53,14 +54,22 @@ public class WorkspaceAppService {
     /**
      * {@code createWorkspace}: a platform admin creates a workspace, optionally naming its first manager, who can
      * enter it as Manage from their next sign-in. {@link WorkspaceCreated} is published in the same transaction.
+     *
+     * @throws com.opik.enterprise.workspace.domain.workspace.InvalidWorkspaceNameException when the name breaks
+     *         the naming rule
+     * @throws WorkspaceNameTakenException when any workspace, archived ones included, already has the name
      */
     @Transactional
     public WorkspaceSummary createWorkspace(String operatorAccount, String name, String firstManagerAccount) {
         Instant now = clock.instant();
+        WorkspaceName workspaceName = WorkspaceName.of(name);
+        if (workspaces.findByName(workspaceName.value()).isPresent()) {
+            throw new WorkspaceNameTakenException(workspaceName.value(), null);
+        }
         Optional<Person> firstManager = Optional.ofNullable(firstManagerAccount)
                 .filter(account -> !account.isBlank())
                 .map(account -> people.lookup(List.of(account)).get(0));
-        Workspace workspace = Workspace.create(UUID.randomUUID().toString(), WorkspaceName.of(name),
+        Workspace workspace = Workspace.create(UUID.randomUUID().toString(), workspaceName,
                 firstManager.map(person -> new Candidate(person.account(), person.employee(), person.platformAdmin())),
                 now);
         workspaces.add(workspace);

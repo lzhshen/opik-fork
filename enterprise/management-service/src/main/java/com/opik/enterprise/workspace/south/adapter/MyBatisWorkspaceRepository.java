@@ -4,9 +4,11 @@ import com.opik.enterprise.workspace.domain.workspace.Membership;
 import com.opik.enterprise.workspace.domain.workspace.Workspace;
 import com.opik.enterprise.workspace.domain.workspace.WorkspaceName;
 import com.opik.enterprise.workspace.domain.workspace.WorkspaceStatus;
+import com.opik.enterprise.workspace.south.port.WorkspaceNameTakenException;
 import com.opik.enterprise.workspace.south.port.WorkspaceRepository;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -30,8 +32,12 @@ class MyBatisWorkspaceRepository implements WorkspaceRepository {
 
     @Override
     public void add(Workspace workspace) {
-        mapper.insertWorkspace(new WorkspaceMapper.WorkspaceRow(workspace.id(), workspace.name().value(),
-                workspace.status().name(), workspace.createdAt()));
+        try {
+            mapper.insertWorkspace(new WorkspaceMapper.WorkspaceRow(workspace.id(), workspace.name().value(),
+                    workspace.status().name(), workspace.createdAt()));
+        } catch (DuplicateKeyException e) {
+            throw new WorkspaceNameTakenException(workspace.name().value(), e);
+        }
         workspace.members().forEach(member -> mapper.insertMember(workspace.id(), member.account(), member.roleId()));
     }
 

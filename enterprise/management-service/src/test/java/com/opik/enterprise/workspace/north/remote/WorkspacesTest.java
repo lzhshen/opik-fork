@@ -12,6 +12,8 @@ import com.opik.enterprise.workspace.pl.WorkspaceCreated;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -180,6 +182,47 @@ class WorkspacesTest {
         assertThat(count("workspace_member")).isEqualTo(7);
         assertThat(events.stream(WorkspaceCreated.class)).singleElement()
                 .satisfies(created -> assertThat(created.firstManagerAccount()).isNull());
+    }
+
+    @ParameterizedTest(name = "AC-5: \"{0}\" is refused as not following the naming rule")
+    @ValueSource(strings = {"ab", "Rd Search", "-search"})
+    void ac5ANameBreakingTheRuleIsRefusedAndNothingIsAdded(String name) throws Exception {
+        String zhangWei = fixtures.signIn("zhang.wei");
+        int workspacesBefore = count("workspace");
+
+        mockMvc.perform(as(zhangWei, create(name, "zhao.min")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_WORKSPACE_NAME"));
+
+        assertThat(count("workspace")).isEqualTo(workspacesBefore);
+        assertThat(count("workspace_member")).isEqualTo(7);
+        assertThat(events.stream(WorkspaceCreated.class)).isEmpty();
+    }
+
+    @Test
+    void ac5TheNameOfAnExistingWorkspaceIsRefusedAndNothingIsAdded() throws Exception {
+        String zhangWei = fixtures.signIn("zhang.wei");
+        int workspacesBefore = count("workspace");
+
+        mockMvc.perform(as(zhangWei, create(AccessFixtures.CS, "zhao.min")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("WORKSPACE_NAME_TAKEN"));
+
+        assertThat(count("workspace")).isEqualTo(workspacesBefore);
+        assertThat(count("workspace_member")).isEqualTo(7);
+        assertThat(events.stream(WorkspaceCreated.class)).isEmpty();
+    }
+
+    @Test
+    void ac5TheNameOfAnArchivedWorkspaceCannotBeReusedEither() throws Exception {
+        fixtures.setStatus(AccessFixtures.RISK, "ARCHIVED");
+        int workspacesBefore = count("workspace");
+
+        mockMvc.perform(as(fixtures.signIn("zhang.wei"), create(AccessFixtures.RISK, null)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("WORKSPACE_NAME_TAKEN"));
+
+        assertThat(count("workspace")).isEqualTo(workspacesBefore);
     }
 
     /** {@code POST /enterprise-api/workspaces}; a null first manager is left out of the body. */
