@@ -29,7 +29,11 @@ const ServiceAccountsTable: React.FC<ServiceAccountsTableProps> = ({
   actionsOf,
 }) => {
   const { locale } = useLocale();
-  const { serviceAccounts: messages, adminServiceAccounts } = useMessages();
+  const {
+    serviceAccounts: messages,
+    adminServiceAccounts,
+    archiveWorkspace,
+  } = useMessages();
   const columns = [
     messages.columnName,
     ...(showWorkspace ? [adminServiceAccounts.columnWorkspace] : []),
@@ -77,7 +81,11 @@ const ServiceAccountsTable: React.FC<ServiceAccountsTableProps> = ({
               {formatLastUsed(account.lastUsedAt)}
             </td>
             <td className="px-4 py-2">
-              {account.status === "PENDING_APPROVAL" ? (
+              {account.workspaceArchived ? (
+                <Tag variant="gray">
+                  {archiveWorkspace.workspaceArchivedStatus}
+                </Tag>
+              ) : account.status === "PENDING_APPROVAL" ? (
                 <Tag variant="yellow">{messages.pending}</Tag>
               ) : (
                 <Tag variant="green">{messages.active}</Tag>

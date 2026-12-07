@@ -9,6 +9,7 @@ import {
   WorkspaceDetail,
   WorkspaceMember,
   fetchWorkspaceDetail,
+  fetchWorkspaces,
   revokeManager,
 } from "../api";
 import { formatRoleLabel, useMessages } from "../i18n";
@@ -17,9 +18,14 @@ import AdminConsolePage from "./AdminConsolePage";
 import {
   ProjectCount,
   WORKSPACES_QUERY_KEY,
+  canArchiveAny,
   formatDate,
 } from "./AdminWorkspacesPage";
 import AppointManagerDialog from "./AppointManagerDialog";
+import {
+  ArchiveWorkspaceDialog,
+  RestoreWorkspaceButton,
+} from "./ArchiveWorkspace";
 import ServiceAccountsTable from "./ServiceAccountsTable";
 
 const detailQueryKey = (workspace: string) => [
@@ -186,11 +192,28 @@ const AdminWorkspaceDetailPage: React.FC = () => {
   const { workspaceName } = useParams({ strict: false }) as {
     workspaceName: string;
   };
-  const { adminConsole, workspaceDetail: messages } = useMessages();
+  const {
+    adminConsole,
+    workspaceDetail: messages,
+    archiveWorkspace: archiveMessages,
+  } = useMessages();
+  const queryClient = useQueryClient();
   const [appointing, setAppointing] = useState(false);
+  const [archiving, setArchiving] = useState(false);
+  const refresh = () =>
+    Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: detailQueryKey(workspaceName),
+      }),
+      queryClient.invalidateQueries({ queryKey: WORKSPACES_QUERY_KEY }),
+    ]);
   const { data: detail, isPending } = useQuery({
     queryKey: detailQueryKey(workspaceName),
     queryFn: () => fetchWorkspaceDetail(workspaceName),
+  });
+  const { data: allWorkspaces } = useQuery({
+    queryKey: WORKSPACES_QUERY_KEY,
+    queryFn: fetchWorkspaces,
   });
 
   const tiles = detail && [
@@ -219,7 +242,35 @@ const AdminWorkspaceDetailPage: React.FC = () => {
         {detail?.status === "ARCHIVED" && (
           <Tag variant="gray">{messages.archived}</Tag>
         )}
+        <span className="ml-auto flex gap-2">
+          {detail?.status === "ARCHIVED" && (
+            <RestoreWorkspaceButton
+              workspace={workspaceName}
+              label={archiveMessages.restoreWorkspace}
+              variant="default"
+              onRestored={refresh}
+            />
+          )}
+          {detail?.status === "ACTIVE" && (
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={!canArchiveAny(allWorkspaces)}
+              onClick={() => setArchiving(true)}
+            >
+              {archiveMessages.archive}
+            </Button>
+          )}
+        </span>
       </div>
+      {detail?.status === "ARCHIVED" && detail.archivedAt && (
+        <p className="comet-body-s rounded bg-warning-box-bg px-4 py-3 text-warning-box-text">
+          {archiveMessages.archivedNotice.replace(
+            "{date}",
+            formatDate(detail.archivedAt),
+          )}
+        </p>
+      )}
       {!isPending && detail === null && (
         <p role="alert" className="comet-body-s text-destructive">
           {messages.unavailable}
@@ -256,6 +307,11 @@ const AdminWorkspaceDetailPage: React.FC = () => {
         workspace={appointing ? workspaceName : null}
         onClose={() => setAppointing(false)}
         listQueryKey={detailQueryKey(workspaceName)}
+      />
+      <ArchiveWorkspaceDialog
+        workspace={archiving ? workspaceName : null}
+        onClose={() => setArchiving(false)}
+        onArchived={refresh}
       />
     </AdminConsolePage>
   );
