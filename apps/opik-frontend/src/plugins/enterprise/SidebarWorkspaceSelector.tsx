@@ -1,18 +1,23 @@
 import React, { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Star } from "lucide-react";
 
+import { cn } from "@/lib/utils";
 import { useActiveWorkspaceName } from "@/store/AppStore";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/ui/dropdown-menu";
 import { Input } from "@/ui/input";
 import { formatRoleLabel, useLocale, useMessages } from "./i18n";
 import { useMyWorkspaces } from "./myWorkspaces";
-import { groupWorkspaces } from "./workspaceSelector/model";
+import { usePrincipal } from "./principal";
+import { SectionId, groupWorkspaces, togglePin } from "./workspaceSelector/model";
+import { readPinned, savePinned } from "./workspaceSelector/preferences";
 
 type SidebarWorkspaceSelectorProps = {
   expanded?: boolean;
@@ -20,24 +25,48 @@ type SidebarWorkspaceSelectorProps = {
 
 const initialOf = (name: string) => name.charAt(0).toUpperCase();
 
+const Thumb: React.FC<{ name: string; className?: string }> = ({
+  name,
+  className,
+}) => (
+  // The initial is drawn, not written: the row reads as the workspace name alone.
+  <span
+    aria-hidden
+    data-initial={initialOf(name)}
+    className={cn(
+      "comet-body-xs-accented flex shrink-0 items-center justify-center rounded-md bg-muted text-muted-slate before:content-[attr(data-initial)]",
+      className,
+    )}
+  />
+);
+
 /**
  * The workspace switcher at the top of Opik's workspace sidebar (CAP-OPIK-FE slot `SidebarWorkspaceSelector`,
  * prototype `wsSelector()`, US-NAV-03): lists only the workspaces the signed-in person can enter, labelled with the
  * role held in the current one; picking one opens its overview, where WorkspacePreloader makes it the active one.
+ * Pins are this person's preference in this browser.
  */
 const SidebarWorkspaceSelector: React.FC<SidebarWorkspaceSelectorProps> = ({
   expanded = true,
 }) => {
   const { workspaceSelector: text } = useMessages();
-  const activeWorkspace = useActiveWorkspaceName();
   const { locale } = useLocale();
+  const activeWorkspace = useActiveWorkspaceName();
+  const account = usePrincipal()?.account ?? "";
   const { workspaces } = useMyWorkspaces();
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
+  const [pinned, setPinned] = useState<string[]>(() => readPinned(account));
 
+  const sectionTitles: Record<SectionId, string | null> = {
+    matches: null,
+    pinned: text.pinned,
+    recent: text.recent,
+    others: text.others,
+  };
   const sections = groupWorkspaces({
     workspaces: workspaces.map(({ name }) => name),
-    pinned: [],
+    pinned,
     recent: [],
     search,
   });
@@ -45,18 +74,25 @@ const SidebarWorkspaceSelector: React.FC<SidebarWorkspaceSelectorProps> = ({
   const role = workspaces.find(({ name }) => name === activeWorkspace)?.role;
   const switchTo = (workspaceName: string) =>
     navigate({ to: "/$workspaceName/overview", params: { workspaceName } });
+  const pin = (name: string) => {
+    const next = togglePin(pinned, name);
+    savePinned(account, next);
+    setPinned(next);
+  };
+  const onOpenChange = (open: boolean) => {
+    setSearch("");
+    if (open) setPinned(readPinned(account));
+  };
 
   return (
-    <DropdownMenu onOpenChange={() => setSearch("")}>
+    <DropdownMenu onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>
         <button
           type="button"
           aria-label={text.switch}
           className="flex w-full items-center gap-1.5 rounded-md px-1 py-0.5 hover:bg-primary-foreground"
         >
-          <span className="comet-body-xs-accented flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-slate">
-            {initialOf(activeWorkspace)}
-          </span>
+          <Thumb name={activeWorkspace} className="size-8" />
           {expanded && (
             <>
               <span className="flex min-w-0 flex-1 flex-col items-stretch text-left">
@@ -91,13 +127,60 @@ const SidebarWorkspaceSelector: React.FC<SidebarWorkspaceSelectorProps> = ({
               {text.noResults}
             </div>
           ) : (
-            sections.map((section) =>
-              section.workspaces.map((name) => (
-                <DropdownMenuItem key={name} onSelect={() => switchTo(name)}>
-                  {name}
-                </DropdownMenuItem>
-              )),
-            )
+            sections.map((section) => {
+              const title = sectionTitles[section.id];
+              const titleId = `enterprise-workspace-selector-${section.id}`;
+              return (
+                <DropdownMenuGroup
+                  key={section.id}
+                  aria-labelledby={title ? titleId : undefined}
+                >
+                  {title && (
+                    <DropdownMenuLabel
+                      id={titleId}
+                      className="comet-body-xs-accented text-light-slate"
+                    >
+                      {title}
+                    </DropdownMenuLabel>
+                  )}
+                  {section.workspaces.map((name) => {
+                    const isPinned = pinned.includes(name);
+                    return (
+                      <DropdownMenuItem
+                        key={name}
+                        className={cn(
+                          "gap-2",
+                          name === activeWorkspace && "bg-primary-foreground",
+                        )}
+                        onSelect={() => switchTo(name)}
+                      >
+                        <Thumb name={name} className="size-6" />
+                        <span className="grow truncate">{name}</span>
+                        <button
+                          type="button"
+                          aria-label={isPinned ? text.unpin : text.pin}
+                          title={isPinned ? text.unpin : text.pin}
+                          className={cn(
+                            "rounded p-0.5 hover:bg-muted",
+                            isPinned ? "text-warning" : "text-light-slate",
+                          )}
+                          // Pinning is not switching: keep the click from selecting the row.
+                          onClick={(event) => {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            pin(name);
+                          }}
+                        >
+                          <Star
+                            className={cn("size-3.5", isPinned && "fill-current")}
+                          />
+                        </button>
+                      </DropdownMenuItem>
+                    );
+                  })}
+                </DropdownMenuGroup>
+              );
+            })
           )}
         </div>
       </DropdownMenuContent>

@@ -11,6 +11,7 @@ import useAppStore from "@/store/AppStore";
 import usePluginsStore from "@/store/PluginsStore";
 import {
   LI_NA,
+  WANG_LEI,
   fakeEnterpriseApi,
   myWorkspacesWithRoles,
 } from "./testing/fakeEnterpriseApi";
@@ -159,5 +160,83 @@ describe("US-NAV-03 AC-3: searching", () => {
 
     fireEvent.keyDown(switcher.getByRole("textbox"), { key: "Escape" });
     await toggleLanguage(/Language/);
+  });
+});
+
+const section = (switcher: ReturnType<typeof within>, name: string) =>
+  within(switcher.getByRole("group", { name }));
+
+const namesIn = (switcher: ReturnType<typeof within>, name: string) =>
+  section(switcher, name)
+    .getAllByRole("menuitem")
+    .map((item) => item.textContent);
+
+const closeSwitcher = () =>
+  fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+
+describe("US-NAV-03 AC-4: pinning", () => {
+  it("李娜 stars cs-chatbot: it moves to 已置顶 and she stays where she is", async () => {
+    liNaSignedIn();
+    await openInBrowser(`/${RD}/overview`);
+    const switcher = await openSwitcher();
+    expect(switcher.queryByRole("group", { name: "已置顶" })).not.toBeInTheDocument();
+
+    fireEvent.click(
+      within(switcher.getByRole("menuitem", { name: new RegExp(CS) })).getByRole(
+        "button",
+        { name: "置顶" },
+      ),
+    );
+
+    expect(namesIn(switcher, "已置顶")).toEqual([CS]);
+    expect(
+      within(section(switcher, "已置顶").getByRole("menuitem")).getByRole("button", {
+        name: "取消置顶",
+      }),
+    ).toBeInTheDocument();
+    expect(window.location.pathname).toBe(`/${RD}/overview`);
+    expect(useAppStore.getState().activeWorkspaceName).toBe(RD);
+  });
+
+  it("is still pinned after refreshing the page and after signing out and in again, for her only", async () => {
+    liNaSignedIn();
+    await openInBrowser(`/${RD}/overview`);
+    let switcher = await openSwitcher();
+    fireEvent.click(
+      within(switcher.getByRole("menuitem", { name: new RegExp(CS) })).getByRole(
+        "button",
+        { name: "置顶" },
+      ),
+    );
+    closeSwitcher();
+
+    // Refreshing the page.
+    cleanup();
+    liNaSignedIn();
+    await openInBrowser(`/${RD}/overview`);
+    switcher = await openSwitcher();
+    expect(namesIn(switcher, "已置顶")).toEqual([CS]);
+    closeSwitcher();
+
+    // 王磊 signs in on the same browser: her pins are not his.
+    cleanup();
+    fakeEnterpriseApi({
+      "/enterprise-api/auth/me": { status: 200, body: WANG_LEI },
+      "/enterprise-api/workspaces/mine": myWorkspacesWithRoles(
+        [RD, "Write"],
+        [CS, "Read"],
+      ),
+    });
+    await openInBrowser("/");
+    switcher = await openSwitcher();
+    expect(switcher.queryByRole("group", { name: "已置顶" })).not.toBeInTheDocument();
+    closeSwitcher();
+
+    // 李娜 signs in again.
+    cleanup();
+    liNaSignedIn();
+    await openInBrowser("/");
+    switcher = await openSwitcher();
+    expect(namesIn(switcher, "已置顶")).toEqual([CS]);
   });
 });

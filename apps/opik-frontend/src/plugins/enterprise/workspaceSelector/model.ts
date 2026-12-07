@@ -17,12 +17,20 @@ export type GroupInput = {
   search: string;
 };
 
+/** Pins a workspace that is not pinned, unpins one that is (prototype `pin`). */
+export const togglePin = (pinned: string[], name: string) =>
+  pinned.includes(name)
+    ? pinned.filter((pinnedName) => pinnedName !== name)
+    : [...pinned, name];
+
 /**
  * With a search term: one flat `matches` section of the names containing it, ignoring case, or nothing at all when
- * none does. Without one: the workspaces as they are.
+ * none does. Without one: 已置顶 (pinned), then the rest under 其他工作区, each in the order of the workspace list;
+ * empty sections are left out.
  */
 export const groupWorkspaces = ({
   workspaces,
+  pinned,
   search,
 }: GroupInput): Section[] => {
   const term = search.trim().toLowerCase();
@@ -32,5 +40,9 @@ export const groupWorkspaces = ({
     );
     return matches.length ? [{ id: "matches", workspaces: matches }] : [];
   }
-  return [{ id: "others", workspaces }];
+  const sections: Section[] = [
+    { id: "pinned", workspaces: workspaces.filter((name) => pinned.includes(name)) },
+    { id: "others", workspaces: workspaces.filter((name) => !pinned.includes(name)) },
+  ];
+  return sections.filter((section) => section.workspaces.length > 0);
 };
