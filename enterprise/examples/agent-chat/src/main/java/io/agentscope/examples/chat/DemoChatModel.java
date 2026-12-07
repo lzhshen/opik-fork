@@ -94,6 +94,8 @@ final class DemoChatModel implements Model {
                             .content(List.of(call))
                             .finishReason("tool_calls")
                             .build());
+        } else if (faq(prompt) != null) {
+            reply = faq(prompt);
         } else {
             String remembered = users.isEmpty() ? "" : users.get(0).getTextContent();
             reply =
@@ -108,6 +110,18 @@ final class DemoChatModel implements Model {
                             + "你可以刷新页面、断开事件连接，或重启服务后继续聊天。";
         }
         return text(reply, UUID.randomUUID().toString(), Duration.ofMillis(12));
+    }
+
+    // 改动（相对上游）：范例对话里的两个问题给出固定的中文回答，内容是编造的演示数据。
+    private static String faq(String prompt) {
+        if (prompt == null) return null;
+        if (prompt.contains("退货"))
+            return "退货政策：自签收之日起 7 天内，商品未使用且包装完好即可申请无理由退货；"
+                    + "在订单详情页点「申请退货」，审核通过后按页面提示寄回，退款在收到退货后 3 个工作日内原路退回。";
+        if (prompt.contains("发票"))
+            return "开发票：在订单详情页点「申请开票」，选择个人或单位抬头并填写税号，"
+                    + "电子发票会在订单完成后 1 个工作日内发到你的邮箱，也可以在订单详情页下载。";
+        return null;
     }
 
     private Flux<ChatResponse> workflow(List<Msg> messages) {

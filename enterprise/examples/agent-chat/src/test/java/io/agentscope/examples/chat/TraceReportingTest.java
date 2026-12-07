@@ -70,6 +70,34 @@ class TraceReportingTest {
                         });
     }
 
+    @Test
+    void twoTurnsInOneSessionShowTheirInputAndOutputAndShareOneThread() throws Exception {
+        String session = "s" + UUID.randomUUID().toString().substring(0, 8);
+        ChatClient chat = new ChatClient(port);
+
+        String firstReply = chat.send(session, "退货政策是什么？");
+        String secondReply = chat.send(session, "发票怎么开");
+
+        assertThat(firstReply).contains("退货");
+        assertThat(secondReply).contains("发票");
+        List<Span> spans = OPIK.awaitSpans(all -> rootsOf(all, session).size() == 2);
+        List<Span> roots = rootsOf(spans, session);
+        Span first = roots.stream().filter(r -> attribute(r, "input").orElse("").contains("退货政策是什么？")).findFirst().orElseThrow(() -> new AssertionError("没有输入为「退货政策是什么？」的 trace：" + OtlpReceiver.describe(roots)));
+        Span second = roots.stream().filter(r -> attribute(r, "input").orElse("").contains("发票怎么开")).findFirst().orElseThrow(() -> new AssertionError("没有输入为「发票怎么开」的 trace：" + OtlpReceiver.describe(roots)));
+        assertThat(attribute(first, "output")).contains(firstReply);
+        assertThat(attribute(second, "output")).contains(secondReply);
+        assertThat(traceId(first)).isNotEqualTo(traceId(second));
+        assertThat(attribute(first, "gen_ai.conversation.id")).contains(session);
+        assertThat(attribute(second, "gen_ai.conversation.id")).contains(session);
+    }
+
+    static List<Span> rootsOf(List<Span> spans, String session) {
+        return spans.stream()
+                .filter(OtlpReceiver::isRoot)
+                .filter(span -> attribute(span, "gen_ai.conversation.id").filter(session::equals).isPresent())
+                .toList();
+    }
+
     /** 这一会话的根 span（Opik 用它建 trace）。 */
     static Span rootOf(List<Span> spans, String session) {
         return spans.stream()

@@ -48,12 +48,12 @@ import reactor.util.context.ContextView;
  * 本中间件排在它的内层（{@link #order()} 更小），执行时当前 span 就是它刚创建的那一个，于是只需往上面补属性：
  *
  * <ul>
- *   <li>{@code invoke_agent} span：本轮用户输入、最终回复、会话 ID、用户 ID
+ *   <li>{@code invoke_agent} span（根 span）：本轮用户输入（{@code input}）、最终回复（{@code output}）、会话 ID、用户 ID
  *   <li>{@code chat} span：系统提示、发给模型的消息、模型的输出（文本、思考、工具调用）
  *   <li>{@code execute_tool} span：工具调用的参数和结果
  * </ul>
  *
- * <p>属性名和消息结构取自 OpenTelemetry GenAI 语义约定，也是 Langfuse 的 OTLP 接入端识别的那一组：
+ * <p>模型调用和工具调用的属性名和消息结构取自 OpenTelemetry GenAI 语义约定，Opik 的 OTLP 接收端按这一组识别 llm 和 tool span：
  * {@code gen_ai.system_instructions}、{@code gen_ai.input.messages}、{@code gen_ai.output.messages}、
  * {@code gen_ai.tool.call.arguments}、{@code gen_ai.tool.call.result}。
  *
@@ -84,16 +84,17 @@ public final class SpanContentMiddleware implements MiddlewareBase {
                     Span span = currentSpan(view, "invoke_agent ");
                     if (span == null) return next.apply(input);
                     identify(span, ctx);
+                    // 改动（相对 Langfuse-PaaS 版本）：Opik 用根 span 的 input / output 作为 trace 的输入和输出；
+                    // 不写 gen_ai.input.* / gen_ai.output.*，否则 Opik 会把这一层当成模型调用（llm）。
                     if (input.msgs() != null && !input.msgs().isEmpty())
-                        span.setAttribute("gen_ai.input.messages", json(messages(input.msgs())));
+                        span.setAttribute("input", text(input.msgs()));
                     return next.apply(input)
                             .doOnNext(
                                     event -> {
                                         if (event instanceof AgentResultEvent result
                                                 && result.getResult() != null)
                                             span.setAttribute(
-                                                    "gen_ai.output.messages",
-                                                    json(List.of(message(result.getResult()))));
+                                                    "output", result.getResult().getTextContent());
                                     });
                 });
     }
@@ -243,6 +244,16 @@ public final class SpanContentMiddleware implements MiddlewareBase {
     // ------------------------------------------------------------------
     // 消息序列化：[{role, parts:[{type, ...}]}]
     // ------------------------------------------------------------------
+
+    /** 本轮用户输入的纯文本，多条消息按行拼接。 */
+    private static String text(List<Msg> msgs) {
+        List<String> lines = new ArrayList<>();
+        for (Msg msg : msgs) {
+            String text = msg.getTextContent();
+            if (text != null && !text.isBlank()) lines.add(text);
+        }
+        return String.join("\n", lines);
+    }
 
     private static List<Map<String, Object>> messages(List<Msg> msgs) {
         List<Map<String, Object>> out = new ArrayList<>();
