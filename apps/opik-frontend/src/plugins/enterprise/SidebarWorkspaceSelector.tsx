@@ -10,10 +10,12 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/ui/dropdown-menu";
 import { Input } from "@/ui/input";
 import { useLocale, useMessages } from "./i18n";
+import { ADMIN_CONSOLE_PATH } from "./landing";
 import { useMyWorkspaces } from "./myWorkspaces";
 import { roleBadge } from "./navigation";
 import { useWorkspaceAccess } from "./navigation/WorkspaceAccessGate";
@@ -54,12 +56,13 @@ const Thumb: React.FC<{ name: string; className?: string }> = ({
  * The workspace switcher at the top of Opik's workspace sidebar (CAP-OPIK-FE slot `SidebarWorkspaceSelector`,
  * prototype `wsSelector()`, US-NAV-03): lists only the workspaces the signed-in person can enter, labelled with the
  * role held in the current one; picking one opens its overview, where WorkspacePreloader makes it the active one.
- * Pins and recent visits are this person's preferences in this browser.
+ * Pins and recent visits are this person's preferences in this browser. A platform admin also finds the way to manage
+ * all workspaces in the admin console at the bottom (US-WS-05).
  */
 const SidebarWorkspaceSelector: React.FC<SidebarWorkspaceSelectorProps> = ({
   expanded = true,
 }) => {
-  const { workspaceSelector: text } = useMessages();
+  const { workspaceSelector: text, platformAdmin } = useMessages();
   const { locale } = useLocale();
   const activeWorkspace = useActiveWorkspaceName();
   const principal = usePrincipal();
@@ -210,6 +213,16 @@ const SidebarWorkspaceSelector: React.FC<SidebarWorkspaceSelectorProps> = ({
             })
           )}
         </div>
+        {isPlatformAdmin && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onSelect={() => navigate({ to: ADMIN_CONSOLE_PATH })}
+            >
+              {platformAdmin.manageWorkspaces}
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

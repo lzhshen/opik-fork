@@ -9,7 +9,7 @@ export type MyWorkspacesValue = {
   refresh: () => Promise<void>;
 };
 
-/** Provided by WorkspacePreloader inside a workspace. */
+/** Provided by WorkspacePreloader to every page of a signed-in person: inside a workspace and in the admin console. */
 export const MyWorkspacesContext = createContext<MyWorkspacesValue>({
   workspaces: [],
   refresh: async () => undefined,
