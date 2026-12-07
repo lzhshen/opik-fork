@@ -3,6 +3,7 @@ import { create } from "zustand";
 import enAccess from "./en/access";
 import enAddMembers from "./en/addMembers";
 import enAdminConsole from "./en/adminConsole";
+import enAdminServiceAccounts from "./en/adminServiceAccounts";
 import enLanguage from "./en/language";
 import enLogin from "./en/login";
 import enMemberChanges from "./en/memberChanges";
@@ -17,6 +18,7 @@ import enWorkspaces from "./en/workspaces";
 import zhAccess from "./zh/access";
 import zhAddMembers from "./zh/addMembers";
 import zhAdminConsole from "./zh/adminConsole";
+import zhAdminServiceAccounts from "./zh/adminServiceAccounts";
 import zhLanguage from "./zh/language";
 import zhLogin from "./zh/login";
 import zhMemberChanges from "./zh/memberChanges";
@@ -34,6 +36,7 @@ const messages = {
     access: zhAccess,
     addMembers: zhAddMembers,
     adminConsole: zhAdminConsole,
+    adminServiceAccounts: zhAdminServiceAccounts,
     language: zhLanguage,
     login: zhLogin,
     memberChanges: zhMemberChanges,
@@ -50,6 +53,7 @@ const messages = {
     access: enAccess,
     addMembers: enAddMembers,
     adminConsole: enAdminConsole,
+    adminServiceAccounts: enAdminServiceAccounts,
     language: enLanguage,
     login: enLogin,
     memberChanges: enMemberChanges,

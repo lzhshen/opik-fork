@@ -11,6 +11,8 @@ public interface WorkspaceRepository {
 
     Optional<Workspace> findByName(String name);
 
+    Optional<Workspace> findById(String id);
+
     /** Every workspace, archived ones after the others, each group oldest first (ties by name). */
     List<Workspace> findAll();
 

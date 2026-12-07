@@ -68,9 +68,34 @@ public final class ServiceAccount {
      * @throws ServiceAccountRuleViolation when it is already in effect
      */
     public void withdraw() {
-        if (status != ServiceAccountStatus.PENDING_APPROVAL) {
-            throw new ServiceAccountRuleViolation(Rule.NOT_PENDING);
+        requirePending();
+    }
+
+    /**
+     * {@code approveApplication}: a platform admin lets an application waiting for approval take effect, in a
+     * workspace that is not archived. No key is issued; the requester creates keys afterwards. The comment is only
+     * the reviewer's note, left with the approval and never needed.
+     *
+     * @return the service account now in effect
+     * @throws ServiceAccountRuleViolation when it is already in effect or the workspace is archived
+     */
+    public ServiceAccount approve(boolean workspaceUsable, String comment) {
+        requirePending();
+        if (!workspaceUsable) {
+            throw new ServiceAccountRuleViolation(Rule.WORKSPACE_ARCHIVED);
         }
+        return new ServiceAccount(id, workspaceId, name, role, purpose, ServiceAccountStatus.ACTIVE, requestedBy,
+                createdAt, keys);
+    }
+
+    /**
+     * {@code rejectApplication}: a platform admin turns down an application waiting for approval; the caller then
+     * forgets it (the record is not kept, open question Q3). The comment is only the reviewer's note.
+     *
+     * @throws ServiceAccountRuleViolation when it is already in effect
+     */
+    public void reject(String comment) {
+        requirePending();
     }
 
     /**
@@ -130,6 +155,12 @@ public final class ServiceAccount {
     /** When any of its keys was last used; empty when none ever was. */
     public Optional<Instant> lastUsedAt() {
         return keys.stream().map(ApiKey::lastUsed).flatMap(Optional::stream).max(Comparator.naturalOrder());
+    }
+
+    private void requirePending() {
+        if (status != ServiceAccountStatus.PENDING_APPROVAL) {
+            throw new ServiceAccountRuleViolation(Rule.NOT_PENDING);
+        }
     }
 
     private static boolean isBlank(String text) {

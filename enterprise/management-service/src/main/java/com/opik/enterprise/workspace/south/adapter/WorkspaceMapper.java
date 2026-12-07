@@ -15,6 +15,9 @@ interface WorkspaceMapper {
     @Select("SELECT id, name, status, created_at FROM workspace WHERE name = #{name}")
     Optional<WorkspaceRow> findByName(@Param("name") String name);
 
+    @Select("SELECT id, name, status, created_at FROM workspace WHERE id = #{id}")
+    Optional<WorkspaceRow> findById(@Param("id") String id);
+
     @Select("SELECT id, name, status, created_at FROM workspace"
             + " ORDER BY status = 'ARCHIVED', created_at, name")
     List<WorkspaceRow> findAll();
