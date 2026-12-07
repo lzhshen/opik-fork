@@ -2,6 +2,8 @@ package com.opik.enterprise.workspace.south.adapter;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
+import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -14,6 +16,14 @@ interface ServiceAccountMapper {
             + " WHERE workspace_id = #{workspaceId} ORDER BY created_at, name")
     List<ServiceAccountRow> findByWorkspace(@Param("workspaceId") String workspaceId);
 
+    @Select("SELECT id, workspace_id, name, role_id, purpose, status, requested_by, created_at FROM service_account"
+            + " ORDER BY status <> 'PENDING_APPROVAL', created_at, name")
+    List<ServiceAccountRow> findAll();
+
+    @Select("SELECT id, workspace_id, name, role_id, purpose, status, requested_by, created_at FROM service_account"
+            + " WHERE workspace_id = #{workspaceId} AND id = #{id}")
+    Optional<ServiceAccountRow> findInWorkspace(@Param("workspaceId") String workspaceId, @Param("id") String id);
+
     @Select("SELECT id, prefix, created_at, last_used_at FROM service_account_api_key"
             + " WHERE service_account_id = #{serviceAccountId} ORDER BY created_at, prefix")
     List<ApiKeyRow> findKeys(@Param("serviceAccountId") String serviceAccountId);
@@ -24,6 +34,12 @@ interface ServiceAccountMapper {
     @Insert("INSERT INTO service_account (id, workspace_id, name, role_id, purpose, status, requested_by, created_at)"
             + " VALUES (#{id}, #{workspaceId}, #{name}, #{roleId}, #{purpose}, #{status}, #{requestedBy}, #{createdAt})")
     void insert(ServiceAccountRow serviceAccount);
+
+    @Delete("DELETE FROM service_account_api_key WHERE service_account_id = #{id}")
+    void deleteKeys(@Param("id") String id);
+
+    @Delete("DELETE FROM service_account WHERE id = #{id}")
+    void delete(@Param("id") String id);
 
     record ServiceAccountRow(String id, String workspaceId, String name, String roleId, String purpose,
             String status, String requestedBy, Instant createdAt) {

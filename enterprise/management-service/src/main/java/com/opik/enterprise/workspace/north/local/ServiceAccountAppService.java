@@ -6,21 +6,28 @@ import com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccount;
 import com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccountRole;
 import com.opik.enterprise.workspace.pl.ServiceAccountItem;
 import com.opik.enterprise.workspace.pl.ServiceAccountRequested;
+import com.opik.enterprise.workspace.pl.ServiceAccountWithdrawn;
 import com.opik.enterprise.workspace.south.port.MemberProfiles;
 import com.opik.enterprise.workspace.south.port.MemberProfiles.MemberProfile;
 import com.opik.enterprise.workspace.south.port.ServiceAccountNameTakenException;
+import com.opik.enterprise.workspace.south.port.ServiceAccountNotFoundException;
 import com.opik.enterprise.workspace.south.port.ServiceAccountRepository;
+import com.opik.enterprise.workspace.south.port.WorkspaceRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** A workspace's service accounts (US-SA-01): listing, applying, withdrawing; only for {@code service_account_manage}. */
+/**
+ * Service accounts (US-SA-01): in a workspace, listing, applying and withdrawing, only for whoever holds
+ * {@code service_account_manage} there; across workspaces, the admin console's list.
+ */
 @Service
 public class ServiceAccountAppService {
 
@@ -29,14 +36,16 @@ public class ServiceAccountAppService {
 
     private final WorkspaceGate gate;
     private final ServiceAccountRepository serviceAccounts;
+    private final WorkspaceRepository workspaces;
     private final MemberProfiles profiles;
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
-    ServiceAccountAppService(WorkspaceGate gate, ServiceAccountRepository serviceAccounts, MemberProfiles profiles,
-            ApplicationEventPublisher events, Clock clock) {
+    ServiceAccountAppService(WorkspaceGate gate, ServiceAccountRepository serviceAccounts,
+            WorkspaceRepository workspaces, MemberProfiles profiles, ApplicationEventPublisher events, Clock clock) {
         this.gate = gate;
         this.serviceAccounts = serviceAccounts;
+        this.workspaces = workspaces;
         this.profiles = profiles;
         this.events = events;
         this.clock = clock;
@@ -73,6 +82,36 @@ public class ServiceAccountAppService {
                     workspace.name().value(), applied.role().roleName(), applied.purpose(), subject.account(), now));
             return itemsOf(List.of(applied), Map.of(workspace.id(), workspace.name().value())).get(0);
         });
+    }
+
+    /**
+     * {@code withdrawApplication}: an application still waiting for approval is deleted, keys and all, and
+     * {@link ServiceAccountWithdrawn} is published in the same transaction. Any manager of the workspace may withdraw
+     * (design §3.2.2, provisional).
+     *
+     * @throws ServiceAccountNotFoundException when the workspace has no service account with this id
+     * @throws com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccountRuleViolation when it is already in
+     *         effect
+     */
+    @Transactional
+    public Guarded<Void> withdrawApplication(String sessionToken, String workspaceName, String serviceAccountId) {
+        return gate.inWorkspace(sessionToken, workspaceName, MANAGE_SERVICE_ACCOUNTS, (subject, workspace) -> {
+            ServiceAccount application = serviceAccounts.findInWorkspace(workspace.id(), serviceAccountId)
+                    .orElseThrow(() -> new ServiceAccountNotFoundException(serviceAccountId));
+            application.withdraw();
+            serviceAccounts.remove(application);
+            events.publishEvent(new ServiceAccountWithdrawn(application.id(), application.name(), workspace.id(),
+                    workspace.name().value(), subject.account(), clock.instant()));
+            return null;
+        });
+    }
+
+    /** {@code listServiceAccounts} for the admin console: every workspace's, those waiting for approval first. */
+    @Transactional(readOnly = true)
+    public List<ServiceAccountItem> listAllServiceAccounts() {
+        Map<String, String> workspaceNames = workspaces.findAll().stream()
+                .collect(Collectors.toMap(workspace -> workspace.id(), workspace -> workspace.name().value()));
+        return itemsOf(serviceAccounts.findAll(), workspaceNames);
     }
 
     private List<ServiceAccountItem> itemsOf(List<ServiceAccount> accounts, Map<String, String> workspaceNames) {

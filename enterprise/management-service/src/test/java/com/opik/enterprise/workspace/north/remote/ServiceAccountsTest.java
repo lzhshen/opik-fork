@@ -3,6 +3,7 @@ package com.opik.enterprise.workspace.north.remote;
 import static com.opik.enterprise.workspace.north.remote.AccessFixtures.CS;
 import static com.opik.enterprise.workspace.north.remote.AccessFixtures.RD;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -11,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.opik.enterprise.MySqlTestcontainer;
 import com.opik.enterprise.identity.north.local.IdentityAppService;
 import com.opik.enterprise.workspace.pl.ServiceAccountRequested;
+import com.opik.enterprise.workspace.pl.ServiceAccountWithdrawn;
 import jakarta.servlet.http.Cookie;
 import java.util.List;
 import java.util.Map;
@@ -200,6 +202,55 @@ class ServiceAccountsTest {
                 .andExpect(jsonPath("$.roleName").value("Read"));
     }
 
+    @Test
+    void ac5APendingApplicationIsWithdrawnAndGoneForTheManagerAndThePlatformAdmin() throws Exception {
+        String zhangWei = fixtures.signIn("zhang.wei", "张伟", "AI 平台部");
+        allServiceAccounts(zhangWei)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.name == 'rag-search-prompts')]").isNotEmpty());
+
+        withdraw(liNa, RD, ragSearchId).andExpect(status().isNoContent());
+
+        list(liNa, RD)
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[?(@.name == 'rag-search-prompts')]").isEmpty());
+        allServiceAccounts(zhangWei)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[?(@.name == 'rag-search-prompts')]").isEmpty());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM service_account WHERE id = ?", Integer.class,
+                ragSearchId)).isZero();
+        assertThat(events.stream(ServiceAccountWithdrawn.class)).singleElement().satisfies(withdrawn -> {
+            assertThat(withdrawn.serviceAccountName()).isEqualTo("rag-search-prompts");
+            assertThat(withdrawn.workspaceName()).isEqualTo(RD);
+            assertThat(withdrawn.operatorAccount()).isEqualTo("li.na");
+        });
+    }
+
+    @Test
+    void ac5ThePlatformAdminSeesEveryServiceAccountPendingFirst() throws Exception {
+        allServiceAccounts(fixtures.signIn("zhang.wei", "张伟", "AI 平台部"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(4))
+                .andExpect(jsonPath("$[0].name").value("rag-search-prompts"))
+                .andExpect(jsonPath("$[0].status").value("PENDING_APPROVAL"))
+                .andExpect(jsonPath("$[?(@.name == 'online-assistant-feedback')].workspaceName").value(CS));
+    }
+
+    @Test
+    void ac5AServiceAccountInEffectCannotBeWithdrawn() throws Exception {
+        Snapshot before = snapshot();
+
+        withdraw(liNa, RD, supportAgentId)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("SERVICE_ACCOUNT_NOT_PENDING"));
+        withdraw(liNa, RD, "no-such-service-account").andExpect(status().isNotFound());
+        withdraw(fixtures.signIn("zhou.ting", "周婷", "客服部"), CS, ragSearchId).andExpect(status().isNotFound());
+
+        assertThat(snapshot()).isEqualTo(before);
+        assertThat(events.stream(ServiceAccountWithdrawn.class)).isEmpty();
+    }
+
     private String serviceAccount(String workspace, String name, String roleId, String purpose, String status,
             String requestedBy, String createdAt) {
         String id = UUID.randomUUID().toString();
@@ -237,6 +288,16 @@ class ServiceAccountsTest {
 
     private static String quoted(String text) {
         return text == null ? "null" : "\"" + text + "\"";
+    }
+
+    ResultActions withdraw(String sessionToken, String workspace, String id) throws Exception {
+        return mockMvc.perform(delete("/enterprise-api/workspaces/{name}/service-accounts/{id}", workspace, id)
+                .cookie(new Cookie("sessionToken", sessionToken)));
+    }
+
+    ResultActions allServiceAccounts(String sessionToken) throws Exception {
+        return mockMvc.perform(get("/enterprise-api/service-accounts")
+                .cookie(new Cookie("sessionToken", sessionToken)));
     }
 
     ResultActions list(String sessionToken, String workspace) throws Exception {

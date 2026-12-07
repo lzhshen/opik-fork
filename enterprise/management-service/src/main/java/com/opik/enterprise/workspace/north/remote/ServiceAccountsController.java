@@ -1,14 +1,17 @@
 package com.opik.enterprise.workspace.north.remote;
 
+import com.opik.enterprise.shared.PlatformAdminOnly;
 import com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccountRuleViolation;
 import com.opik.enterprise.workspace.north.local.Guarded;
 import com.opik.enterprise.workspace.north.local.ServiceAccountAppService;
 import com.opik.enterprise.workspace.pl.ServiceAccountItem;
 import com.opik.enterprise.workspace.south.port.ServiceAccountNameTakenException;
+import com.opik.enterprise.workspace.south.port.ServiceAccountNotFoundException;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CookieValue;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -16,7 +19,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Access management's service accounts (US-SA-01). */
+/** Access management's service accounts (US-SA-01), and the admin console's list of all of them. */
 @RestController
 class ServiceAccountsController {
 
@@ -38,6 +41,18 @@ class ServiceAccountsController {
             @RequestBody ApplyRequest request) {
         return respond(serviceAccounts.applyServiceAccount(sessionToken, workspaceName, request.name(),
                 request.role(), request.purpose()), HttpStatus.CREATED);
+    }
+
+    @DeleteMapping("/enterprise-api/workspaces/{workspaceName}/service-accounts/{id}")
+    ResponseEntity<Void> withdraw(@PathVariable String workspaceName, @PathVariable String id,
+            @CookieValue(name = "sessionToken", required = false) String sessionToken) {
+        return respond(serviceAccounts.withdrawApplication(sessionToken, workspaceName, id), HttpStatus.NO_CONTENT);
+    }
+
+    @GetMapping("/enterprise-api/service-accounts")
+    @PlatformAdminOnly
+    List<ServiceAccountItem> listAll() {
+        return serviceAccounts.listAllServiceAccounts();
     }
 
     /** Which rule refused it, as a code the page turns into a message in the person's language. */
@@ -62,6 +77,11 @@ class ServiceAccountsController {
     ResponseEntity<ErrorResponse> nameTaken() {
         return refuse(HttpStatus.CONFLICT, "SERVICE_ACCOUNT_NAME_TAKEN",
                 "A service account with this name already exists");
+    }
+
+    @ExceptionHandler(ServiceAccountNotFoundException.class)
+    ResponseEntity<ErrorResponse> notFound() {
+        return refuse(HttpStatus.NOT_FOUND, "SERVICE_ACCOUNT_NOT_FOUND", "No such service account in this workspace");
     }
 
     private static ResponseEntity<ErrorResponse> refuse(HttpStatus status, String code, String message) {

@@ -7,6 +7,7 @@ import com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccountStatus;
 import com.opik.enterprise.workspace.south.port.ServiceAccountNameTakenException;
 import com.opik.enterprise.workspace.south.port.ServiceAccountRepository;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Repository;
 
@@ -25,6 +26,16 @@ class MyBatisServiceAccountRepository implements ServiceAccountRepository {
     }
 
     @Override
+    public List<ServiceAccount> findAll() {
+        return mapper.findAll().stream().map(this::rebuild).toList();
+    }
+
+    @Override
+    public Optional<ServiceAccount> findInWorkspace(String workspaceId, String id) {
+        return mapper.findInWorkspace(workspaceId, id).map(this::rebuild);
+    }
+
+    @Override
     public boolean nameTaken(String workspaceId, String name) {
         return mapper.nameTaken(workspaceId, name);
     }
@@ -39,6 +50,12 @@ class MyBatisServiceAccountRepository implements ServiceAccountRepository {
         } catch (DuplicateKeyException e) {
             throw new ServiceAccountNameTakenException(serviceAccount.name(), e);
         }
+    }
+
+    @Override
+    public void remove(ServiceAccount serviceAccount) {
+        mapper.deleteKeys(serviceAccount.id());
+        mapper.delete(serviceAccount.id());
     }
 
     private ServiceAccount rebuild(ServiceAccountMapper.ServiceAccountRow row) {
