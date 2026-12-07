@@ -16,6 +16,7 @@ export type LandingInput = {
 };
 
 export const ADMIN_CONSOLE_PATH = "/admin/workspaces";
+export const ADMIN_SERVICE_ACCOUNTS_PATH = "/admin/service-accounts";
 export const NO_WORKSPACE_PATH = "/no-workspace";
 
 /** First path segments that are pages of their own rather than a workspace name (ADR-0003). */
@@ -35,13 +36,18 @@ export const workspaceInPath = (pathname: string): string | null => {
 const overviewOf = (workspace: string) =>
   `/${encodeURIComponent(workspace)}/overview`;
 
-/** A page of its own, with a redirect unless the address is already there. */
+/** The admin console's pages; any other admin address goes to the first, its workspace list. */
+const ADMIN_CONSOLE_PAGES = [ADMIN_CONSOLE_PATH, ADMIN_SERVICE_ACCOUNTS_PATH];
+
+/** A page of its own, with a redirect to the first of its addresses unless the address is already one of them. */
 const page = (
   name: "admin" | "no-workspace",
-  path: string,
+  paths: string[],
   pathname: string,
 ): Landing =>
-  pathname === path ? { page: name } : { page: name, redirectTo: path };
+  paths.includes(pathname)
+    ? { page: name }
+    : { page: name, redirectTo: paths[0] };
 
 /**
  * US-AUTH-02 (prototype `enter()`): a platform admin lands in the admin console's workspace list, someone without a
@@ -60,11 +66,11 @@ export const decideLanding = ({
   }
 
   if (principal.platformRole === "PLATFORM_ADMIN") {
-    return page("admin", ADMIN_CONSOLE_PATH, pathname);
+    return page("admin", ADMIN_CONSOLE_PAGES, pathname);
   }
 
   if (myWorkspaces.length === 0) {
-    return page("no-workspace", NO_WORKSPACE_PATH, pathname);
+    return page("no-workspace", [NO_WORKSPACE_PATH], pathname);
   }
 
   const workspace =

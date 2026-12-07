@@ -199,3 +199,50 @@ describe("the last workspace a person was in", () => {
     expect(readLastWorkspace("zhao.min")).toBeNull();
   });
 });
+
+describe("the admin console's service account page (US-SA-02)", () => {
+  it("AC-1: a platform admin opening it stays there", () => {
+    expect(
+      decideLanding({
+        principal: ZHANG_WEI,
+        myWorkspaces: [RD],
+        pathname: "/admin/service-accounts",
+        lastWorkspace: null,
+      }),
+    ).toEqual({ page: "admin" });
+  });
+
+  it("a platform admin opening an admin address that is no page is sent to the workspace list", () => {
+    expect(
+      decideLanding({
+        principal: ZHANG_WEI,
+        myWorkspaces: [RD],
+        pathname: "/admin/no-such-page",
+        lastWorkspace: null,
+      }),
+    ).toEqual({ page: "admin", redirectTo: "/admin/workspaces" });
+  });
+
+  it("AC-7: anyone else opening it is sent to their workspace, or to the no-workspace page", () => {
+    expect(
+      decideLanding({
+        principal: LI_NA,
+        myWorkspaces: [RD],
+        pathname: "/admin/service-accounts",
+        lastWorkspace: null,
+      }),
+    ).toEqual({
+      page: "workspace",
+      workspace: RD,
+      redirectTo: `/${RD}/overview`,
+    });
+    expect(
+      decideLanding({
+        principal: ZHAO_MIN,
+        myWorkspaces: [],
+        pathname: "/admin/service-accounts",
+        lastWorkspace: null,
+      }),
+    ).toEqual({ page: "no-workspace", redirectTo: "/no-workspace" });
+  });
+});
