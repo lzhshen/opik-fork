@@ -488,6 +488,29 @@ describe("US-USR-03 AC-5: 不能停用自己和最后一名平台管理员", () 
 
     expect(actionOf(await rowOf("zhang.wei"))).toBeDisabled();
   });
+
+  it("with two active platform admins, searching down to one of them still leaves 停用 enabled on that row", async () => {
+    const people = signedInPeople();
+    people[2] = { ...people[2], platformRole: "PLATFORM_ADMIN" };
+    fakeEnterpriseApi({
+      "/enterprise-api/auth/me": { status: 200, body: ADMIN },
+      "/enterprise-api/workspaces/mine": myWorkspaces(),
+      [USERS]: (_init, url) => ({
+        status: 200,
+        body: people.filter((person) =>
+          matches(person, url.searchParams.get("q") ?? ""),
+        ),
+      }),
+      [COUNTS]: { status: 200, body: seededCounts() },
+    });
+    await openInBrowser("/admin/users");
+    await waitFor(() => expect(tableRows()).toHaveLength(9));
+
+    search("王磊");
+
+    await waitFor(() => expect(shownNames()).toEqual(["王磊"]));
+    expect(actionOf(await rowOf("wang.lei"))).toBeEnabled();
+  });
 });
 
 describe("US-USR-03: 停用/恢复 in English (rule 8)", () => {

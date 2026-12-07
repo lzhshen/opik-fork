@@ -160,8 +160,13 @@ const AdminUsersPage: React.FC = () => {
   const accounts = (users ?? [])
     .filter((user) => user.platformRole !== "PLATFORM_ADMIN")
     .map((user) => user.account);
-  // The built-in admin is never listed, so this counts employee platform admins only (rule 5).
-  const activeAdmins = (users ?? []).filter(isActiveAdmin).length;
+  // Rule 5 counts every active employee platform admin, not just those the search shows: the unfiltered list shares
+  // its cache entry with the page when nothing is searched. The built-in admin is never listed.
+  const { data: everyone } = useQuery({
+    queryKey: [...USERS_QUERY_KEY, ""],
+    queryFn: () => fetchUsers(""),
+  });
+  const activeAdmins = (everyone ?? []).filter(isActiveAdmin).length;
   const { data: counts } = useQuery({
     queryKey: [...USERS_QUERY_KEY, "workspace-counts", accounts],
     queryFn: () => fetchWorkspaceCounts(accounts),
