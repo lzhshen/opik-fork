@@ -205,4 +205,51 @@ class UserTest {
         assertThat(liNa.principalOf("s-1", NOW))
                 .contains(new Principal("li.na", "李娜", "研发 · Agent 组", PlatformRole.PLATFORM_ADMIN));
     }
+
+    @Test
+    void usr02Ac3APlatformAdminCannotChangeTheirOwnPlatformRole() {
+        User zhangWei = User.enroll("zhang.wei", "张伟", "AI 平台部", true);
+
+        assertThatThrownBy(() -> zhangWei.changePlatformRole("zhang.wei", PlatformRole.MEMBER, 1))
+                .isInstanceOf(CannotChangeOwnPlatformRoleException.class);
+        assertThat(zhangWei.platformRole()).isEqualTo(PlatformRole.PLATFORM_ADMIN);
+    }
+
+    @Test
+    void usr02Ac4TheLastEmployeePlatformAdminCannotBeDemoted() {
+        User zhangWei = User.enroll("zhang.wei", "张伟", "AI 平台部", true);
+
+        assertThatThrownBy(() -> zhangWei.changePlatformRole("admin", PlatformRole.MEMBER, 0))
+                .isInstanceOf(LastPlatformAdminException.class);
+        assertThat(zhangWei.platformRole()).isEqualTo(PlatformRole.PLATFORM_ADMIN);
+    }
+
+    @Test
+    void usr02Ac2APlatformAdminCanBeDemotedWhileAnotherEmployeeAdminRemains() {
+        User liNa = User.enroll("li.na", "李娜", "研发 · Agent 组", true);
+
+        liNa.changePlatformRole("zhang.wei", PlatformRole.MEMBER, 1);
+
+        assertThat(liNa.platformRole()).isEqualTo(PlatformRole.MEMBER);
+    }
+
+    @Test
+    void usr02NoOtherAdminIsNeededToGrantOrToKeepAMemberAMember() {
+        User liNa = User.enroll("li.na", "李娜", "研发 · Agent 组", false);
+
+        liNa.changePlatformRole("admin", PlatformRole.MEMBER, 0);
+        assertThat(liNa.platformRole()).isEqualTo(PlatformRole.MEMBER);
+
+        liNa.changePlatformRole("admin", PlatformRole.PLATFORM_ADMIN, 0);
+        assertThat(liNa.platformRole()).isEqualTo(PlatformRole.PLATFORM_ADMIN);
+    }
+
+    @Test
+    void usr02TheBuiltInAdminsPlatformRoleCannotBeChanged() {
+        User admin = User.builtInAdmin("admin");
+
+        assertThatThrownBy(() -> admin.changePlatformRole("zhang.wei", PlatformRole.MEMBER, 1))
+                .isInstanceOf(BuiltInAdminImmutableException.class);
+        assertThat(admin.platformRole()).isEqualTo(PlatformRole.PLATFORM_ADMIN);
+    }
 }
