@@ -205,6 +205,39 @@ class ArchiveWorkspaceTest {
     }
 
     @Test
+    void ac4TheArchivedWorkspaceIsListedLastAndItsDetailTellsWhenItWasArchived() throws Exception {
+        onlineAssistantFeedbackKey();
+        archive(zhangWei, CS).andExpect(status().isOk());
+
+        mockMvc.perform(as(zhangWei, get(WORKSPACES)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].name").value(org.hamcrest.Matchers.contains(RD, RISK, CS)))
+                .andExpect(jsonPath("$[2].status").value("ARCHIVED"))
+                .andExpect(jsonPath("$[2].archivedAt").value("2026-12-02T10:00:00Z"))
+                .andExpect(jsonPath("$[0].archivedAt").doesNotExist());
+        mockMvc.perform(as(zhangWei, get(WORKSPACES + "/{name}", CS)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ARCHIVED"))
+                .andExpect(jsonPath("$.archivedAt").value("2026-12-02T10:00:00Z"))
+                .andExpect(jsonPath("$.members[*].account").value(
+                        org.hamcrest.Matchers.contains("zhou.ting", "li.na", "chen.jing")))
+                .andExpect(jsonPath("$.serviceAccounts[*].name").value(
+                        org.hamcrest.Matchers.contains("online-assistant-feedback")));
+    }
+
+    @Test
+    void ac7AnArchivedWorkspacesNameCannotBeUsedAgain() throws Exception {
+        archive(zhangWei, CS).andExpect(status().isOk());
+        List<Map<String, Object>> before = workspaceTable();
+
+        mockMvc.perform(as(zhangWei, WorkspacesTest.create(CS, null)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("WORKSPACE_NAME_TAKEN"));
+
+        assertThat(workspaceTable()).isEqualTo(before);
+    }
+
+    @Test
     void ac5RestoredEverythingIsAsBefore() throws Exception {
         String key = onlineAssistantFeedbackKey();
         archive(zhangWei, CS).andExpect(status().isOk());
