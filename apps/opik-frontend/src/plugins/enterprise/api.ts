@@ -804,3 +804,49 @@ export const removeMember = async (
   });
   return response.ok ? { removed: true } : refusalOf(response);
 };
+
+/** The platform's spans per day up to yesterday, oldest first (`getDailySpans`); `available` false shows "no data". */
+export type DailySpans = {
+  available: boolean;
+  days: number;
+  total: number | null;
+  yesterday: { spans: number; changePercent: number | null } | null;
+  points: { date: string; spans: number }[];
+};
+
+/** Platform admins only; null when refused or the request failed. */
+export const fetchDailySpans = async (
+  days: number,
+): Promise<DailySpans | null> => {
+  const response = await send(`/enterprise-api/usage/daily-spans?days=${days}`);
+  return response.ok ? ((await response.json()) as DailySpans) : null;
+};
+
+/** Every workspace's spans in the last 30 days, highest first, with its share in percent (`getWorkspaceUsage`). */
+export type WorkspaceUsage = {
+  available: boolean;
+  workspaces: { workspace: string; spans: number; sharePercent: number }[];
+};
+
+/** Platform admins only; null when refused or the request failed. */
+export const fetchWorkspaceUsage = async (): Promise<WorkspaceUsage | null> => {
+  const response = await send("/enterprise-api/usage/workspaces");
+  return response.ok ? ((await response.json()) as WorkspaceUsage) : null;
+};
+
+/** One workspace's spans in the last 30 days; `spans` is null when usage is not available. */
+export type OneWorkspaceUsage = {
+  available: boolean;
+  workspace: string;
+  spans: number | null;
+};
+
+/** Platform admins and the workspace's members; null when refused or the request failed. */
+export const fetchOneWorkspaceUsage = async (
+  workspaceName: string,
+): Promise<OneWorkspaceUsage | null> => {
+  const response = await send(
+    `/enterprise-api/usage/workspaces/${encodeURIComponent(workspaceName)}`,
+  );
+  return response.ok ? ((await response.json()) as OneWorkspaceUsage) : null;
+};

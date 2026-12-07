@@ -21,6 +21,8 @@ services:
       ENTERPRISE_INITIAL_PLATFORM_ADMINS: ${ENTERPRISE_INITIAL_PLATFORM_ADMINS:-${INITIAL_PLATFORM_ADMINS:-zhang.wei}}
       ENTERPRISE_BUILT_IN_ADMIN_ENABLED: ${ENTERPRISE_BUILT_IN_ADMIN_ENABLED:-true}
       ENTERPRISE_BUILT_IN_ADMIN_PASSWORD: ${ENTERPRISE_BUILT_IN_ADMIN_PASSWORD:-local-dev-admin}
+      # US-ADM-02 / Q8: usage comes from the fixtures.md stand-in locally; 'unavailable' shows "no data".
+      ENTERPRISE_USAGE_SOURCE: ${ENTERPRISE_USAGE_SOURCE:-stub}
     depends_on:
       mysql:
         condition: service_healthy

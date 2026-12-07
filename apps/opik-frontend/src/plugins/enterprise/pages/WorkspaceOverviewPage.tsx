@@ -26,7 +26,9 @@ import {
   fetchWorkspaceOverview,
 } from "../api";
 import { Locale, formatRoleLabel, useLocale, useMessages } from "../i18n";
+import { formatCount } from "../i18n/formatCount";
 import { useWorkspaceAccess } from "../navigation/WorkspaceAccessGate";
+import RecentSpans from "./RecentSpans";
 import ServiceAccountsTable from "./ServiceAccountsTable";
 
 const NOT_AVAILABLE = "—";
@@ -37,14 +39,8 @@ const PROJECTS_SHOWN = 5;
 const formatDate = (value: string | null | undefined) =>
   value ? dayjs(value).format("YYYY-MM-DD") : NOT_AVAILABLE;
 
-/** Counts as ui.md writes them: 万 from ten thousand on in Chinese, thousands separators otherwise. */
-const formatCount = (value: number | undefined, locale: Locale) => {
-  if (value === undefined) return NOT_AVAILABLE;
-  if (locale === "zh" && value >= 10_000) {
-    return `${(value / 10_000).toLocaleString("en-US", { maximumFractionDigits: 1 })} 万`;
-  }
-  return value.toLocaleString("en-US");
-};
+const formatCountOrNone = (value: number | undefined, locale: Locale) =>
+  value === undefined ? NOT_AVAILABLE : formatCount(value, locale);
 
 const Section: React.FC<{
   id: string;
@@ -130,7 +126,7 @@ const ProjectsSection: React.FC<{
                   {project.name}
                 </TableCell>
                 <TableCell>
-                  {formatCount(tracesOf(project.id), locale)}
+                  {formatCountOrNone(tracesOf(project.id), locale)}
                 </TableCell>
                 <TableCell className="text-muted-slate">
                   {formatDate(
@@ -428,7 +424,7 @@ const NumberCard: React.FC<{ label: string; value: React.ReactNode }> = ({
  */
 const WorkspaceOverviewPage: React.FC = () => {
   const workspaceName = useActiveWorkspaceName();
-  const { overview } = useMessages();
+  const { overview, usage } = useMessages();
   const { permissions } = useWorkspaceAccess();
   const manager =
     permissions.includes("member_manage") &&
@@ -479,6 +475,10 @@ const WorkspaceOverviewPage: React.FC = () => {
             value={activeServiceAccounts ?? NOT_AVAILABLE}
           />
         )}
+        <NumberCard
+          label={usage.recentSpansCard}
+          value={<RecentSpans workspace={workspaceName} />}
+        />
         <NumberCard
           label={overview.createdAt}
           value={formatDate(summary?.createdAt)}

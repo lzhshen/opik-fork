@@ -272,13 +272,13 @@ describe("US-ADM-01 AC-5: the number cards", () => {
     expect(serviceAccounts.getByText("另有 1 个待审批")).toBeInTheDocument();
   });
 
-  it("shows nothing of the usage that comes with US-ADM-02, and asks nothing of Opik", async () => {
+  it("has US-ADM-02's usage beside them (see AdminUsage.test.tsx), and asks nothing of Opik without usage", async () => {
     managementService();
     await openInBrowser("/admin/overview");
     await (await card("用户")).findByText("9");
 
     for (const usage of ["昨日 span 数", "每日 span 数", "各工作区用量"]) {
-      expect(screen.queryByText(usage)).toBeNull();
+      expect(await screen.findByRole("region", { name: usage })).toBeVisible();
     }
     expect(opikRequests).toEqual([]);
   });
