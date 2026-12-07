@@ -19,6 +19,7 @@ import {
 } from "./landing";
 import LoginPage from "./login/LoginPage";
 import { MyWorkspacesContext } from "./myWorkspaces";
+import { rememberVisit } from "./workspaceSelector/preferences";
 import { PrincipalContext } from "./principal";
 
 type WorkspacePreloaderProps = {
@@ -125,11 +126,14 @@ const WorkspacePreloader: React.FC<WorkspacePreloaderProps> = ({
     if (redirectTo) router.history.replace(redirectTo);
   }, [redirectTo, router]);
 
+  // Entering a workspace, by landing in it or by switching to it (US-NAV-03 最近访问); not every refresh of the list.
+  const account = session.status === "signed-in" ? session.principal.account : null;
   useEffect(() => {
-    if (session.status === "signed-in" && workspace && !redirectTo) {
-      rememberLastWorkspace(session.principal.account, workspace);
+    if (account && workspace && !redirectTo) {
+      rememberLastWorkspace(account, workspace);
+      rememberVisit(account, workspace);
     }
-  }, [session, workspace, redirectTo]);
+  }, [account, workspace, redirectTo]);
 
   if (session.status === "checking") return null;
   if (session.status === "signed-out" || !landing) return <LoginPage />;

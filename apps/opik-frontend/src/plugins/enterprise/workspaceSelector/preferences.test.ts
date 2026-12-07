@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { readPinned, savePinned } from "./preferences";
+import { readPinned, readRecent, rememberVisit, savePinned } from "./preferences";
 
 beforeEach(() => window.localStorage.clear());
 afterEach(() => vi.restoreAllMocks());
@@ -30,6 +30,18 @@ describe("switcher preferences in this browser (US-NAV-03 AC-4)", () => {
     });
 
     expect(() => savePinned("li.na", ["cs-chatbot"])).not.toThrow();
+    expect(() => rememberVisit("li.na", "cs-chatbot")).not.toThrow();
     expect(readPinned("li.na")).toEqual([]);
+    expect(readRecent("li.na")).toEqual([]);
+  });
+});
+
+describe("recently visited in this browser (US-NAV-03 AC-5)", () => {
+  it("remembers each account's visits, most recent first", () => {
+    rememberVisit("li.na", "rd-agent-platform");
+    rememberVisit("li.na", "cs-chatbot");
+
+    expect(readRecent("li.na")).toEqual(["cs-chatbot", "rd-agent-platform"]);
+    expect(readRecent("wang.lei")).toEqual([]);
   });
 });

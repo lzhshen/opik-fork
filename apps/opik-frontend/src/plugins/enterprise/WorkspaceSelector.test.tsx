@@ -240,3 +240,40 @@ describe("US-NAV-03 AC-4: pinning", () => {
     expect(namesIn(switcher, "已置顶")).toEqual([CS]);
   });
 });
+
+describe("US-NAV-03 AC-5: recently visited", () => {
+  it("李娜, nothing pinned, goes from rd-agent-platform to cs-chatbot: 最近访问 lists cs-chatbot then rd-agent-platform", async () => {
+    liNaSignedIn();
+    await openInBrowser(`/${RD}/overview`);
+    let switcher = await openSwitcher();
+    fireEvent.click(switcher.getByRole("menuitem", { name: new RegExp(CS) }));
+    await landsOn(`/${CS}/overview`);
+
+    switcher = await openSwitcher();
+
+    expect(namesIn(switcher, "最近访问")).toEqual([CS, RD]);
+    expect(switcher.queryByRole("group", { name: "已置顶" })).not.toBeInTheDocument();
+    expect(switcher.queryByRole("group", { name: "其他工作区" })).not.toBeInTheDocument();
+  });
+
+  it("shows at most 5 under 最近访问, the rest under 其他工作区", async () => {
+    const W = ["w1", "w2", "w3", "w4", "w5", "w6", "w7"];
+    fakeEnterpriseApi({
+      "/enterprise-api/auth/me": { status: 200, body: LI_NA },
+      "/enterprise-api/workspaces/mine": myWorkspacesWithRoles(
+        ...W.map((name): [string, string] => [name, "Read"]),
+      ),
+    });
+    await openInBrowser("/w1/overview");
+    for (const next of ["w2", "w3", "w4", "w5", "w6"]) {
+      const switcher = await openSwitcher();
+      fireEvent.click(switcher.getByRole("menuitem", { name: new RegExp(next) }));
+      await landsOn(`/${next}/overview`);
+    }
+
+    const switcher = await openSwitcher();
+
+    expect(namesIn(switcher, "最近访问")).toEqual(["w6", "w5", "w4", "w3", "w2"]);
+    expect(namesIn(switcher, "其他工作区")).toEqual(["w1", "w7"]);
+  });
+});

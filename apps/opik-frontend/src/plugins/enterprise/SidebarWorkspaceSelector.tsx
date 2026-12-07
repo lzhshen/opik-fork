@@ -17,7 +17,11 @@ import { formatRoleLabel, useLocale, useMessages } from "./i18n";
 import { useMyWorkspaces } from "./myWorkspaces";
 import { usePrincipal } from "./principal";
 import { SectionId, groupWorkspaces, togglePin } from "./workspaceSelector/model";
-import { readPinned, savePinned } from "./workspaceSelector/preferences";
+import {
+  readPinned,
+  readRecent,
+  savePinned,
+} from "./workspaceSelector/preferences";
 
 type SidebarWorkspaceSelectorProps = {
   expanded?: boolean;
@@ -44,7 +48,7 @@ const Thumb: React.FC<{ name: string; className?: string }> = ({
  * The workspace switcher at the top of Opik's workspace sidebar (CAP-OPIK-FE slot `SidebarWorkspaceSelector`,
  * prototype `wsSelector()`, US-NAV-03): lists only the workspaces the signed-in person can enter, labelled with the
  * role held in the current one; picking one opens its overview, where WorkspacePreloader makes it the active one.
- * Pins are this person's preference in this browser.
+ * Pins and recent visits are this person's preferences in this browser.
  */
 const SidebarWorkspaceSelector: React.FC<SidebarWorkspaceSelectorProps> = ({
   expanded = true,
@@ -57,6 +61,7 @@ const SidebarWorkspaceSelector: React.FC<SidebarWorkspaceSelectorProps> = ({
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
   const [pinned, setPinned] = useState<string[]>(() => readPinned(account));
+  const [recent, setRecent] = useState<string[]>(() => readRecent(account));
 
   const sectionTitles: Record<SectionId, string | null> = {
     matches: null,
@@ -67,7 +72,7 @@ const SidebarWorkspaceSelector: React.FC<SidebarWorkspaceSelectorProps> = ({
   const sections = groupWorkspaces({
     workspaces: workspaces.map(({ name }) => name),
     pinned,
-    recent: [],
+    recent,
     search,
   });
 
@@ -81,7 +86,9 @@ const SidebarWorkspaceSelector: React.FC<SidebarWorkspaceSelectorProps> = ({
   };
   const onOpenChange = (open: boolean) => {
     setSearch("");
-    if (open) setPinned(readPinned(account));
+    if (!open) return;
+    setPinned(readPinned(account));
+    setRecent(readRecent(account));
   };
 
   return (
