@@ -1,6 +1,7 @@
 import {
   act,
   cleanup,
+  fireEvent,
   renderHook,
   screen,
   within,
@@ -101,5 +102,39 @@ describe("EN-06 AC-2: buttons and column headers on Opik's own pages are Chinese
     expect(
       screen.getByRole("columnheader", { name: /最近更新/ }),
     ).toBeInTheDocument();
+  });
+});
+
+/** Switches the language from the avatar menu in Opik's top bar. */
+const switchLanguage = async (menuLabel: string, item: RegExp) => {
+  fireEvent.keyDown(screen.getByRole("button", { name: menuLabel }), {
+    key: "Enter",
+  });
+  fireEvent.click(await screen.findByRole("menuitem", { name: item }));
+};
+
+describe("EN-06 AC-3: switching to English brings the original words back", () => {
+  it("王磊 switching to English in the avatar menu sees Projects and Create project, and 项目 / 新建项目 again in Chinese", async () => {
+    await openInBrowser(`/${RD}/projects`);
+    await screen.findByRole("button", { name: "新建项目" });
+
+    await switchLanguage("打开用户菜单", /语言/);
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Projects" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Create project" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "新建项目" }),
+    ).not.toBeInTheDocument();
+
+    await switchLanguage("Open user menu", /Language/);
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "项目" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "新建项目" })).toBeInTheDocument();
   });
 });
