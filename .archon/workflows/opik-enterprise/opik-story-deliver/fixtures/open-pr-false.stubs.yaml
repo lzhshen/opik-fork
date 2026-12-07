@@ -43,8 +43,7 @@ acceptance:
   unverified: 1
   failed: []
   summary: "4/5 通过，1 条浏览器场景待本地起栈验证"
-pr-body:
-  title: "[NA] [BE] [FE] [EN-01] feat: 工程骨架与本地联调"
+pr-body: "已写入 pr-body.md 与 pr-title.txt"
 retro: "无新增环境问题"
 fixture:
   inputs: { story: "EN-01", open_pr: "false" }

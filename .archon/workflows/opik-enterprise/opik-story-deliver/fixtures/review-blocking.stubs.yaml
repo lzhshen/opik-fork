@@ -40,8 +40,7 @@ review-spec:
       spec_ref: "AC-4"
       finding: "缺少普通成员直接 POST /workspaces 返回 403 的接口测试"
   notes: []
-pr-body:
-  title: "[NA] [BE] [US-WS-01] feat: 工作区列表与创建"
+pr-body: "已写入 pr-body.md 与 pr-title.txt"
 draft-pr:
   url: "https://github.com/lzhshen/opik-fork/pull/109"
   number: 109

@@ -8,7 +8,7 @@
 - `$ARTIFACTS_DIR/seams.md`（已确认的测试接缝，含人工补充）
 - `$ARTIFACTS_DIR/feedback.md`（若存在，说明这是修复轮，必须逐条解决）
 - `.archon/policy/coding-standards.md`
-- 若环境变量 `$ADOPTED_RUN_DIR` 非空且当前分支相对基线已有本故事实现提交：先检查现有提交与 `$ADOPTED_RUN_DIR/tdd-log.md`（若 `$ARTIFACTS_DIR/tdd-log.md` 不存在则直接复制过来），只补齐缺失项或按 `feedback.md` 修复，**不要推倒重做已通过的实现**。
+- 若当前分支相对基线已有本故事实现提交（如接管已有 worktree 续跑）：先检查现有提交（`git log`）与已有测试日志，只补齐缺失项或按 `feedback.md` 修复，**不要推倒重做已通过的实现**。
 
 严守 Layer 1 全局架构边界与 Layer 2 范围外红线（绝不顺手实现其他故事的功能）。遇到 `brief.md` 未覆盖的细微边界时，按 Layer 3 的原文档路标直接查阅一手文档（`opik-enterprise-design.md`、`rules.md`、`auth-rbac-prototype.html`），**严禁凭空猜测**。
 

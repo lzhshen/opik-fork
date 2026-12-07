@@ -43,8 +43,7 @@ acceptance:
   unverified: 0
   failed: []
   summary: "6/6 通过"
-pr-body:
-  title: "[NA] [BE] [FE] [US-WS-01] feat: 工作区列表与创建"
+pr-body: "已写入 pr-body.md 与 pr-title.txt"
 draft-pr:
   url: "https://github.com/lzhshen/opik-fork/pull/101"
   number: 101

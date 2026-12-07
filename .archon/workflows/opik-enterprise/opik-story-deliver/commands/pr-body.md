@@ -57,4 +57,4 @@
 
 注意事项：不要在 PR 正文中暴露本机 `$ARTIFACTS_DIR` 绝对路径。
 
-返回 JSON：`title`。
+将符合上述标题规范的单行 PR 标题写入 `$ARTIFACTS_DIR/pr-title.txt`（纯文本单行，不含引号与反引号）。完成后简短回复确认即可。

@@ -425,11 +425,6 @@ nodes:
     depends_on: [gate]
     when: "$gate.output.abort == 'false'"
     mutates_checkout: false
-    output_format:
-      type: object
-      properties:
-        title: { type: string }
-      required: [title]
 
   - id: draft-pr
     depends_on: [pr-body]
@@ -437,9 +432,20 @@ nodes:
     timeout: 300000
     bash: |
       set -euo pipefail
-      title=$pr-body.output.title
       base="$BASE_BRANCH"
+      story_id=$(jq -r '.story_id // ""' "$ARTIFACTS_DIR/story.json")
+      story_title=$(jq -r '.title // ""' "$ARTIFACTS_DIR/story.json")
       issue_number=$(jq -r '.issue_number // 0' "$ARTIFACTS_DIR/story.json")
+
+      title=""
+      if [ -f "$ARTIFACTS_DIR/pr-title.txt" ]; then
+        title=$(awk 'NF {print; exit}' "$ARTIFACTS_DIR/pr-title.txt" | tr -d '\r')
+      fi
+      if [ -z "$title" ]; then
+        prefix="[NA]"
+        if [ "$issue_number" != "0" ]; then prefix="[issue-${issue_number}]"; fi
+        title="${prefix} [BE] [FE] [${story_id}] feat: ${story_title}"
+      fi
 
       if [ "$(git rev-list --count "origin/$base..HEAD" 2>/dev/null || git rev-list --count "$base..HEAD")" -eq 0 ]; then
         echo "分支相对 $base 没有提交，无法开 PR" >&2
