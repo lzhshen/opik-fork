@@ -801,3 +801,15 @@ export const fetchDailySpans = async (
   const response = await send(`/enterprise-api/usage/daily-spans?days=${days}`);
   return response.ok ? ((await response.json()) as DailySpans) : null;
 };
+
+/** Every workspace's spans in the last 30 days, highest first, with its share in percent (`getWorkspaceUsage`). */
+export type WorkspaceUsage = {
+  available: boolean;
+  workspaces: { workspace: string; spans: number; sharePercent: number }[];
+};
+
+/** Platform admins only; null when refused or the request failed. */
+export const fetchWorkspaceUsage = async (): Promise<WorkspaceUsage | null> => {
+  const response = await send("/enterprise-api/usage/workspaces");
+  return response.ok ? ((await response.json()) as WorkspaceUsage) : null;
+};

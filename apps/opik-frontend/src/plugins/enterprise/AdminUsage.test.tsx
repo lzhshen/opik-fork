@@ -248,3 +248,51 @@ describe("US-ADM-02 AC-3: the same data as a table", () => {
     expect(trend.getByRole("button", { name: "数据表" })).toBeInTheDocument();
   });
 });
+
+describe("US-ADM-02 AC-4: usage by workspace, highest first", () => {
+  it("lists cs-chatbot, rd-agent-platform, risk-llm-eval with spans, share, managers, members, projects and service accounts", async () => {
+    managementService();
+    await openInBrowser("/admin/overview");
+    const usage = await region("各工作区用量");
+    expect(
+      usage.getByText("近 30 日 span 数，从高到低。点工作区名查看详情。"),
+    ).toBeInTheDocument();
+
+    await waitFor(() =>
+      expect(
+        usage
+          .getAllByRole("row")
+          .slice(1)
+          .map((row) =>
+            within(row)
+              .getAllByRole("cell")
+              .map((cell) => cell.textContent),
+          ),
+      ).toEqual([
+        [CS, "287 万", "71.9%", "周婷", "3", "2", "1"],
+        [RD, "110.2 万", "27.6%", "李娜", "3", "3", "2"],
+        [RISK, "1.9 万", "0.5%", "孙浩", "2", "1", "0"],
+      ]),
+    );
+    expect(
+      usage.getAllByRole("columnheader").map((th) => th.textContent),
+    ).toEqual(["工作区", "近 30 日 span 数", "占比", "管理者", "成员", "项目", "服务账号"]);
+  });
+});
+
+describe("US-ADM-02 AC-5: from the usage table to a workspace's detail", () => {
+  it("张伟 clicks cs-chatbot and lands on its detail page", async () => {
+    managementService();
+    await openInBrowser("/admin/overview");
+    const usage = await region("各工作区用量");
+
+    fireEvent.click(await usage.findByRole("link", { name: CS }));
+
+    await waitFor(() =>
+      expect(window.location.pathname).toBe(`/admin/workspaces/${CS}`),
+    );
+    expect(
+      await screen.findByRole("heading", { level: 1, name: CS }),
+    ).toBeInTheDocument();
+  });
+});

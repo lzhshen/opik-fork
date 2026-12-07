@@ -14,6 +14,7 @@ import { useMessages } from "../i18n";
 import { ADMIN_SERVICE_ACCOUNTS_PATH, ADMIN_WORKSPACES_PATH } from "../landing";
 import AdminConsolePage from "./AdminConsolePage";
 import SpansTrend, { TrendRange } from "./SpansTrend";
+import WorkspaceUsageTable from "./WorkspaceUsageTable";
 
 type ToDo = {
   key: string;
@@ -156,6 +157,7 @@ const AdminOverviewPage: React.FC = () => {
         />
       </div>
       <SpansTrend days={days} onDaysChange={setDays} data={dailySpans} />
+      <WorkspaceUsageTable />
     </AdminConsolePage>
   );
 };
