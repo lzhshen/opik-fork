@@ -144,6 +144,20 @@ class ApiKeysTest {
         assertThat(list(liNa, RD).andReturn().getResponse().getContentAsString()).doesNotContain(secret);
     }
 
+    @Test
+    void ac3AServiceAccountWithTwoKeysGetsAThirdAndTheListCountsThree() throws Exception {
+        listKeys(liNa, RD, ciRegressionId).andExpect(jsonPath("$.length()").value(2));
+
+        issueKey(liNa, RD, ciRegressionId).andExpect(status().isCreated());
+
+        listKeys(liNa, RD, ciRegressionId)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[0].prefix").value("opik_sa_c91e"))
+                .andExpect(jsonPath("$[1].prefix").value("opik_sa_02bd"));
+        list(liNa, RD).andExpect(jsonPath("$[?(@.name == 'ci-regression-eval')].keyCount").value(3));
+    }
+
     private JsonNode body(ResultActions result) throws Exception {
         return JSON.readTree(result.andReturn().getResponse().getContentAsString());
     }
