@@ -16,6 +16,7 @@ import usePluginsStore from "@/store/PluginsStore";
 import { useLocale } from "./i18n";
 import ManageWorkspaceMembersLink from "./pages/ManageWorkspaceMembersLink";
 import {
+  LI_NA,
   RD_MEMBERS,
   ZHANG_WEI,
   fakeEnterpriseApi,
@@ -382,5 +383,43 @@ describe("US-WS-05 AC-5: from a workspace's details, straight to managing its me
     expect(
       screen.getByRole("link", { name: "Manage members in the workspace →" }),
     ).toHaveAttribute("href", `/${RD}/access`);
+  });
+});
+
+describe("US-WS-05 AC-6: members have none of these ways", () => {
+  it("李娜 signed in has no 管理后台 or 进入工作区, nor 管理全部工作区 in the switcher", async () => {
+    fakeEnterpriseApi({
+      "/enterprise-api/auth/me": { status: 200, body: LI_NA },
+      "/enterprise-api/workspaces/mine": myWorkspacesWithRoles(
+        [RD, "Manage"],
+        [CS, "Write"],
+      ),
+      [`/enterprise-api/workspaces/${RD}/my-permissions`]:
+        myPermissions("Manage"),
+      [`/enterprise-api/workspaces/${RD}/summary`]: summaryOf(RD),
+    });
+    await openInBrowser(`/${RD}/overview`);
+
+    const avatarMenu = await openDropdown(
+      await screen.findByRole("button", { name: /用户菜单/ }),
+    );
+    expect(avatarMenu.getByText("普通成员")).toBeInTheDocument();
+    expect(
+      avatarMenu.queryByRole("menuitem", { name: "管理后台" }),
+    ).not.toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    await waitFor(() =>
+      expect(screen.queryByRole("menu")).not.toBeInTheDocument(),
+    );
+    expect(
+      screen.queryByRole("button", { name: "管理后台" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "进入工作区" }),
+    ).not.toBeInTheDocument();
+
+    const switcher = await openSwitcher();
+    expect(await switcher.findByText(CS)).toBeInTheDocument();
+    expect(switcher.queryByText("管理全部工作区")).not.toBeInTheDocument();
   });
 });
