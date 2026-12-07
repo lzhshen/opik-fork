@@ -193,4 +193,16 @@ class UserTest {
         assertThatThrownBy(() -> user.openSession("s-1", NOW, TTL)).isInstanceOf(UserDisabledException.class);
         assertThat(user.lastLoginAt()).contains(before);
     }
+
+    @Test
+    void usr02Ac1AnotherAdminMakesAMemberAPlatformAdmin() {
+        User liNa = User.enroll("li.na", "李娜", "研发 · Agent 组", false);
+        liNa.openSession("s-1", NOW, TTL);
+
+        liNa.changePlatformRole("zhang.wei", PlatformRole.PLATFORM_ADMIN, 1);
+
+        assertThat(liNa.platformRole()).isEqualTo(PlatformRole.PLATFORM_ADMIN);
+        assertThat(liNa.principalOf("s-1", NOW))
+                .contains(new Principal("li.na", "李娜", "研发 · Agent 组", PlatformRole.PLATFORM_ADMIN));
+    }
 }

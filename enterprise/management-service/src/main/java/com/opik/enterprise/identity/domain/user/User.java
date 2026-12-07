@@ -16,7 +16,7 @@ public final class User {
     static final Duration SESSION_LIFETIME = Duration.ofHours(12);
 
     private final EmployeeProfile profile;
-    private final PlatformRole platformRole;
+    private PlatformRole platformRole;
     private final UserStatus status;
     private final boolean builtIn;
     private final List<Session> sessions;
@@ -113,6 +113,13 @@ public final class User {
                 .findFirst()
                 .map(session -> new Principal(profile.account(), profile.displayName(), profile.department(),
                         platformRole));
+    }
+
+    /**
+     * {@code changePlatformRole}: another platform admin grants or takes back platform admin (rule 1).
+     */
+    public void changePlatformRole(String operatorAccount, PlatformRole targetRole, int otherActivePlatformAdmins) {
+        platformRole = targetRole;
     }
 
     public String account() {
