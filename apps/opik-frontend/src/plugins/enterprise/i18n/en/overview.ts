@@ -19,6 +19,21 @@ const overview: Record<keyof typeof zh, string> = {
   contactManagers:
     "Need more access or want to add a colleague? Contact a manager of this workspace:",
   noManagers: "No manager yet. Contact a platform admin",
+  serviceAccountCount: "Service accounts",
+  members: "Members ({count})",
+  manageMembers: "Manage members →",
+  membersOfRole: "{count}",
+  noMembers: "No members yet",
+  serviceAccounts: "Service accounts",
+  manageServiceAccounts: "Manage service accounts →",
+  toDo: "To do",
+  inReview: "In review",
+  pendingApplications:
+    "{count} service account request(s) waiting for a platform admin: {names}",
+  view: "View",
+  namesSeparator: ", ",
+  note: "Note",
+  neverSignedIn: "{count} member(s) have never signed in: {names}",
 };
 
 export default overview;
