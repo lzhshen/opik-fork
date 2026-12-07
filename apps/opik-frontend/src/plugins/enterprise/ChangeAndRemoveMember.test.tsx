@@ -18,7 +18,6 @@ import {
   LIU_YANG,
   LI_NA,
   RD_MEMBERS,
-  WANG_LEI,
   fakeEnterpriseApi,
   myPermissions,
   myWorkspaces,
@@ -223,9 +222,9 @@ describe("US-MEM-03 AC-1: changing a role changes the person's menu at once", ()
       { account: "liu.yang", roleId: "annotate" },
     ]);
     await waitFor(() =>
-      expect(within(memberRow("刘洋")).getByRole("combobox")).toHaveDisplayValue(
-        "标注",
-      ),
+      expect(
+        within(memberRow("刘洋")).getByRole("combobox"),
+      ).toHaveDisplayValue("标注"),
     );
 
     closePage();
@@ -268,9 +267,7 @@ describe("US-MEM-03 AC-2: raising a role takes effect at once too", () => {
     );
 
     await waitFor(() =>
-      expect(
-        opikRequests.filter(({ method }) => method === "post"),
-      ).toEqual([
+      expect(opikRequests.filter(({ method }) => method === "post")).toEqual([
         expect.objectContaining({
           url: "/v1/private/projects/",
           workspace: RD,
@@ -327,9 +324,7 @@ describe("US-MEM-03 AC-4: removing is confirmed first and takes access away at o
     service.state.signedIn = LIU_YANG;
     await openInBrowser("/");
 
-    await waitFor(() =>
-      expect(window.location.pathname).toBe("/no-workspace"),
-    );
+    await waitFor(() => expect(window.location.pathname).toBe("/no-workspace"));
     expect(
       await screen.findByRole("heading", { name: "你还没有加入任何工作区" }),
     ).toBeInTheDocument();
@@ -453,7 +448,9 @@ describe("US-MEM-03: changing roles and removing in English (rule 8)", () => {
     expect(dialog).toHaveTextContent(
       "Remove 刘洋 (liu.yang) from rd-agent-platform? They lose access immediately. Data they created is kept.",
     );
-    expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeEnabled();
+    expect(
+      within(dialog).getByRole("button", { name: "Cancel" }),
+    ).toBeEnabled();
     fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
     expect(await screen.findByText("Removed 刘洋")).toBeInTheDocument();
     expect(service.removals).toEqual(["liu.yang"]);

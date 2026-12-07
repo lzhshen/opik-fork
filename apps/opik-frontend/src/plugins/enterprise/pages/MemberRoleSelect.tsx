@@ -48,10 +48,7 @@ const MemberRoleSelect: React.FC<MemberRoleSelectProps> = ({
       toast({
         description: text.roleChangedToast
           .replace("{name}", name)
-          .replace(
-            "{role}",
-            formatRoleLabel(outcome.changed.roleName, locale),
-          ),
+          .replace("{role}", formatRoleLabel(outcome.changed.roleName, locale)),
       });
       await queryClient.invalidateQueries({ queryKey: membersQueryKey });
     },

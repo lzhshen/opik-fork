@@ -178,56 +178,61 @@ const AccessManagementPage: React.FC = () => {
                     const self = member.account === principal?.account;
                     const name = member.name ?? member.account;
                     return (
-                    <tr key={member.account} className="border-b last:border-0">
-                      <td className="px-4 py-2">
-                        <div className="flex items-center gap-2">
-                          <span className="font-medium">
-                            {member.name ?? member.account}
-                          </span>
-                          {member.account === principal?.account && (
-                            <Tag variant="primary">{access.you}</Tag>
-                          )}
-                          {member.neverSignedIn && (
-                            <Tag variant="yellow">{access.neverSignedIn}</Tag>
-                          )}
-                        </div>
-                        <div className="comet-body-xs text-muted-slate">
-                          {member.account}
-                        </div>
-                      </td>
-                      <td className="px-4 py-2 text-muted-slate">
-                        {member.department ?? "—"}
-                      </td>
-                      <td className="px-4 py-2 text-muted-slate">
-                        {formatDate(member.joinedAt)}
-                      </td>
-                      <td className="px-4 py-2">
-                        <MemberRoleSelect
-                          workspaceName={workspaceName}
-                          member={member}
-                          self={self}
-                          membersQueryKey={membersQueryKey}
-                        />
-                      </td>
-                      <td className="px-4 py-2 text-right">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          aria-label={memberChanges.removeOf.replace(
-                            "{name}",
-                            name,
-                          )}
-                          title={
-                            self ? memberChanges.cannotRemoveYourself : undefined
-                          }
-                          disabled={self}
-                          onClick={() => setRemoving(member)}
-                        >
-                          {memberChanges.remove}
-                        </Button>
-                      </td>
-                    </tr>
+                      <tr
+                        key={member.account}
+                        className="border-b last:border-0"
+                      >
+                        <td className="px-4 py-2">
+                          <div className="flex items-center gap-2">
+                            <span className="font-medium">
+                              {member.name ?? member.account}
+                            </span>
+                            {member.account === principal?.account && (
+                              <Tag variant="primary">{access.you}</Tag>
+                            )}
+                            {member.neverSignedIn && (
+                              <Tag variant="yellow">{access.neverSignedIn}</Tag>
+                            )}
+                          </div>
+                          <div className="comet-body-xs text-muted-slate">
+                            {member.account}
+                          </div>
+                        </td>
+                        <td className="px-4 py-2 text-muted-slate">
+                          {member.department ?? "—"}
+                        </td>
+                        <td className="px-4 py-2 text-muted-slate">
+                          {formatDate(member.joinedAt)}
+                        </td>
+                        <td className="px-4 py-2">
+                          <MemberRoleSelect
+                            workspaceName={workspaceName}
+                            member={member}
+                            self={self}
+                            membersQueryKey={membersQueryKey}
+                          />
+                        </td>
+                        <td className="px-4 py-2 text-right">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            aria-label={memberChanges.removeOf.replace(
+                              "{name}",
+                              name,
+                            )}
+                            title={
+                              self
+                                ? memberChanges.cannotRemoveYourself
+                                : undefined
+                            }
+                            disabled={self}
+                            onClick={() => setRemoving(member)}
+                          >
+                            {memberChanges.remove}
+                          </Button>
+                        </td>
+                      </tr>
                     );
                   })}
                   {!isPending && rows.length === 0 && (
