@@ -1,0 +1,397 @@
+import {
+  act,
+  cleanup,
+  fireEvent,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import useAppStore from "@/store/AppStore";
+import usePluginsStore from "@/store/PluginsStore";
+import { useLocale } from "./i18n";
+import {
+  LI_NA,
+  ZHANG_WEI,
+  fakeEnterpriseApi,
+  myWorkspaces,
+} from "./testing/fakeEnterpriseApi";
+import { fakeOpikBackend, openInBrowser } from "./testing/openInBrowser";
+
+const RD = "rd-agent-platform";
+const CS = "cs-chatbot";
+const USERS = "/enterprise-api/users";
+const COUNTS = "/enterprise-api/workspaces/member-counts";
+
+type UserRow = {
+  account: string;
+  name: string;
+  department: string;
+  platformRole: "PLATFORM_ADMIN" | "MEMBER";
+  status: "ACTIVE" | "DEACTIVATED";
+  lastSignInAt: string | null;
+};
+
+const member = (
+  account: string,
+  name: string,
+  department: string,
+  lastSignInAt: string,
+): UserRow => ({
+  account,
+  name,
+  department,
+  platformRole: "MEMBER",
+  status: "ACTIVE",
+  lastSignInAt,
+});
+
+/** fixtures.md: the nine people who signed in, as `GET /enterprise-api/users` lists them. */
+const signedInPeople = (): UserRow[] => [
+  {
+    ...member("zhang.wei", "张伟", "AI 平台部", "2026-12-07T02:00:00Z"),
+    platformRole: "PLATFORM_ADMIN",
+  },
+  member("li.na", "李娜", "研发 · Agent 组", "2026-12-07T02:03:11Z"),
+  member("wang.lei", "王磊", "研发 · Agent 组", "2026-12-06T08:00:00Z"),
+  member("liu.yang", "刘洋", "产品部", "2026-12-06T07:00:00Z"),
+  member("zhou.ting", "周婷", "客服部", "2026-12-05T06:00:00Z"),
+  member("chen.jing", "陈静", "客服部", "2026-12-05T05:00:00Z"),
+  member("sun.hao", "孙浩", "风控部", "2026-12-04T04:00:00Z"),
+  member("lin.yue", "林悦", "风控部", "2026-12-04T03:00:00Z"),
+  member("zhao.min", "赵敏", "研发 · 搜索组", "2026-12-03T02:00:00Z"),
+];
+
+/** fixtures.md: in how many non-archived workspaces each of them is (张伟 is in none: admins are no members). */
+const seededCounts = (): Record<string, number> => ({
+  "zhang.wei": 0,
+  "li.na": 2,
+  "wang.lei": 1,
+  "liu.yang": 1,
+  "zhou.ting": 1,
+  "chen.jing": 1,
+  "sun.hao": 1,
+  "lin.yue": 1,
+  "zhao.min": 0,
+});
+
+const matches = (person: UserRow, keyword: string) =>
+  [person.name, person.account, person.department].some((field) =>
+    field.toLowerCase().includes(keyword.toLowerCase()),
+  );
+
+/**
+ * The management service with `people` signed in and `counts` workspaces each, `principal` holding the session. The
+ * user list and the counts answer platform admins only, as the service does.
+ */
+const managementService = (
+  principal: typeof ZHANG_WEI | typeof LI_NA,
+  people: UserRow[] = signedInPeople(),
+  counts: Record<string, number> = seededCounts(),
+) =>
+  fakeEnterpriseApi({
+    "/enterprise-api/auth/me": { status: 200, body: principal },
+    "/enterprise-api/workspaces/mine": myWorkspaces(RD, CS),
+    [USERS]: (_init, url) =>
+      principal.platformRole !== "PLATFORM_ADMIN"
+        ? { status: 403 }
+        : {
+            status: 200,
+            body: people.filter((person) =>
+              matches(person, url.searchParams.get("q") ?? ""),
+            ),
+          },
+    [COUNTS]: (_init, url) =>
+      principal.platformRole !== "PLATFORM_ADMIN"
+        ? { status: 403 }
+        : {
+            status: 200,
+            body: Object.fromEntries(
+              url.searchParams
+                .getAll("accounts")
+                .map((account) => [account, counts[account] ?? 0]),
+            ),
+          },
+  });
+
+const requested = (spy: ReturnType<typeof fakeEnterpriseApi>, path: string) =>
+  spy.mock.calls.filter(
+    ([input]) => new URL(String(input), "http://localhost").pathname === path,
+  );
+
+/** Types into the search box the way 张伟 does. */
+const search = (keyword: string) =>
+  fireEvent.change(screen.getByPlaceholderText("搜索用户"), {
+    target: { value: keyword },
+  });
+
+const shownNames = () =>
+  tableRows().map(
+    (row) =>
+      within(row).getAllByRole("cell")[0].firstChild?.firstChild?.textContent,
+  );
+
+/** Switches the page language the way the language toggle does (rule 8). */
+const switchTo = (target: "zh" | "en") => {
+  const { result, unmount } = renderHook(() => useLocale());
+  if (result.current.locale !== target)
+    act(() => result.current.toggleLocale());
+  unmount();
+};
+
+const tableRows = () => screen.getAllByRole("row").slice(1);
+
+/** The row of the person with this account (shown under their name). */
+const rowOf = async (account: string) =>
+  (await screen.findByText(account, { selector: "td *" })).closest(
+    "tr",
+  ) as HTMLElement;
+
+const cellsOf = (row: HTMLElement) =>
+  within(row)
+    .getAllByRole("cell")
+    .map((cell) => cell.textContent);
+
+let restoreOpik: () => void;
+
+beforeEach(() => {
+  window.localStorage.clear();
+  restoreOpik = fakeOpikBackend([]);
+  useAppStore.getState().setActiveWorkspaceName("");
+});
+
+afterEach(() => {
+  cleanup();
+  switchTo("zh");
+  restoreOpik();
+  usePluginsStore.setState({
+    UserMenu: null,
+    SidebarWorkspaceSelector: null,
+    sidebarSections: [],
+  });
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  window.history.replaceState(null, "", "/");
+});
+
+describe("US-USR-01 AC-1: everyone who signed in", () => {
+  it("张伟 opens 用户 from the admin console's menu and sees the nine people with all their columns", async () => {
+    managementService(ZHANG_WEI);
+    await openInBrowser("/admin/workspaces");
+
+    const menu = await screen.findByRole("navigation", { name: "管理后台" });
+    fireEvent.click(within(menu).getByRole("link", { name: "用户" }));
+
+    await waitFor(() => expect(window.location.pathname).toBe("/admin/users"));
+    expect(
+      await screen.findByRole("heading", { name: "用户" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "凡是登录过的员工都会自动出现在这里。要访问数据，仍需被添加到某个工作区。",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("搜索用户")).toBeInTheDocument();
+    await waitFor(() => expect(tableRows()).toHaveLength(9));
+    expect(
+      screen.getAllByRole("columnheader").map((cell) => cell.textContent),
+    ).toEqual([
+      "姓名 / 账号",
+      "部门",
+      "平台角色",
+      "工作区数",
+      "最近登录",
+      "状态",
+    ]);
+
+    const [name, department, role, , lastSignIn, status] = cellsOf(
+      await rowOf("li.na"),
+    );
+    expect(name).toContain("李娜");
+    expect(department).toBe("研发 · Agent 组");
+    expect(role).toBe("普通成员");
+    expect(lastSignIn).toMatch(/^2026-12-0[67] \d{2}:\d{2}:11$/);
+    expect(status).toBe("正常");
+
+    const zhangWei = cellsOf(await rowOf("zhang.wei"));
+    expect(zhangWei[0]).toContain("我");
+    expect(zhangWei[2]).toBe("平台管理员");
+  });
+
+  it("shows the list read-only: no control to change a platform role or deactivate anyone", async () => {
+    managementService(ZHANG_WEI);
+    await openInBrowser("/admin/users");
+
+    await waitFor(() => expect(tableRows()).toHaveLength(9));
+    tableRows().forEach((row) => {
+      expect(within(row).queryByRole("button")).not.toBeInTheDocument();
+      expect(within(row).queryByRole("combobox")).not.toBeInTheDocument();
+    });
+  });
+});
+
+describe("US-USR-01 AC-2: someone who never signed in is not listed", () => {
+  it("searching 吴强 leaves the list empty and says no user was found", async () => {
+    managementService(ZHANG_WEI);
+    await openInBrowser("/admin/users");
+    await waitFor(() => expect(tableRows()).toHaveLength(9));
+
+    search("吴强");
+
+    expect(await screen.findByText("没有找到用户")).toBeInTheDocument();
+    expect(screen.queryAllByRole("row")).toHaveLength(0);
+  });
+});
+
+describe("US-USR-01 AC-3: how many workspaces each person is in", () => {
+  it.each([
+    ["li.na", "2"],
+    ["zhao.min", "0"],
+    ["zhang.wei", "全部"],
+  ])("%s's row shows %s", async (account, workspaces) => {
+    managementService(ZHANG_WEI);
+    await openInBrowser("/admin/users");
+
+    const row = await rowOf(account);
+    await waitFor(() => expect(cellsOf(row)[3]).toBe(workspaces));
+  });
+
+  it("asks the workspace module only for the people who are no platform admins", async () => {
+    const fetchSpy = managementService(ZHANG_WEI);
+    await openInBrowser("/admin/users");
+
+    await waitFor(() => expect(requested(fetchSpy, COUNTS)).toHaveLength(1));
+    const [input] = requested(fetchSpy, COUNTS)[0];
+    const asked = new URL(String(input), "http://localhost").searchParams;
+    expect(asked.getAll("accounts")).not.toContain("zhang.wei");
+    expect(asked.getAll("accounts")).toContain("li.na");
+  });
+});
+
+describe("US-USR-01 AC-4: search by name, account or department", () => {
+  it("typing 客服部 leaves only 陈静 and 周婷", async () => {
+    managementService(ZHANG_WEI);
+    await openInBrowser("/admin/users");
+    await waitFor(() => expect(tableRows()).toHaveLength(9));
+
+    search("客服部");
+
+    await waitFor(() => expect(tableRows()).toHaveLength(2));
+    expect(shownNames().sort()).toEqual(["周婷", "陈静"].sort());
+  });
+});
+
+describe("US-USR-01 AC-5: a new employee appears after their first sign-in", () => {
+  it("高鹏 is missing, signs in for the first time, and after a refresh is listed as an active member in no workspace", async () => {
+    const people = signedInPeople();
+    managementService(ZHANG_WEI, people);
+    await openInBrowser("/admin/users");
+    await waitFor(() => expect(tableRows()).toHaveLength(9));
+    expect(screen.queryByText("gao.peng")).not.toBeInTheDocument();
+
+    people.push(
+      member("gao.peng", "高鹏", "研发 · Agent 组", "2026-12-07T03:00:00Z"),
+    );
+    cleanup();
+    await openInBrowser("/admin/users");
+
+    await waitFor(() => expect(tableRows()).toHaveLength(10));
+    const row = await rowOf("gao.peng");
+    await waitFor(() =>
+      expect(cellsOf(row).slice(2)).toEqual([
+        "普通成员",
+        "0",
+        expect.stringMatching(/^2026-12-0[67] \d{2}:00:00$/),
+        "正常",
+      ]),
+    );
+  });
+});
+
+describe("US-USR-01 AC-6: an archived workspace is not counted", () => {
+  it("with cs-chatbot archived, 李娜's row shows 1", async () => {
+    managementService(ZHANG_WEI, signedInPeople(), {
+      ...seededCounts(),
+      "li.na": 1,
+      "chen.jing": 0,
+      "zhou.ting": 0,
+    });
+    await openInBrowser("/admin/users");
+
+    const row = await rowOf("li.na");
+    await waitFor(() => expect(cellsOf(row)[3]).toBe("1"));
+  });
+});
+
+describe("US-USR-01: only platform admins see the users", () => {
+  it("李娜 opening /admin/users is sent back to her workspace, and neither the list nor the counts are asked for", async () => {
+    const fetchSpy = managementService(LI_NA);
+    await openInBrowser("/admin/users");
+
+    await waitFor(() =>
+      expect(window.location.pathname).toBe(`/${RD}/overview`),
+    );
+    expect(requested(fetchSpy, USERS)).toHaveLength(0);
+    expect(requested(fetchSpy, COUNTS)).toHaveLength(0);
+  });
+});
+
+describe("US-USR-01: the page in English (rule 8)", () => {
+  it("shows the title, intro, columns, roles, All, statuses and the empty list in English; names stay as they are", async () => {
+    const people = signedInPeople();
+    people[7] = { ...people[7], status: "DEACTIVATED" };
+    managementService(ZHANG_WEI, people);
+    switchTo("en");
+    await openInBrowser("/admin/users");
+
+    expect(
+      await screen.findByRole("heading", { name: "Users" }),
+    ).toBeInTheDocument();
+    const menu = screen.getByRole("navigation", { name: "Admin console" });
+    expect(
+      within(menu).getByRole("link", { name: "Users" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Every employee who signs in appears here automatically. Access to data still requires being added to a workspace.",
+      ),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(tableRows()).toHaveLength(9));
+    expect(
+      screen.getAllByRole("columnheader").map((cell) => cell.textContent),
+    ).toEqual([
+      "Name / Username",
+      "Department",
+      "Platform role",
+      "Workspaces",
+      "Last sign-in",
+      "Status",
+    ]);
+    const zhangWei = await rowOf("zhang.wei");
+    await waitFor(() =>
+      expect(cellsOf(zhangWei).slice(2, 4)).toEqual(["Admin", "All"]),
+    );
+    expect(cellsOf(zhangWei)[0]).toBe("张伟Youzhang.wei");
+    expect(cellsOf(zhangWei)[5]).toBe("Active");
+    const liNa = cellsOf(await rowOf("li.na"));
+    expect(liNa[1]).toBe("研发 · Agent 组");
+    expect(liNa[2]).toBe("Member");
+    expect(cellsOf(await rowOf("lin.yue"))[5]).toBe("Deactivated");
+
+    fireEvent.change(screen.getByPlaceholderText("Search users"), {
+      target: { value: "吴强" },
+    });
+    expect(await screen.findByText("No users found")).toBeInTheDocument();
+  });
+
+  it("shows a deactivated person as 已停用 in Chinese", async () => {
+    const people = signedInPeople();
+    people[7] = { ...people[7], status: "DEACTIVATED" };
+    managementService(ZHANG_WEI, people);
+    await openInBrowser("/admin/users");
+
+    expect(cellsOf(await rowOf("lin.yue"))[5]).toBe("已停用");
+  });
+});

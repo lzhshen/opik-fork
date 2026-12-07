@@ -70,7 +70,13 @@ public final class User {
 
     public static User restore(String account, String name, String department, PlatformRole platformRole,
             UserStatus status, boolean builtIn, List<Session> sessions) {
-        return of(new EmployeeProfile(account, name, department), platformRole, status, builtIn, sessions);
+        return restore(account, name, department, platformRole, status, builtIn, sessions, null);
+    }
+
+    public static User restore(String account, String name, String department, PlatformRole platformRole,
+            UserStatus status, boolean builtIn, List<Session> sessions, Instant lastLoginAt) {
+        return of(new EmployeeProfile(account, name, department), platformRole, status, builtIn, sessions,
+                lastLoginAt);
     }
 
     /**

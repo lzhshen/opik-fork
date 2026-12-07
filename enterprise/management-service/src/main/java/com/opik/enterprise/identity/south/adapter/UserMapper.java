@@ -23,6 +23,10 @@ interface UserMapper {
             + " JOIN identity_session s ON s.account = u.account WHERE s.id = #{sessionId}")
     Optional<UserRow> findBySessionId(@Param("sessionId") String sessionId);
 
+    @Select("SELECT account, display_name, department, platform_role, status, built_in, last_login_at"
+            + " FROM identity_user WHERE built_in = FALSE ORDER BY created_at, account")
+    List<UserRow> findEmployees();
+
     @Select("SELECT id, expires_at FROM identity_session WHERE account = #{account}")
     List<SessionRow> findSessions(@Param("account") String account);
 

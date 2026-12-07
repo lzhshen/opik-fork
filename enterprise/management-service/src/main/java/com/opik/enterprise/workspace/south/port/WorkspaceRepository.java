@@ -3,7 +3,9 @@ package com.opik.enterprise.workspace.south.port;
 import com.opik.enterprise.workspace.domain.workspace.Membership;
 import com.opik.enterprise.workspace.domain.workspace.Workspace;
 import com.opik.enterprise.workspace.domain.workspace.WorkspaceName;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /** Where workspaces and their memberships are kept. */
@@ -43,4 +45,7 @@ public interface WorkspaceRepository {
      * name of the role the account holds there.
      */
     List<UsableWorkspace> findUsableWithRoleOf(String account);
+
+    /** In how many non-archived workspaces each of these accounts is a member; accounts in none are left out. */
+    Map<String, Integer> countUsableWorkspacesOf(Collection<String> accounts);
 }

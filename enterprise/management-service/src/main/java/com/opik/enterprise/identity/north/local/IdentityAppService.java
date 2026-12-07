@@ -183,6 +183,19 @@ public class IdentityAppService {
     }
 
     /**
+     * {@code listUsers}: everyone who signed in at least once, for the admin console, optionally narrowed to a name,
+     * account or department fragment; the built-in admin is left out.
+     */
+    @Transactional(readOnly = true)
+    public List<UserSummary> listUsers(String keyword) {
+        return users.findEmployees().stream()
+                .filter(user -> user.profile().matches(keyword))
+                .map(user -> new UserSummary(user.account(), user.name(), user.department(),
+                        user.platformRole().name(), user.status().name(), user.lastLoginAt().orElse(null)))
+                .toList();
+    }
+
+    /**
      * {@code lookUpEmployees}: name, department and whether they ever signed in, for each account in the given order.
      * People who signed in are described as enrolled; the others as the employee directory knows them. When the
      * directory is unavailable those others go without name and department, and the enrolled are unaffected.

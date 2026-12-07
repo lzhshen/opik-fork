@@ -7,8 +7,11 @@ import com.opik.enterprise.workspace.domain.workspace.WorkspaceStatus;
 import com.opik.enterprise.workspace.south.port.UsableWorkspace;
 import com.opik.enterprise.workspace.south.port.WorkspaceNameTakenException;
 import com.opik.enterprise.workspace.south.port.WorkspaceRepository;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Repository;
 
@@ -77,6 +80,16 @@ class MyBatisWorkspaceRepository implements WorkspaceRepository {
         return mapper.findActiveWithRoleOf(account).stream()
                 .map(row -> new UsableWorkspace(WorkspaceName.of(row.name()), row.roleName()))
                 .toList();
+    }
+
+    @Override
+    public Map<String, Integer> countUsableWorkspacesOf(Collection<String> accounts) {
+        if (accounts.isEmpty()) {
+            return Map.of();
+        }
+        return mapper.countActiveWorkspacesOf(accounts).stream()
+                .collect(Collectors.toMap(WorkspaceMapper.WorkspaceCountRow::account,
+                        WorkspaceMapper.WorkspaceCountRow::workspaces));
     }
 
     private Workspace rebuild(WorkspaceMapper.WorkspaceRow row) {

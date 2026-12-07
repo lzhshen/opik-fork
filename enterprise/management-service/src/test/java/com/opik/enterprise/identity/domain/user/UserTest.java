@@ -142,6 +142,28 @@ class UserTest {
     }
 
     @Test
+    void usUsr01SigningInRecordsTheLatestSignInTime() {
+        User user = User.enroll("gao.peng", "高鹏", "研发 · Agent 组", false);
+        assertThat(user.lastLoginAt()).isEmpty();
+
+        user.openSession("first", NOW, TTL);
+        assertThat(user.lastLoginAt()).contains(NOW);
+
+        user.openSession("second", NOW.plusSeconds(60), TTL);
+        assertThat(user.lastLoginAt()).contains(NOW.plusSeconds(60));
+    }
+
+    @Test
+    void usUsr01ARefusedSignInLeavesTheLastSignInTimeAlone() {
+        User user = User.restore("li.na", "李娜", "研发 · Agent 组", PlatformRole.MEMBER, UserStatus.DISABLED, false,
+                List.of(), NOW);
+
+        assertThatThrownBy(() -> user.openSession("s-2", NOW.plusSeconds(60), TTL))
+                .isInstanceOf(UserDisabledException.class);
+        assertThat(user.lastLoginAt()).contains(NOW);
+    }
+
+    @Test
     void signingInRecordsWhenThePersonLastSignedIn() {
         User user = User.enroll("li.na", "李娜", "研发 · Agent 组", false);
         assertThat(user.lastLoginAt()).isEmpty();

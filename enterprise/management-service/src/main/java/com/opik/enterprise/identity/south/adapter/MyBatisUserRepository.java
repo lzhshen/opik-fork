@@ -7,6 +7,7 @@ import com.opik.enterprise.identity.domain.user.User;
 import com.opik.enterprise.identity.domain.user.UserStatus;
 import com.opik.enterprise.identity.south.port.UserRepository;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Repository;
 
@@ -27,6 +28,11 @@ class MyBatisUserRepository implements UserRepository {
     @Override
     public Optional<User> findBySessionId(String sessionId) {
         return mapper.findBySessionId(sessionId).map(this::toUser);
+    }
+
+    @Override
+    public List<User> findEmployees() {
+        return mapper.findEmployees().stream().map(this::toUser).toList();
     }
 
     @Override

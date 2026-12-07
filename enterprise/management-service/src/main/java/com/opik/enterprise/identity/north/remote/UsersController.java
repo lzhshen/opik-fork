@@ -1,12 +1,19 @@
 package com.opik.enterprise.identity.north.remote;
 
 import com.opik.enterprise.identity.north.local.IdentityAppService;
+import com.opik.enterprise.identity.north.local.UserSummary;
 import com.opik.enterprise.identity.pl.UserCounts;
 import com.opik.enterprise.shared.PlatformAdminOnly;
+import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** The admin console's users: the overview's numbers (US-ADM-01). Platform admins only. */
+/**
+ * The admin console's users: everyone who ever signed in except the built-in admin account (US-USR-01), and the
+ * overview's numbers (US-ADM-01). Platform admins only. How many workspaces each person is in comes from the workspace
+ * module; the page puts the two together.
+ */
 @RestController
 @PlatformAdminOnly
 class UsersController {
@@ -15,6 +22,11 @@ class UsersController {
 
     UsersController(IdentityAppService identity) {
         this.identity = identity;
+    }
+
+    @GetMapping("/enterprise-api/users")
+    List<UserSummary> list(@RequestParam(name = "q", defaultValue = "") String keyword) {
+        return identity.listUsers(keyword);
     }
 
     @GetMapping("/enterprise-api/users/summary")

@@ -6,6 +6,7 @@ import enAddMembers from "./en/addMembers";
 import enAdminConsole from "./en/adminConsole";
 import enAdminOverview from "./en/adminOverview";
 import enAdminServiceAccounts from "./en/adminServiceAccounts";
+import enAdminUsers from "./en/adminUsers";
 import enLanguage from "./en/language";
 import enLogin from "./en/login";
 import enMemberChanges from "./en/memberChanges";
@@ -25,6 +26,7 @@ import zhAddMembers from "./zh/addMembers";
 import zhAdminConsole from "./zh/adminConsole";
 import zhAdminOverview from "./zh/adminOverview";
 import zhAdminServiceAccounts from "./zh/adminServiceAccounts";
+import zhAdminUsers from "./zh/adminUsers";
 import zhLanguage from "./zh/language";
 import zhLogin from "./zh/login";
 import zhMemberChanges from "./zh/memberChanges";
@@ -47,6 +49,7 @@ const messages = {
     adminConsole: zhAdminConsole,
     adminOverview: zhAdminOverview,
     adminServiceAccounts: zhAdminServiceAccounts,
+    adminUsers: zhAdminUsers,
     language: zhLanguage,
     login: zhLogin,
     memberChanges: zhMemberChanges,
@@ -68,6 +71,7 @@ const messages = {
     adminConsole: enAdminConsole,
     adminOverview: enAdminOverview,
     adminServiceAccounts: enAdminServiceAccounts,
+    adminUsers: enAdminUsers,
     language: enLanguage,
     login: enLogin,
     memberChanges: enMemberChanges,
