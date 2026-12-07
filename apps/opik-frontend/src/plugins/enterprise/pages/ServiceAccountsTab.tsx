@@ -10,6 +10,7 @@ import {
 } from "../api";
 import { useMessages } from "../i18n";
 import { usePrincipal } from "../principal";
+import DeleteServiceAccountButton from "./DeleteServiceAccountButton";
 import ManageKeysButton from "./ManageKeysButton";
 import ManageKeysDialog from "./ManageKeysDialog";
 import RequestServiceAccountDialog from "./RequestServiceAccountDialog";
@@ -25,7 +26,7 @@ type ServiceAccountsTabProps = {
 };
 
 /**
- * Access management's service accounts (US-SA-01, US-SA-03, prototype `pSa()` / `saTable()`): what a service account
+ * Access management's service accounts (US-SA-01, US-SA-03, US-SA-05, prototype `pSa()` / `saTable()`): what a service account
  * is, that a manager's new one needs a platform admin's approval, and the workspace's list. A platform admin creates
  * one in effect instead and is shown its first key at once.
  */
@@ -111,10 +112,16 @@ const ServiceAccountsTab: React.FC<ServiceAccountsTabProps> = ({
               {messages.withdraw}
             </Button>
           ) : (
-            <ManageKeysButton
-              serviceAccount={account}
-              listQueryKey={listQueryKey}
-            />
+            <>
+              <ManageKeysButton
+                serviceAccount={account}
+                listQueryKey={listQueryKey}
+              />{" "}
+              <DeleteServiceAccountButton
+                serviceAccount={account}
+                listQueryKey={listQueryKey}
+              />
+            </>
           )
         }
       />

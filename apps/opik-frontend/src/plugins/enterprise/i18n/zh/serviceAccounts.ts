@@ -1,4 +1,5 @@
-// Access management's service accounts (US-SA-01, US-SA-03, prototype `pSa()` / `saTable()` / modal `newSa`).
+// Access management's service accounts (US-SA-01, US-SA-03, US-SA-05, prototype `pSa()` / `saTable()` / modals
+// `newSa` and `delSa`).
 const serviceAccounts = {
   tab: "服务账号 ({count})",
   intro:
@@ -18,6 +19,11 @@ const serviceAccounts = {
   active: "已生效",
   withdraw: "撤回申请",
   manageKeys: "管理 Key",
+  delete: "删除",
+  deleteTitle: "删除服务账号",
+  deleteBody: "确定删除 {name} 吗？它的 {count} 把 Key 会立即失效。",
+  deleteConfirm: "删除",
+  deletedToast: "服务账号已删除",
   dialogTitle: "申请服务账号",
   name: "名称",
   namePlaceholder: "例如 support-agent-prod",

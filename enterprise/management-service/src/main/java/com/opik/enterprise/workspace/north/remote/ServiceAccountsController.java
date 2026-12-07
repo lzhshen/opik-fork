@@ -27,7 +27,10 @@ import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Access management's service accounts and their keys (US-SA-01, US-SA-03), and the admin console's list. */
+/**
+ * Access management's service accounts and their keys (US-SA-01, US-SA-03, US-SA-05), and the admin console's list,
+ * review and deletion.
+ */
 @RestController
 class ServiceAccountsController {
 
@@ -60,6 +63,13 @@ class ServiceAccountsController {
     ResponseEntity<Void> withdraw(@PathVariable String workspaceName, @PathVariable String id,
             @CookieValue(name = "sessionToken", required = false) String sessionToken) {
         return respond(serviceAccounts.withdrawApplication(sessionToken, workspaceName, id), HttpStatus.NO_CONTENT);
+    }
+
+    /** Deletes a service account in effect; an application still waiting is withdrawn with {@code DELETE} instead. */
+    @PostMapping("/enterprise-api/workspaces/{workspaceName}/service-accounts/{id}/delete")
+    ResponseEntity<Void> delete(@PathVariable String workspaceName, @PathVariable String id,
+            @CookieValue(name = "sessionToken", required = false) String sessionToken) {
+        return respond(serviceAccounts.deleteServiceAccount(sessionToken, workspaceName, id), HttpStatus.NO_CONTENT);
     }
 
     @GetMapping("/enterprise-api/workspaces/{workspaceName}/service-accounts/{id}/keys")
@@ -109,6 +119,14 @@ class ServiceAccountsController {
         return ResponseEntity.noContent().build();
     }
 
+    @PostMapping("/enterprise-api/service-accounts/{id}/delete")
+    @PlatformAdminOnly
+    ResponseEntity<Void> deleteAny(@RequestAttribute(Operator.REQUEST_ATTRIBUTE) Operator operator,
+            @PathVariable String id) {
+        serviceAccounts.deleteAnyServiceAccount(operator.account(), id);
+        return ResponseEntity.noContent().build();
+    }
+
     private static String commentOf(ReviewRequest request) {
         return request == null ? null : request.comment();
     }
@@ -127,7 +145,7 @@ class ServiceAccountsController {
             case NOT_PENDING -> refuse(HttpStatus.CONFLICT, "SERVICE_ACCOUNT_NOT_PENDING",
                     "Only a request waiting for approval can be withdrawn, approved or rejected");
             case NOT_ACTIVE -> refuse(HttpStatus.CONFLICT, "SERVICE_ACCOUNT_NOT_ACTIVE",
-                    "Keys can only be created after the request is approved");
+                    "Only a service account in effect can have keys or be deleted");
         };
     }
 

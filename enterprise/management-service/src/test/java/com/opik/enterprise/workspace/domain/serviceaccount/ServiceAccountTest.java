@@ -272,6 +272,18 @@ class ServiceAccountTest {
         assertThat(notInEffect.keyFor(issued.secret())).isEmpty();
     }
 
+    @Test
+    void sa05AServiceAccountInEffectCanBeDeleted() {
+        assertThatCode(() -> active().delete()).doesNotThrowAnyException();
+    }
+
+    @Test
+    void sa05AnApplicationWaitingForApprovalCannotBeDeleted() {
+        assertThatThrownBy(() -> pending().delete())
+                .isInstanceOfSatisfying(ServiceAccountRuleViolation.class,
+                        refused -> assertThat(refused.rule()).isEqualTo(Rule.NOT_ACTIVE));
+    }
+
     private static String sha256(String text) {
         try {
             return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")

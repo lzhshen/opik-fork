@@ -1,4 +1,4 @@
-import { type BrowserContext, expect } from "@playwright/test";
+import { type APIRequestContext, type BrowserContext, expect } from "@playwright/test";
 
 import { RD } from "./people";
 
@@ -27,4 +27,14 @@ export const keyOfServiceAccount = async (
   );
   expect(issued.status(), `issuing a key of ${name}`).toBe(201);
   return (await issued.json()).secret;
+};
+
+/** What an application sends Opik's API: its key in `Authorization`, the workspace in `Comet-Workspace`. */
+export const opikWithKey = (application: APIRequestContext, key: string, workspace: string) => {
+  const headers = { Authorization: key, "Comet-Workspace": workspace };
+  const url = (path: string) => `/api/v1/private${path}`;
+  return {
+    get: (path: string) => application.get(url(path), { headers }),
+    post: (path: string, data: unknown) => application.post(url(path), { headers, data }),
+  };
 };

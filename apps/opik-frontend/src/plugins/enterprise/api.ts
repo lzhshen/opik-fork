@@ -294,6 +294,8 @@ export type ServiceAccount = {
   requestedByName: string;
 };
 
+const ALL_SERVICE_ACCOUNTS = "/enterprise-api/service-accounts";
+
 const serviceAccountsOf = (workspaceName: string) =>
   `/enterprise-api/workspaces/${encodeURIComponent(workspaceName)}/service-accounts`;
 
@@ -362,6 +364,25 @@ export const withdrawServiceAccount = async (
   return response.ok;
 };
 
+/**
+ * Deletes a service account in effect with all its keys, which are refused from the next call on. From access
+ * management it is asked of its workspace; from the admin console (`anyWorkspace`) of the platform admin's list.
+ * False when the service refused (one waiting for approval is withdrawn instead).
+ */
+export const deleteServiceAccount = async (
+  serviceAccount: { id: string; workspaceName: string },
+  anyWorkspace = false,
+): Promise<boolean> => {
+  const id = encodeURIComponent(serviceAccount.id);
+  const response = await send(
+    anyWorkspace
+      ? `${ALL_SERVICE_ACCOUNTS}/${id}/delete`
+      : `${serviceAccountsOf(serviceAccount.workspaceName)}/${id}/delete`,
+    { method: "POST" },
+  );
+  return response.ok;
+};
+
 /** One key of a service account, known by its prefix only; `lastUsedAt` is null when never used. */
 export type ApiKey = {
   id: string;
@@ -419,8 +440,6 @@ export const revokeApiKey = async (
   );
   return response.ok;
 };
-
-const ALL_SERVICE_ACCOUNTS = "/enterprise-api/service-accounts";
 
 /** Every workspace's service accounts, those waiting for approval first; null when the person may not see them. */
 export const fetchAllServiceAccounts = async (): Promise<
