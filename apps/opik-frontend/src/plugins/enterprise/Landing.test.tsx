@@ -92,7 +92,7 @@ describe("US-AUTH-02 AC-1: where each person lands after signing in", () => {
       await screen.findByRole("heading", { name: "你还没有加入任何工作区" }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("heading", { name: "Projects" }),
+      screen.queryByRole("heading", { name: /^(Projects|项目)$/ }),
     ).not.toBeInTheDocument();
     expect(opikRequests).toEqual([]);
   });
@@ -198,7 +198,7 @@ describe("US-AUTH-02 AC-4 / AC-5: back to the workspace they were last in", () =
     signedInAs(LI_NA, RD, CS);
     await openInBrowser(`/${CS}/projects`);
     expect(
-      await screen.findByRole("heading", { name: "Projects" }),
+      await screen.findByRole("heading", { name: "项目" }),
     ).toBeInTheDocument();
     cleanup(); // signs out; the browser keeps its preferences
 
@@ -222,7 +222,7 @@ describe("US-AUTH-02 AC-4 / AC-5: back to the workspace they were last in", () =
   it("someone else signing in on the same browser does not get 李娜's last workspace", async () => {
     signedInAs(LI_NA, RD, CS);
     await openInBrowser(`/${CS}/projects`);
-    await screen.findByRole("heading", { name: "Projects" });
+    await screen.findByRole("heading", { name: "项目" });
     cleanup();
 
     signedInAs({ ...LI_NA, account: "zhou.ting", name: "周婷" }, RD, CS);
@@ -242,7 +242,7 @@ describe("US-AUTH-02 AC-6: opening the address of a workspace they cannot enter"
       await screen.findByRole("heading", { name: "概览" }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("heading", { name: "Projects" }),
+      screen.queryByRole("heading", { name: /^(Projects|项目)$/ }),
     ).not.toBeInTheDocument();
     expect(useAppStore.getState().activeWorkspaceName).toBe(RD);
     expect(opikRequests.filter(({ workspace }) => workspace === CS)).toEqual(

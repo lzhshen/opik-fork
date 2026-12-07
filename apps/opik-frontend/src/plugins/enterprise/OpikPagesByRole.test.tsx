@@ -155,9 +155,9 @@ describe("US-NAV-02 AC-1: Opik's own pages show only the buttons the role can us
       RD,
       "Write",
       `/${RD}/projects`,
-      "Projects",
+      "项目",
       "code-review-bot",
-      "Create project",
+      "新建项目",
       true,
       WANG_LEI,
     ],
@@ -166,9 +166,9 @@ describe("US-NAV-02 AC-1: Opik's own pages show only the buttons the role can us
       RD,
       "Read",
       `/${RD}/projects`,
-      "Projects",
+      "项目",
       "code-review-bot",
-      "Create project",
+      "新建项目",
       false,
       LIU_YANG,
     ],
@@ -177,7 +177,7 @@ describe("US-NAV-02 AC-1: Opik's own pages show only the buttons the role can us
       RD,
       "Write",
       projectPage(RD, SUPPORT_AGENT, "prompts"),
-      "Prompt library",
+      "提示词库",
       "greeting",
       "Prompt",
       true,
@@ -188,7 +188,7 @@ describe("US-NAV-02 AC-1: Opik's own pages show only the buttons the role can us
       RD,
       "Read",
       projectPage(RD, SUPPORT_AGENT, "prompts"),
-      "Prompt library",
+      "提示词库",
       "greeting",
       "Prompt",
       false,
@@ -199,9 +199,9 @@ describe("US-NAV-02 AC-1: Opik's own pages show only the buttons the role can us
       RD,
       "Read",
       projectPage(RD, SUPPORT_AGENT, "datasets"),
-      "Datasets",
+      "数据集",
       "faq-cases",
-      "Create dataset",
+      "创建数据集",
       false,
       LIU_YANG,
     ],
@@ -210,9 +210,9 @@ describe("US-NAV-02 AC-1: Opik's own pages show only the buttons the role can us
       RD,
       "Read",
       projectPage(RD, SUPPORT_AGENT, "annotation-queues"),
-      "Annotation queues",
+      "标注队列",
       "weekly-review",
-      "Create queue",
+      "创建队列",
       false,
       LIU_YANG,
     ],
@@ -221,7 +221,7 @@ describe("US-NAV-02 AC-1: Opik's own pages show only the buttons the role can us
       CS,
       "Annotate",
       projectPage(CS, ONLINE_ASSISTANT, "annotation-queues"),
-      "Annotation queues",
+      "标注队列",
       "weekly-review",
       "Annotator's view",
       true,
@@ -232,7 +232,7 @@ describe("US-NAV-02 AC-1: Opik's own pages show only the buttons the role can us
       RD,
       "Read",
       projectPage(RD, SUPPORT_AGENT, "annotation-queues"),
-      "Annotation queues",
+      "标注队列",
       "weekly-review",
       "Annotator's view",
       false,
@@ -243,9 +243,9 @@ describe("US-NAV-02 AC-1: Opik's own pages show only the buttons the role can us
       CS,
       "Annotate",
       `/${CS}/projects`,
-      "Projects",
+      "项目",
       "code-review-bot",
-      "Create project",
+      "新建项目",
       false,
       CHEN_JING,
     ],
@@ -285,7 +285,7 @@ describe("US-NAV-02 AC-1: Opik's own pages show only the buttons the role can us
     ["陈静", CS, "Annotate", true, ONLINE_ASSISTANT, CHEN_JING],
     ["刘洋", RD, "Read", false, SUPPORT_AGENT, LIU_YANG],
   ] as const)(
-    "%s (%s, %s) on a queue with feedback definitions → 「Annotate」 shown: %s",
+    "%s (%s, %s) on a queue with feedback definitions → 「开始标注」 shown: %s",
     async (_, workspace, role, shown, project, principal) => {
       memberOf(principal, workspace, role as BuiltInRole);
       await openInBrowser(
@@ -297,23 +297,18 @@ describe("US-NAV-02 AC-1: Opik's own pages show only the buttons the role can us
       ).toBeInTheDocument();
       if (shown) {
         expect(
-          screen.getByRole("button", { name: "Annotate" }),
+          screen.getByRole("button", { name: "开始标注" }),
         ).toBeInTheDocument();
       } else {
         expect(
-          screen.queryByRole("button", { name: "Annotate" }),
+          screen.queryByRole("button", { name: "开始标注" }),
         ).not.toBeInTheDocument();
       }
     },
   );
 });
 
-const CONFIGURATION_TABS = [
-  "Feedback definitions",
-  "Environments",
-  "AI Providers",
-  "Workspace preferences",
-];
+const CONFIGURATION_TABS = ["反馈定义", "环境", "AI 供应商", "工作区偏好"];
 
 describe("US-NAV-02 AC-5: only a manager gets into the Configuration page", () => {
   it("王磊 (Write) typing rd-agent-platform's configuration address is sent to the overview, no configuration shown", async () => {
@@ -325,7 +320,7 @@ describe("US-NAV-02 AC-5: only a manager gets into the Configuration page", () =
     ).toBeInTheDocument();
     expect(router.state.location.pathname).toBe(`/${RD}/overview`);
     expect(
-      screen.queryByRole("heading", { name: "Configuration" }),
+      screen.queryByRole("heading", { name: /^(Configuration|配置)$/ }),
     ).not.toBeInTheDocument();
     for (const tab of CONFIGURATION_TABS) {
       expect(screen.queryByRole("tab", { name: tab })).not.toBeInTheDocument();
@@ -344,7 +339,7 @@ describe("US-NAV-02 AC-5: only a manager gets into the Configuration page", () =
     await openInBrowser(`/${RD}/configuration`);
 
     expect(
-      await screen.findByRole("heading", { name: "Configuration" }),
+      await screen.findByRole("heading", { name: "配置" }),
     ).toBeInTheDocument();
     for (const tab of CONFIGURATION_TABS) {
       expect(screen.getByRole("tab", { name: tab })).toBeInTheDocument();
@@ -386,20 +381,16 @@ describe("US-NAV-02: the annotator's view cannot be opened past the hidden butto
 });
 
 describe("US-NAV-02 AC-3: what the role allows still works", () => {
-  it("王磊 clicks 「Create project」 in rd-agent-platform, creates tmp-check and finds it in the project list", async () => {
+  it("王磊 clicks 「新建项目」 in rd-agent-platform, creates tmp-check and finds it in the project list", async () => {
     memberOf(WANG_LEI, RD, "Write");
     await openInBrowser(`/${RD}/projects`);
 
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Create project" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "新建项目" }));
     fireEvent.change(await screen.findByPlaceholderText("Project name"), {
       target: { value: "tmp-check" },
     });
     const dialog = await screen.findByRole("dialog");
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "Create project" }),
-    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "新建项目" }));
 
     expect(await screen.findByText("tmp-check")).toBeInTheDocument();
     expect(opikRequests.filter(({ method }) => method === "post")).toEqual([

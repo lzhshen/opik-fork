@@ -46,7 +46,7 @@ describe("enterprise WorkspacePreloader", () => {
       await screen.findByRole("heading", { name: "登录企业 Opik 平台" }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("heading", { name: "Projects" }),
+      screen.queryByRole("heading", { name: /^(Projects|项目)$/ }),
     ).not.toBeInTheDocument();
     expect(opikRequests).toEqual([]);
   });
@@ -59,7 +59,7 @@ describe("enterprise WorkspacePreloader", () => {
     await openInBrowser("/rd-agent-platform/projects");
 
     expect(
-      await screen.findByRole("heading", { name: "Projects" }),
+      await screen.findByRole("heading", { name: "项目" }),
     ).toBeInTheDocument();
     expect(window.location.pathname).toBe("/rd-agent-platform/projects");
   });
