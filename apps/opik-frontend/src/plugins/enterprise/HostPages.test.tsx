@@ -286,7 +286,7 @@ describe("US-AUTH-01 AC-6: a session that expires while working", () => {
     ).toBeInTheDocument();
 
     opikStatus = 401;
-    fireEvent.change(screen.getByPlaceholderText("Search by name"), {
+    fireEvent.change(screen.getByPlaceholderText("按名称搜索"), {
       target: { value: "agent" },
     });
 

@@ -6,8 +6,10 @@ export type HostTranslator = {
   uninstall: () => void;
 };
 
-/** What a text node read before it was translated, and what it was set to. */
+/** What a piece of text read before it was translated, and what it was set to. */
 type Shown = { original: string; shown: string };
+
+const TRANSLATED_ATTRIBUTE = "placeholder";
 
 const lookup = (text: string): string | undefined => {
   const key = text.trim();
@@ -16,8 +18,9 @@ const lookup = (text: string): string | undefined => {
 };
 
 /**
- * Keeps the text under `root` in `locale`: in Chinese every piece of Opik's own text that is in the glossary is shown
- * in Chinese, including text rendered later; anything else is left as it is.
+ * Keeps the words under `root` in `locale`: in Chinese every piece of Opik's own text (text and search-box
+ * placeholders) that is in the glossary is shown in Chinese, including what is rendered or changed later; anything
+ * else is left as it is. Back in English, every translated piece reads its original again.
  */
 export const installHostTranslator = (
   root: Node,
@@ -25,16 +28,33 @@ export const installHostTranslator = (
 ): HostTranslator => {
   let locale = initialLocale;
   const texts = new WeakMap<Text, Shown>();
+  const placeholders = new WeakMap<Element, Shown>();
 
-  const translateText = (node: Text) => {
-    const current = node.data;
-    const known = texts.get(node);
+  /** The text to show now, given what is shown and what was shown before; records it for the way back. */
+  const follow = <K extends object>(
+    shownBy: WeakMap<K, Shown>,
+    owner: K,
+    current: string,
+  ): string => {
+    const known = shownBy.get(owner);
     const original =
       known && known.shown === current ? known.original : current;
     const wanted = (locale === "zh" && lookup(original)) || original;
-    if (wanted === original) texts.delete(node);
-    else texts.set(node, { original, shown: wanted });
-    if (wanted !== current) node.data = wanted;
+    if (wanted === original) shownBy.delete(owner);
+    else shownBy.set(owner, { original, shown: wanted });
+    return wanted;
+  };
+
+  const translateText = (node: Text) => {
+    const wanted = follow(texts, node, node.data);
+    if (wanted !== node.data) node.data = wanted;
+  };
+
+  const translatePlaceholder = (element: Element) => {
+    const current = element.getAttribute(TRANSLATED_ATTRIBUTE);
+    if (current === null) return;
+    const wanted = follow(placeholders, element, current);
+    if (wanted !== current) element.setAttribute(TRANSLATED_ATTRIBUTE, wanted);
   };
 
   const translateTree = (node: Node) => {
@@ -42,9 +62,16 @@ export const installHostTranslator = (
       translateText(node as Text);
       return;
     }
-    const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
-    for (let text = walker.nextNode(); text; text = walker.nextNode()) {
-      translateText(text as Text);
+    if (node.nodeType === Node.ELEMENT_NODE) {
+      translatePlaceholder(node as Element);
+    }
+    const walker = document.createTreeWalker(
+      node,
+      NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT,
+    );
+    for (let next = walker.nextNode(); next; next = walker.nextNode()) {
+      if (next.nodeType === Node.TEXT_NODE) translateText(next as Text);
+      else translatePlaceholder(next as Element);
     }
   };
 
@@ -52,6 +79,8 @@ export const installHostTranslator = (
     for (const mutation of mutations) {
       if (mutation.type === "characterData") {
         translateText(mutation.target as Text);
+      } else if (mutation.type === "attributes") {
+        translatePlaceholder(mutation.target as Element);
       } else {
         mutation.addedNodes.forEach(translateTree);
       }
@@ -61,6 +90,8 @@ export const installHostTranslator = (
     subtree: true,
     childList: true,
     characterData: true,
+    attributes: true,
+    attributeFilter: [TRANSLATED_ATTRIBUTE],
   });
   translateTree(root);
 

@@ -123,7 +123,7 @@ describe("US-USR-03 AC-3: 已登录的会话立即失效", () => {
 
     meAnswers(DEACTIVATED);
     opikStatus = 401;
-    fireEvent.change(screen.getByPlaceholderText("Search by name"), {
+    fireEvent.change(screen.getByPlaceholderText("按名称搜索"), {
       target: { value: "agent" },
     });
 
@@ -160,7 +160,7 @@ describe("US-USR-03 AC-3: 已登录的会话立即失效", () => {
 
     meAnswers({ status: 401 });
     opikStatus = 401;
-    fireEvent.change(screen.getByPlaceholderText("Search by name"), {
+    fireEvent.change(screen.getByPlaceholderText("按名称搜索"), {
       target: { value: "agent" },
     });
 
