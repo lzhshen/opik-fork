@@ -46,6 +46,13 @@ enterprise:
       client-secret: ${ENTERPRISE_OIDC_CLIENT_SECRET:}
       redirect-uri: ${ENTERPRISE_OIDC_REDIRECT_URI:}
 
+  usage:
+    # CAP-USAGE adapter (Q8): stub (fixtures.md sample) | unavailable (pages show "no data"). The ClickHouse
+    # adapter comes once its query is verified (design §3.5); until then production stays unavailable.
+    source: ${ENTERPRISE_USAGE_SOURCE:unavailable}
+    # When collectDailySpans runs, UTC; "-" turns the daily run off (it still runs once at startup).
+    collect-cron: ${ENTERPRISE_USAGE_COLLECT_CRON:0 30 0 * * *}
+
 mybatis:
   configuration:
     map-underscore-to-camel-case: true
