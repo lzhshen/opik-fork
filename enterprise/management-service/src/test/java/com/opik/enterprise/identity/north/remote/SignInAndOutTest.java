@@ -3,13 +3,16 @@ package com.opik.enterprise.identity.north.remote;
 import static com.opik.enterprise.identity.north.remote.BrowserSignIn.SESSION_COOKIE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.opik.enterprise.MySqlTestcontainer;
 import com.opik.enterprise.identity.pl.SignInFailed;
 import com.opik.enterprise.identity.pl.SignedIn;
+import com.opik.enterprise.identity.pl.SignedOut;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -17,11 +20,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 /** US-AUTH-01: an employee signs in with the company account and signs out again (rule 5, rule 7). */
 @SpringBootTest(properties = "enterprise.identity.provider=stub")
@@ -86,6 +91,51 @@ class SignInAndOutTest {
                 .extracting(SignInFailed::account, SignInFailed::reason)
                 .containsExactly(tuple("wu.qiang", "REJECTED"));
         assertThat(events.stream(SignedIn.class)).isEmpty();
+    }
+
+    @Test
+    void ac5_signingOutEndsTheSessionSoItIsRefusedEverywhere() throws Exception {
+        Cookie session = signIn("li.na");
+        mockMvc.perform(opikCallback(session)).andExpect(status().is(not(401)));
+
+        MockHttpServletResponse signedOut = mockMvc.perform(post("/enterprise-api/auth/sign-out").cookie(session))
+                .andExpect(status().isNoContent())
+                .andReturn().getResponse();
+
+        Cookie cleared = signedOut.getCookie(SESSION_COOKIE);
+        assertThat(cleared).isNotNull();
+        assertThat(cleared.getMaxAge()).isZero();
+        assertThat(cleared.getValue()).isEmpty();
+        assertThat(events.stream(SignedOut.class)).extracting(SignedOut::account).containsExactly("li.na");
+
+        mockMvc.perform(get("/enterprise-api/auth/me").cookie(session)).andExpect(status().isUnauthorized());
+        mockMvc.perform(opikCallback(session)).andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/enterprise-api/auth/sign-out").cookie(session)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void ac5_signingOutWithoutALiveSessionIsRefusedAndChangesNothing() throws Exception {
+        Cookie someoneElse = signIn("wang.lei");
+        int sessionsBefore = sessions();
+
+        mockMvc.perform(post("/enterprise-api/auth/sign-out")).andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/enterprise-api/auth/sign-out").cookie(new Cookie(SESSION_COOKIE, "forged")))
+                .andExpect(status().isUnauthorized());
+
+        assertThat(sessions()).isEqualTo(sessionsBefore);
+        assertThat(events.stream(SignedOut.class)).isEmpty();
+        mockMvc.perform(get("/enterprise-api/auth/me").cookie(someoneElse)).andExpect(status().isOk());
+    }
+
+    private MockHttpServletRequestBuilder opikCallback(Cookie session) {
+        return post("/opik/auth-session").cookie(session)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"workspaceName\":\"rd-agent-platform\",\"path\":\"/v1/private/projects\","
+                        + "\"requiredPermissions\":[\"project_data_view\"]}");
+    }
+
+    private int sessions() {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM identity_session", Integer.class);
     }
 
     private int enrolled(String account) {

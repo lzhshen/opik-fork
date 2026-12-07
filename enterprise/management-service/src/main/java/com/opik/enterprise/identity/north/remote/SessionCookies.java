@@ -29,6 +29,10 @@ class SessionCookies {
         return cookie(SESSION_COOKIE, token, "/", sessionTtl);
     }
 
+    ResponseCookie clearSession() {
+        return cookie(SESSION_COOKIE, "", "/", Duration.ZERO);
+    }
+
     ResponseCookie signInState(String state) {
         return cookie(SignInController.STATE_COOKIE, state, "/enterprise-api/auth", SIGN_IN_STATE_TTL);
     }

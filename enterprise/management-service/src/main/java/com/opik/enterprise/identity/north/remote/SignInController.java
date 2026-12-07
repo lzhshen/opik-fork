@@ -91,6 +91,18 @@ class SignInController {
                 .orElseGet(() -> ResponseEntity.status(HttpStatus.UNAUTHORIZED).build());
     }
 
+    /** Signing out ends the session server-side and clears the cookie; 401 without a live session. */
+    @PostMapping("/sign-out")
+    ResponseEntity<Void> signOut(
+            @CookieValue(name = SessionCookies.SESSION_COOKIE, required = false) String sessionToken) {
+        if (!identity.signOut(sessionToken)) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        return ResponseEntity.noContent()
+                .header(HttpHeaders.SET_COOKIE, cookies.clearSession().toString())
+                .build();
+    }
+
     private static boolean sameState(String expected, String actual) {
         return expected != null && actual != null && MessageDigest.isEqual(
                 expected.getBytes(StandardCharsets.UTF_8), actual.getBytes(StandardCharsets.UTF_8));
