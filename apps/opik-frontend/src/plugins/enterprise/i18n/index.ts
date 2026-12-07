@@ -2,12 +2,14 @@ import { create } from "zustand";
 
 import enLanguage from "./en/language";
 import enLogin from "./en/login";
+import enUserMenu from "./en/userMenu";
 import zhLanguage from "./zh/language";
 import zhLogin from "./zh/login";
+import zhUserMenu from "./zh/userMenu";
 
 const messages = {
-  zh: { language: zhLanguage, login: zhLogin },
-  en: { language: enLanguage, login: enLogin },
+  zh: { language: zhLanguage, login: zhLogin, userMenu: zhUserMenu },
+  en: { language: enLanguage, login: enLogin, userMenu: enUserMenu },
 };
 
 export type Locale = keyof typeof messages;
@@ -28,6 +30,14 @@ const readStoredLocale = (): Locale => {
   }
 };
 
+const storeLocale = (locale: Locale) => {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, locale);
+  } catch {
+    // Storage can be blocked (e.g. privacy mode); the choice then lasts until the page reloads.
+  }
+};
+
 type LocaleState = {
   locale: Locale;
   toggleLocale: () => void;
@@ -36,7 +46,11 @@ type LocaleState = {
 const useLocaleStore = create<LocaleState>((set) => ({
   locale: readStoredLocale(),
   toggleLocale: () =>
-    set(({ locale }) => ({ locale: locale === "zh" ? "en" : "zh" })),
+    set(({ locale }) => {
+      const next: Locale = locale === "zh" ? "en" : "zh";
+      storeLocale(next);
+      return { locale: next };
+    }),
 }));
 
 export const useLocale = () => useLocaleStore();

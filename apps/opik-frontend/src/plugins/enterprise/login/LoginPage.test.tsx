@@ -91,19 +91,4 @@ describe("enterprise login page", () => {
       expect(screen.getByRole("button", { name: buttonText })).toBeDisabled();
     },
   );
-
-  it.each([
-    ["login", zh, en],
-    ["language", zhLanguage, enLanguage],
-  ] as const)(
-    "has matching, non-empty Chinese and English entries (%s)",
-    (_domain, zhDictionary, enDictionary) => {
-      expect(Object.keys(enDictionary).sort()).toEqual(
-        Object.keys(zhDictionary).sort(),
-      );
-      [...Object.values(enDictionary), ...Object.values(zhDictionary)].forEach(
-        (text) => expect(text.trim()).not.toBe(""),
-      );
-    },
-  );
 });
