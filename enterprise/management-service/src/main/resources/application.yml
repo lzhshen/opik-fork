@@ -20,3 +20,9 @@ management:
       base-path: /enterprise-api
       exposure:
         include: health
+
+enterprise:
+  identity:
+    # Identity-source adapter (CAP-IDP): oidc | stub | uass. No default on purpose: a deployment must choose,
+    # so production never falls back to the stub. 'uass' stops startup until its adapter exists (Q1).
+    provider: ${ENTERPRISE_IDENTITY_PROVIDER:}
