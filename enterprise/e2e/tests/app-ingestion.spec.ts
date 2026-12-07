@@ -4,7 +4,7 @@ import { type Browser, type BrowserContext, type Page, expect, test } from "@pla
 
 import { type RunningApp, chat, ensureBuilt, otlpEndpoint, startApp } from "../lib/agent-chat";
 import { AGENT_CHAT_DEV, SUPPORT_AGENT_PROD, resetAppIngestionFixture } from "../lib/app-ingestion";
-import { RD, opik, signedInAs } from "../lib/people";
+import { CS, RD, opik, signedInAs } from "../lib/people";
 
 // US-ACC-02 · 场景二「应用接入数据」 on the real stack: 李娜 applies for agent-chat-dev in the enterprise plugin, 张伟
 // approves it, 李娜 issues its key and the agent-chat example reports over OTLP to Opik's backend, which calls back the
@@ -19,7 +19,7 @@ const QUESTION = "退货政策是什么？";
 
 type OpikTrace = { id: string; thread_id?: string };
 
-const people = {} as Record<"zhang.wei" | "li.na" | "wang.lei", BrowserContext>;
+const people = {} as Record<"zhang.wei" | "li.na" | "wang.lei" | "zhou.ting", BrowserContext>;
 let fixture: Awaited<ReturnType<typeof resetAppIngestionFixture>>;
 /** agent-chat-dev's key, as 李娜 copied it off the page. */
 let devKey = "";
@@ -52,6 +52,14 @@ const tracesIn = async (reader: BrowserContext, workspace: string) => {
   return { total: page.total as number, traces: (page.content ?? []) as OpikTrace[] };
 };
 
+/** What cs-chatbot holds as its manager 周婷 sees it: its projects, and agent-chat's traces if that project is there. */
+const csChatbotContents = async () => {
+  const projects = await opik(people["zhou.ting"].request, CS).get("/projects?size=100");
+  expect(projects.status(), await projects.text()).toBe(200);
+  const names = ((await projects.json()).content ?? []).map((project: { name: string }) => project.name).sort();
+  return { projects: names as string[], agentChatTraces: (await tracesIn(people["zhou.ting"], CS)).total };
+};
+
 const reportingWith = (key: string, workspace: string) =>
   startApp({ OPIK_OTLP_ENDPOINT: otlpEndpoint(), OPIK_API_KEY: key, OPIK_WORKSPACE: workspace, OPIK_PROJECT_NAME: PROJECT });
 
@@ -69,7 +77,7 @@ test.beforeAll(async ({ browser }) => {
   test.setTimeout(600_000);
   ensureBuilt();
   fixture = await resetAppIngestionFixture(browser);
-  for (const account of ["zhang.wei", "li.na", "wang.lei"] as const) people[account] = await signedInAs(browser, account);
+  for (const account of ["zhang.wei", "li.na", "wang.lei", "zhou.ting"] as const) people[account] = await signedInAs(browser, account);
 });
 
 test.afterAll(async () => {
@@ -183,5 +191,25 @@ test.describe("US-ACC-02 AC-2 a read-only service account cannot write", () => {
     const after = await tracesIn(people["wang.lei"], RD);
     expect(after.total).toBe(before.total);
     expect(after.traces.some((t) => t.thread_id === session)).toBe(false);
+  });
+});
+
+// AC-3 · Key 不能用到别的工作区
+test.describe("US-ACC-02 AC-3 a key cannot be used in another workspace", () => {
+  let app: RunningApp;
+
+  test.afterAll(() => app?.stop());
+
+  test("agent-chat set to cs-chatbot with agent-chat-dev's key is refused with 403 and cs-chatbot gets no trace", async ({
+    browser,
+  }) => {
+    const before = await csChatbotContents();
+    app = await reportingWith(devKey, CS);
+
+    await oneTurn(browser, app);
+
+    await expectRefusedByOpik(app, 403);
+    expect(app.log().includes(devKey), `${AGENT_CHAT_DEV}'s key in the app log`).toBe(false);
+    expect(await csChatbotContents()).toEqual(before);
   });
 });
