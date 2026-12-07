@@ -207,26 +207,26 @@ stories:
     title: "Opik 原有页面中文化"
     wave: 11
     priority: P2
-    status: pending
-    pr: ""
+    status: done
+    pr: "#34"
   US-ADM-02:
     title: "平台概览：用量趋势"
     wave: 11
     priority: P2
-    status: pending
-    pr: ""
+    status: done
+    pr: "#33"
   US-SET-01:
     title: "设置页"
     wave: 11
     priority: P2
-    status: pending
-    pr: ""
+    status: done
+    pr: "#32"
   US-ROLE-01:
     title: "角色列表与权限对照表"
     wave: 11
     priority: P2
-    status: pending
-    pr: ""
+    status: done
+    pr: "#35"
   # --- Wave 12（可并行）---
   US-ROLE-02:
     title: "创建与复制自定义角色"
