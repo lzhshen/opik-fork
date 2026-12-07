@@ -117,6 +117,22 @@ class SignInAndOutTest {
     }
 
     @Test
+    void ac5_signingOutInOneBrowserLeavesTheSamePersonsOtherBrowserSignedIn() throws Exception {
+        Cookie laptop = signIn("li.na");
+        Cookie desktop = signIn("li.na");
+        assertThat(laptop.getValue()).isNotEqualTo(desktop.getValue());
+
+        mockMvc.perform(post("/enterprise-api/auth/sign-out").cookie(laptop)).andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/enterprise-api/auth/me").cookie(laptop)).andExpect(status().isUnauthorized());
+        mockMvc.perform(opikCallback(laptop)).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/enterprise-api/auth/me").cookie(desktop))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.account").value("li.na"));
+        mockMvc.perform(opikCallback(desktop)).andExpect(status().is(not(401)));
+    }
+
+    @Test
     void ac5_signingOutWithoutALiveSessionIsRefusedAndChangesNothing() throws Exception {
         Cookie someoneElse = signIn("wang.lei");
         int sessionsBefore = sessions();

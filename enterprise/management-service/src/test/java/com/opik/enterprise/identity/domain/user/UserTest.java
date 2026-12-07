@@ -60,6 +60,20 @@ class UserTest {
     }
 
     @Test
+    void closingOneSessionLeavesThePersonsOtherSessionsCounting() {
+        User user = User.enroll("li.na", "李娜", "研发 · Agent 组", false);
+        user.openSession("laptop", NOW, TTL);
+        user.openSession("desktop", NOW, TTL);
+
+        user.closeSession("laptop");
+
+        assertThat(user.principalOf("laptop", NOW)).isEmpty();
+        assertThat(user.principalOf("desktop", NOW))
+                .contains(new Principal("li.na", "李娜", "研发 · Agent 组", PlatformRole.MEMBER));
+        assertThat(user.sessions()).extracting(Session::id).containsExactly("desktop");
+    }
+
+    @Test
     void openingASessionDropsTheExpiredOnes() {
         User user = User.enroll("li.na", "李娜", "研发 · Agent 组", false);
         user.openSession("old", NOW, TTL);
