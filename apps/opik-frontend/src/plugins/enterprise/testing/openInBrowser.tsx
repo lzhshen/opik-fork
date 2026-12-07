@@ -48,24 +48,28 @@ export type OpikRequest = {
 
 /**
  * Opik's backend at its HTTP transport: every request through Opik's axios instance is recorded with the workspace
- * it was sent for and answered with `answer()`: for 200, what `bodyForOrTotals(url)` gives (when a function) or an
+ * it was sent for (with its method and body) and answered with `answer()`: for 200, what `bodyForOrTotals(url, request)` gives (when a function) or an
  * empty page whose `total` is `bodyForOrTotals[workspace]` when given (e.g. a workspace's number of projects).
  * Returns the restore function.
  */
 export const fakeOpikBackend = (
   requests: OpikRequest[],
   answer: () => number = () => 200,
-  bodyForOrTotals: ((url: string) => unknown) | Record<string, number> = {},
+  bodyForOrTotals:
+    | ((url: string, request: OpikRequest) => unknown)
+    | Record<string, number> = {},
 ) => {
   const original = api.defaults.adapter;
   const adapter: AxiosAdapter = async (config: InternalAxiosRequestConfig) => {
     const workspace = config.headers?.["Comet-Workspace"] as string | undefined;
-    requests.push({
+    const request: OpikRequest = {
       url: String(config.url),
       workspace,
       method: config.method,
-      data: typeof config.data === "string" ? JSON.parse(config.data) : config.data,
-    });
+      data:
+        typeof config.data === "string" ? JSON.parse(config.data) : config.data,
+    };
+    requests.push(request);
     const status = answer();
     const emptyPage = {
       content: [],
@@ -80,7 +84,7 @@ export const fakeOpikBackend = (
       data:
         status === 200
           ? typeof bodyForOrTotals === "function"
-            ? (bodyForOrTotals(String(config.url)) ?? emptyPage)
+            ? (bodyForOrTotals(request.url, request) ?? emptyPage)
             : emptyPage
           : { code: status, message: "Not authenticated" },
       status,

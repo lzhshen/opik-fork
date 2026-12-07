@@ -1,9 +1,11 @@
 import {
   act,
   cleanup,
+  fireEvent,
   renderHook,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -82,7 +84,12 @@ const pageOf = (content: unknown[]) => ({
 let created: { name: string; id: string }[] = [];
 
 /** What Opik's backend holds for the pages under test; a created project joins the list it answers. */
-const opikAnswers = (url: string): unknown => {
+const opikAnswers = (url: string, request: OpikRequest): unknown => {
+  if (request.method === "post" && url.endsWith("/projects/")) {
+    const { name } = request.data as { name: string };
+    created.push({ id: `p-${name}`, name });
+    return {};
+  }
   const project = [...PROJECTS, ...created].find(({ id }) =>
     url.endsWith(`/projects/${id}`),
   );
@@ -266,5 +273,34 @@ describe("US-NAV-02: the annotator's view cannot be opened past the hidden butto
       ).toBe(true),
     );
     expect(router.state.location.pathname).toBe(`/${CS}/sme`);
+  });
+});
+
+describe("US-NAV-02 AC-3: what the role allows still works", () => {
+  it("王磊 clicks 「Create project」 in rd-agent-platform, creates tmp-check and finds it in the project list", async () => {
+    memberOf(WANG_LEI, RD, "Write");
+    await openInBrowser(`/${RD}/projects`);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Create project" }),
+    );
+    fireEvent.change(await screen.findByPlaceholderText("Project name"), {
+      target: { value: "tmp-check" },
+    });
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Create project" }),
+    );
+
+    expect(await screen.findByText("tmp-check")).toBeInTheDocument();
+    expect(
+      opikRequests.filter(({ method }) => method === "post"),
+    ).toEqual([
+      expect.objectContaining({
+        url: "/v1/private/projects/",
+        workspace: RD,
+        data: expect.objectContaining({ name: "tmp-check" }),
+      }),
+    ]);
   });
 });
