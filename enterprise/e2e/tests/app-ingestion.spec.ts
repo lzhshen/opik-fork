@@ -213,3 +213,31 @@ test.describe("US-ACC-02 AC-3 a key cannot be used in another workspace", () => 
     expect(await csChatbotContents()).toEqual(before);
   });
 });
+
+// AC-4 · 删除 Key 后立即断开
+test.describe("US-ACC-02 AC-4 a deleted key is cut off at once", () => {
+  test("李娜 deletes agent-chat-dev's key; the app's next turn is refused with 401 and no trace is added", async ({
+    browser,
+  }) => {
+    // Given: devApp has been reporting with this key into agent-chat (AC-1).
+    expect(devApp, "agent-chat reporting with agent-chat-dev's key").toBeDefined();
+    const page = await pageOf(people["li.na"]);
+    await serviceAccountsTab(page);
+    await rowOf(page, AGENT_CHAT_DEV).getByRole("button", { name: "管理 Key" }).click();
+    const dialog = page.getByRole("dialog");
+    // The fixture leaves agent-chat-dev with the one key 李娜 added in AC-1.
+    await dialog.getByRole("button", { name: "删除" }).click();
+    await expect(page.getByText("Key 已删除").first()).toBeVisible();
+    await expect(dialog.getByText("没有 Key")).toBeVisible();
+    await page.close();
+    const before = await tracesIn(people["wang.lei"], RD);
+
+    const session = await oneTurn(browser, devApp!);
+
+    await expectRefusedByOpik(devApp!, 401);
+    expect(devApp!.log().includes(devKey), `${AGENT_CHAT_DEV}'s key in the app log`).toBe(false);
+    const after = await tracesIn(people["wang.lei"], RD);
+    expect(after.total).toBe(before.total);
+    expect(after.traces.some((t) => t.thread_id === session)).toBe(false);
+  });
+});
