@@ -163,5 +163,51 @@ export type BuiltInRole = keyof typeof ROLE_PERMISSIONS;
 /** The `GET /enterprise-api/workspaces/{workspace}/my-permissions` reply for someone acting with this role. */
 export const myPermissions = (role: BuiltInRole) => ({
   status: 200,
-  body: { role, permissions: [...ROLE_PERMISSIONS[role]].sort() },
+  body: {
+    roleId: role.toLowerCase(),
+    role,
+    permissions: [...ROLE_PERMISSIONS[role]].sort(),
+  },
 });
+
+/** rd-agent-platform's members as `GET /enterprise-api/workspaces/{name}/members` lists them (fixtures.md). */
+export const RD_MEMBERS = [
+  {
+    account: "li.na",
+    name: "李娜",
+    department: "研发 · Agent 组",
+    roleId: "manage",
+    roleName: "Manage",
+    joinedAt: "2026-11-03T09:00:00Z",
+    neverSignedIn: false,
+  },
+  {
+    account: "wang.lei",
+    name: "王磊",
+    department: "研发 · Agent 组",
+    roleId: "write",
+    roleName: "Write",
+    joinedAt: "2026-11-05T10:30:00Z",
+    neverSignedIn: false,
+  },
+  {
+    account: "liu.yang",
+    name: "刘洋",
+    department: "产品部",
+    roleId: "read",
+    roleName: "Read",
+    joinedAt: "2026-11-12T14:00:00Z",
+    neverSignedIn: false,
+  },
+];
+
+/** 徐丽: added to rd-agent-platform but never signed in (fixtures.md). */
+export const XU_LI_MEMBER = {
+  account: "xu.li",
+  name: "徐丽",
+  department: "数据科学部",
+  roleId: "read",
+  roleName: "Read",
+  joinedAt: "2026-11-20T09:00:00Z",
+  neverSignedIn: true,
+};

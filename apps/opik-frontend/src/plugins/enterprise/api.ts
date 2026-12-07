@@ -172,3 +172,24 @@ export const searchAdmissibleEmployees = async (
   const response = await send(`/enterprise-api/directory/employees?${query}`);
   return response.ok ? ((await response.json()) as Employee[]) : "unavailable";
 };
+
+/** One row of a workspace's member list; name and department are null when nothing is known about the person. */
+export type WorkspaceMember = {
+  account: string;
+  name: string | null;
+  department: string | null;
+  roleId: string;
+  roleName: string;
+  joinedAt: string | null;
+  neverSignedIn: boolean;
+};
+
+/** The workspace's members in the order they joined; null when the person may not manage its members. */
+export const fetchWorkspaceMembers = async (
+  workspaceName: string,
+): Promise<WorkspaceMember[] | null> => {
+  const response = await send(
+    `/enterprise-api/workspaces/${encodeURIComponent(workspaceName)}/members`,
+  );
+  return response.ok ? ((await response.json()) as WorkspaceMember[]) : null;
+};

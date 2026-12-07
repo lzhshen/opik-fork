@@ -49,7 +49,7 @@ public class MyPermissionsAppService {
         return Optional.ofNullable(workspaceName)
                 .flatMap(workspaces::findByName)
                 .flatMap(workspace -> accessDecision.roleOf(subject, workspace))
-                .map(role -> Answer.granted(new MyPermissions(role.name(),
+                .map(role -> Answer.granted(new MyPermissions(role.id(), role.name(),
                         role.permissions().permissions().stream().map(Permission::permissionName).sorted().toList())))
                 .orElseGet(() -> Answer.refused(Answer.Outcome.FORBIDDEN));
     }

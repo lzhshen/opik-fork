@@ -39,7 +39,7 @@ public final class Workspace {
             throw new CandidateNotAdmissibleException(manager.account());
         });
         return new Workspace(id, name, WorkspaceStatus.ACTIVE, createdAt, firstManager
-                .map(manager -> List.of(new Membership(manager.account(), MANAGE)))
+                .map(manager -> List.of(new Membership(manager.account(), MANAGE, createdAt)))
                 .orElse(List.of()));
     }
 
@@ -65,10 +65,6 @@ public final class Workspace {
         return createdAt;
     }
 
-    public List<Membership> members() {
-        return members;
-    }
-
     /** The accounts holding Manage here; a workspace may have none. */
     public List<String> managers() {
         return members.stream().filter(member -> MANAGE.equals(member.roleId())).map(Membership::account).toList();
@@ -77,6 +73,11 @@ public final class Workspace {
     /** Not archived: an archived workspace is closed to everyone, platform admins included. */
     public boolean isUsable() {
         return status == WorkspaceStatus.ACTIVE;
+    }
+
+    /** Everyone who belongs here, in the order they joined. Platform admins are never members (rule 1). */
+    public List<Membership> members() {
+        return members;
     }
 
     /** The id of the role this account holds here; empty when the account is not a member. */

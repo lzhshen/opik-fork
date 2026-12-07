@@ -18,6 +18,7 @@ interface DirectoryMapper {
             + " ORDER BY account LIMIT #{limit}")
     List<EmployeeProfile> search(String pattern, int limit);
 
+    /** {@code accounts} must not be empty. */
     @Select("<script>SELECT account, name, department FROM identity_directory_employee WHERE account IN"
             + " <foreach item='account' collection='accounts' open='(' separator=',' close=')'>#{account}</foreach>"
             + "</script>")

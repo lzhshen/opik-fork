@@ -16,13 +16,14 @@ import { WindowHistoryAdapter } from "use-query-params/adapters/window";
 
 import api from "@/api/api";
 import { PermissionsProvider } from "@/contexts/PermissionsContext";
+import { FeatureTogglesProvider } from "@/contexts/feature-toggles-provider";
 import useAppStore from "@/store/AppStore";
 import usePluginsStore from "@/store/PluginsStore";
 import { DEFAULT_PERMISSIONS } from "@/types/permissions";
 import { Toaster } from "@/ui/toaster";
 import { TooltipProvider } from "@/ui/tooltip";
-import TopBar from "@/v2/layout/TopBar/TopBar";
 import SideBar from "@/v2/layout/SideBar/SideBar";
+import TopBar from "@/v2/layout/TopBar/TopBar";
 import HomePage from "@/v2/pages/HomePage/HomePage";
 import ProjectHomePage from "@/v2/pages/ProjectHomePage/ProjectHomePage";
 import ProjectPage from "@/v2/pages/ProjectPage/ProjectPage";
@@ -109,9 +110,11 @@ export const openInBrowser = async (path: string) => {
     getParentRoute: () => rootRoute,
     component: () => (
       <WorkspacePreloader>
-        <SideBar expanded canToggle={false} onToggle={() => {}} />
-        <TopBar />
-        <Outlet />
+        <FeatureTogglesProvider>
+          <SideBar expanded canToggle={false} onToggle={() => {}} />
+          <TopBar />
+          <Outlet />
+        </FeatureTogglesProvider>
       </WorkspacePreloader>
     ),
   });
@@ -174,13 +177,16 @@ export const openInBrowser = async (path: string) => {
     history: createBrowserHistory(),
   });
 
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  // Opik's left menu shows the GitHub star count from api.github.com: answered here, so no test reaches the internet.
+  queryClient.setQueryDefaults(["github-starts"], { staleTime: Infinity });
+  queryClient.setQueryData(["github-starts", {}], null);
+
   await act(async () => {
     render(
-      <QueryClientProvider
-        client={
-          new QueryClient({ defaultOptions: { queries: { retry: false } } })
-        }
-      >
+      <QueryClientProvider client={queryClient}>
         <QueryParamProvider adapter={WindowHistoryAdapter}>
           <TooltipProvider>
             <PermissionsProvider value={DEFAULT_PERMISSIONS}>
