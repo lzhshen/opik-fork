@@ -3,13 +3,19 @@ package com.opik.enterprise.workspace.north.local;
 import com.opik.enterprise.workspace.domain.Requirement;
 import com.opik.enterprise.workspace.domain.role.Permission;
 import com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccount;
+import com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccountRole;
 import com.opik.enterprise.workspace.pl.ServiceAccountItem;
+import com.opik.enterprise.workspace.pl.ServiceAccountRequested;
 import com.opik.enterprise.workspace.south.port.MemberProfiles;
 import com.opik.enterprise.workspace.south.port.MemberProfiles.MemberProfile;
 import com.opik.enterprise.workspace.south.port.ServiceAccountRepository;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,11 +29,16 @@ public class ServiceAccountAppService {
     private final WorkspaceGate gate;
     private final ServiceAccountRepository serviceAccounts;
     private final MemberProfiles profiles;
+    private final ApplicationEventPublisher events;
+    private final Clock clock;
 
-    ServiceAccountAppService(WorkspaceGate gate, ServiceAccountRepository serviceAccounts, MemberProfiles profiles) {
+    ServiceAccountAppService(WorkspaceGate gate, ServiceAccountRepository serviceAccounts, MemberProfiles profiles,
+            ApplicationEventPublisher events, Clock clock) {
         this.gate = gate;
         this.serviceAccounts = serviceAccounts;
         this.profiles = profiles;
+        this.events = events;
+        this.clock = clock;
     }
 
     /** {@code listServiceAccounts}: the workspace's service accounts, oldest first. */
@@ -36,6 +47,27 @@ public class ServiceAccountAppService {
         return gate.inWorkspace(sessionToken, workspaceName, MANAGE_SERVICE_ACCOUNTS,
                 (subject, workspace) -> itemsOf(serviceAccounts.findByWorkspace(workspace.id()),
                         Map.of(workspace.id(), workspace.name().value())));
+    }
+
+    /**
+     * {@code applyServiceAccount}: the account waits for a platform admin, with no key; {@link ServiceAccountRequested}
+     * is published in the same transaction.
+     *
+     * @throws com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccountRuleViolation when a rule of
+     *         rules.md §4 refuses it
+     */
+    @Transactional
+    public Guarded<ServiceAccountItem> applyServiceAccount(String sessionToken, String workspaceName, String name,
+            String role, String purpose) {
+        return gate.inWorkspace(sessionToken, workspaceName, MANAGE_SERVICE_ACCOUNTS, (subject, workspace) -> {
+            Instant now = clock.instant();
+            ServiceAccount applied = ServiceAccount.apply(UUID.randomUUID().toString(), workspace.id(),
+                    workspace.isUsable(), name, ServiceAccountRole.of(role), purpose, subject.account(), now);
+            serviceAccounts.add(applied);
+            events.publishEvent(new ServiceAccountRequested(applied.id(), applied.name(), workspace.id(),
+                    workspace.name().value(), applied.role().roleName(), applied.purpose(), subject.account(), now));
+            return itemsOf(List.of(applied), Map.of(workspace.id(), workspace.name().value())).get(0);
+        });
     }
 
     private List<ServiceAccountItem> itemsOf(List<ServiceAccount> accounts, Map<String, String> workspaceNames) {

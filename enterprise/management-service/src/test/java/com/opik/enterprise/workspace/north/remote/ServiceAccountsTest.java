@@ -4,11 +4,13 @@ import static com.opik.enterprise.workspace.north.remote.AccessFixtures.CS;
 import static com.opik.enterprise.workspace.north.remote.AccessFixtures.RD;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.opik.enterprise.MySqlTestcontainer;
 import com.opik.enterprise.identity.north.local.IdentityAppService;
+import com.opik.enterprise.workspace.pl.ServiceAccountRequested;
 import jakarta.servlet.http.Cookie;
 import java.util.List;
 import java.util.Map;
@@ -19,7 +21,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
@@ -32,7 +37,11 @@ import org.springframework.test.web.servlet.ResultActions;
         "enterprise.identity.directory=stub"})
 @AutoConfigureMockMvc
 @Import(MySqlTestcontainer.class)
+@RecordApplicationEvents
 class ServiceAccountsTest {
+
+    @Autowired
+    ApplicationEvents events;
 
     @Autowired
     MockMvc mockMvc;
@@ -102,6 +111,39 @@ class ServiceAccountsTest {
                 .andExpect(jsonPath("$[2].requestedByName").value("李娜"));
     }
 
+    @Test
+    void ac2AnApplicationWaitsForApprovalWithNoKeyAndIsAnnounced() throws Exception {
+        apply(liNa, RD, "search-eval-ci", "Write", "搜索组流水线写入评测结果")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value("search-eval-ci"))
+                .andExpect(jsonPath("$.workspaceName").value(RD))
+                .andExpect(jsonPath("$.roleName").value("Write"))
+                .andExpect(jsonPath("$.purpose").value("搜索组流水线写入评测结果"))
+                .andExpect(jsonPath("$.status").value("PENDING_APPROVAL"))
+                .andExpect(jsonPath("$.keyCount").value(0))
+                .andExpect(jsonPath("$.requestedByAccount").value("li.na"))
+                .andExpect(jsonPath("$.requestedByName").value("李娜"));
+
+        assertThat(jdbc.queryForMap("SELECT s.role_id, s.status, s.requested_by FROM service_account s"
+                + " JOIN workspace w ON w.id = s.workspace_id WHERE w.name = ? AND s.name = 'search-eval-ci'", RD))
+                .containsEntry("role_id", "write")
+                .containsEntry("status", "PENDING_APPROVAL")
+                .containsEntry("requested_by", "li.na");
+        list(liNa, RD)
+                .andExpect(jsonPath("$.length()").value(4))
+                .andExpect(jsonPath("$[3].name").value("search-eval-ci"))
+                .andExpect(jsonPath("$[3].status").value("PENDING_APPROVAL"))
+                .andExpect(jsonPath("$[3].keyCount").value(0))
+                .andExpect(jsonPath("$[3].requestedByName").value("李娜"));
+        assertThat(events.stream(ServiceAccountRequested.class)).singleElement().satisfies(requested -> {
+            assertThat(requested.serviceAccountName()).isEqualTo("search-eval-ci");
+            assertThat(requested.workspaceName()).isEqualTo(RD);
+            assertThat(requested.roleName()).isEqualTo("Write");
+            assertThat(requested.purpose()).isEqualTo("搜索组流水线写入评测结果");
+            assertThat(requested.operatorAccount()).isEqualTo("li.na");
+        });
+    }
+
     private String serviceAccount(String workspace, String name, String roleId, String purpose, String status,
             String requestedBy, String createdAt) {
         String id = UUID.randomUUID().toString();
@@ -125,6 +167,20 @@ class ServiceAccountsTest {
     }
 
     private record Snapshot(List<Map<String, Object>> serviceAccounts, List<Map<String, Object>> keys) {
+    }
+
+    ResultActions apply(String sessionToken, String workspace, String name, String role, String purpose)
+            throws Exception {
+        String body = "{\"name\":" + quoted(name) + ",\"role\":" + quoted(role) + ",\"purpose\":" + quoted(purpose)
+                + "}";
+        return mockMvc.perform(post("/enterprise-api/workspaces/{name}/service-accounts", workspace)
+                .cookie(new Cookie("sessionToken", sessionToken))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body));
+    }
+
+    private static String quoted(String text) {
+        return text == null ? "null" : "\"" + text + "\"";
     }
 
     ResultActions list(String sessionToken, String workspace) throws Exception {

@@ -2,6 +2,7 @@ package com.opik.enterprise.workspace.south.adapter;
 
 import java.time.Instant;
 import java.util.List;
+import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -16,6 +17,10 @@ interface ServiceAccountMapper {
     @Select("SELECT id, prefix, created_at, last_used_at FROM service_account_api_key"
             + " WHERE service_account_id = #{serviceAccountId} ORDER BY created_at, prefix")
     List<ApiKeyRow> findKeys(@Param("serviceAccountId") String serviceAccountId);
+
+    @Insert("INSERT INTO service_account (id, workspace_id, name, role_id, purpose, status, requested_by, created_at)"
+            + " VALUES (#{id}, #{workspaceId}, #{name}, #{roleId}, #{purpose}, #{status}, #{requestedBy}, #{createdAt})")
+    void insert(ServiceAccountRow serviceAccount);
 
     record ServiceAccountRow(String id, String workspaceId, String name, String roleId, String purpose,
             String status, String requestedBy, Instant createdAt) {

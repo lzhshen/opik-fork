@@ -22,6 +22,13 @@ class MyBatisServiceAccountRepository implements ServiceAccountRepository {
         return mapper.findByWorkspace(workspaceId).stream().map(this::rebuild).toList();
     }
 
+    @Override
+    public void add(ServiceAccount serviceAccount) {
+        mapper.insert(new ServiceAccountMapper.ServiceAccountRow(serviceAccount.id(), serviceAccount.workspaceId(),
+                serviceAccount.name(), serviceAccount.role().roleId(), serviceAccount.purpose(),
+                serviceAccount.status().name(), serviceAccount.requestedBy(), serviceAccount.createdAt()));
+    }
+
     private ServiceAccount rebuild(ServiceAccountMapper.ServiceAccountRow row) {
         return ServiceAccount.of(row.id(), row.workspaceId(), row.name(), ServiceAccountRole.of(row.roleId()),
                 row.purpose(), ServiceAccountStatus.valueOf(row.status()), row.requestedBy(), row.createdAt(),

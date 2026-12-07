@@ -8,4 +8,7 @@ public interface ServiceAccountRepository {
 
     /** The workspace's service accounts, oldest first (ties by name). */
     List<ServiceAccount> findByWorkspace(String workspaceId);
+
+    /** Stores a service account just applied for or created. */
+    void add(ServiceAccount serviceAccount);
 }
