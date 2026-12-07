@@ -251,6 +251,18 @@ class ServiceAccountsTest {
         assertThat(events.stream(ServiceAccountWithdrawn.class)).isEmpty();
     }
 
+    @Test
+    void ac6APendingServiceAccountGetsNoKeyWhenAskedDirectly() throws Exception {
+        Snapshot before = snapshot();
+
+        issueKey(liNa, RD, ragSearchId)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("SERVICE_ACCOUNT_NOT_ACTIVE"));
+
+        assertThat(snapshot()).isEqualTo(before);
+        list(liNa, RD).andExpect(jsonPath("$[?(@.name == 'rag-search-prompts')].keyCount").value(0));
+    }
+
     private String serviceAccount(String workspace, String name, String roleId, String purpose, String status,
             String requestedBy, String createdAt) {
         String id = UUID.randomUUID().toString();
@@ -292,6 +304,11 @@ class ServiceAccountsTest {
 
     ResultActions withdraw(String sessionToken, String workspace, String id) throws Exception {
         return mockMvc.perform(delete("/enterprise-api/workspaces/{name}/service-accounts/{id}", workspace, id)
+                .cookie(new Cookie("sessionToken", sessionToken)));
+    }
+
+    ResultActions issueKey(String sessionToken, String workspace, String id) throws Exception {
+        return mockMvc.perform(post("/enterprise-api/workspaces/{name}/service-accounts/{id}/keys", workspace, id)
                 .cookie(new Cookie("sessionToken", sessionToken)));
     }
 

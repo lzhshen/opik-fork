@@ -106,6 +106,24 @@ public class ServiceAccountAppService {
         });
     }
 
+    /**
+     * {@code issueApiKey}: refused while the service account waits for approval, so it keeps having no key. Issuing a
+     * key to a service account in effect arrives with US-SA-03.
+     *
+     * @throws ServiceAccountNotFoundException when the workspace has no service account with this id
+     * @throws com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccountRuleViolation while it waits for
+     *         approval
+     */
+    @Transactional
+    public Guarded<Void> issueApiKey(String sessionToken, String workspaceName, String serviceAccountId) {
+        return gate.inWorkspace(sessionToken, workspaceName, MANAGE_SERVICE_ACCOUNTS, (subject, workspace) -> {
+            serviceAccounts.findInWorkspace(workspace.id(), serviceAccountId)
+                    .orElseThrow(() -> new ServiceAccountNotFoundException(serviceAccountId))
+                    .issueKey(workspace.isUsable());
+            return null;
+        });
+    }
+
     /** {@code listServiceAccounts} for the admin console: every workspace's, those waiting for approval first. */
     @Transactional(readOnly = true)
     public List<ServiceAccountItem> listAllServiceAccounts() {
