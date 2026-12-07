@@ -16,6 +16,7 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -154,6 +155,48 @@ class AssignManagerTest {
 
         mockMvc.perform(as(session, assign(AccessFixtures.RD, "wang.lei"))).andExpect(status().isForbidden());
         mockMvc.perform(as(session, assign(SEARCH, "gao.peng"))).andExpect(status().isForbidden());
+
+        assertThat(memberRows()).isEqualTo(before);
+        assertThat(events.stream(ManagerAssigned.class)).isEmpty();
+    }
+
+    @ParameterizedTest(name = "AC-4: searching \"{0}\" for a manager leaves out platform admins")
+    @ValueSource(strings = {"张伟", "zhang.wei"})
+    void ac4TheManagerSearchLeavesOutPlatformAdmins(String keyword) throws Exception {
+        mockMvc.perform(as(fixtures.signIn("zhang.wei"), get("/enterprise-api/directory/employees")
+                        .param("q", keyword).param("excludePlatformAdmins", "true")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
+    }
+
+    @ParameterizedTest(name = "AC-4: appointing {1} in {0} is refused with {2} {3} and nothing changes")
+    @CsvSource({
+            "rd-agent-platform, zhang.wei,   400, MANAGER_NOT_ADMISSIBLE",
+            "rd-agent-platform, nobody.here, 400, MANAGER_NOT_ADMISSIBLE",
+            "rd-agent-platform, li.na,       409, ALREADY_MANAGER",
+            "no-such-team,      gao.peng,    404, WORKSPACE_NOT_FOUND",
+            "rd-agent-platform, ,            400, ACCOUNT_REQUIRED"})
+    void ac4SomeoneWhoCannotBeAppointedIsRefusedAndNothingChanges(String workspace, String account, int status,
+            String code) throws Exception {
+        String zhangWei = fixtures.signIn("zhang.wei");
+        List<Map<String, Object>> before = memberRows();
+
+        mockMvc.perform(as(zhangWei, assign(workspace, account)))
+                .andExpect(status().is(status))
+                .andExpect(jsonPath("$.code").value(code));
+
+        assertThat(memberRows()).isEqualTo(before);
+        assertThat(events.stream(ManagerAssigned.class)).isEmpty();
+    }
+
+    @Test
+    void noManagerCanBeAppointedInAnArchivedWorkspace() throws Exception {
+        fixtures.setStatus(AccessFixtures.RD, "ARCHIVED");
+        List<Map<String, Object>> before = memberRows();
+
+        mockMvc.perform(as(fixtures.signIn("zhang.wei"), assign(AccessFixtures.RD, "wang.lei")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("WORKSPACE_ARCHIVED"));
 
         assertThat(memberRows()).isEqualTo(before);
         assertThat(events.stream(ManagerAssigned.class)).isEmpty();
