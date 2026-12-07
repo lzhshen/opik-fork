@@ -3,7 +3,9 @@ package com.opik.enterprise.identity.south.adapter;
 import com.opik.enterprise.identity.south.port.DirectoryUnavailableException;
 import com.opik.enterprise.identity.south.port.EmployeeDirectoryPort;
 import com.opik.enterprise.identity.south.port.EmployeeProfile;
+import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentSkipListMap;
@@ -20,9 +22,7 @@ public class StubEmployeeDirectoryAdapter implements EmployeeDirectoryPort {
 
     @Override
     public List<EmployeeProfile> search(String keyword) {
-        if (unavailable) {
-            throw new DirectoryUnavailableException("The stub employee directory is arranged to be unavailable", null);
-        }
+        failIfUnavailable();
         if (keyword == null || keyword.isBlank()) {
             return List.of();
         }
@@ -34,6 +34,12 @@ public class StubEmployeeDirectoryAdapter implements EmployeeDirectoryPort {
     }
 
     @Override
+    public List<EmployeeProfile> findByAccounts(Collection<String> accounts) {
+        failIfUnavailable();
+        return accounts.stream().map(employees::get).filter(Objects::nonNull).toList();
+    }
+
+    @Override
     public void enlist(EmployeeProfile employee) {
         employees.put(employee.account(), employee);
     }
@@ -41,6 +47,12 @@ public class StubEmployeeDirectoryAdapter implements EmployeeDirectoryPort {
     /** Arranges the directory to be unreachable (or back to normal). */
     public void makeUnavailable(boolean unavailable) {
         this.unavailable = unavailable;
+    }
+
+    private void failIfUnavailable() {
+        if (unavailable) {
+            throw new DirectoryUnavailableException("The stub employee directory is arranged to be unavailable", null);
+        }
     }
 
     private static boolean contains(String field, String needle) {

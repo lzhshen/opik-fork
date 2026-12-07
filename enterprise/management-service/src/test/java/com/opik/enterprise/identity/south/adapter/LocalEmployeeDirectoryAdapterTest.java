@@ -20,6 +20,11 @@ class LocalEmployeeDirectoryAdapterTest {
             }
 
             @Override
+            public List<EmployeeProfile> findByAccounts(java.util.Collection<String> accounts) {
+                throw new DataAccessResourceFailureException("connection refused");
+            }
+
+            @Override
             public void upsert(EmployeeProfile employee) {
             }
         };

@@ -9,7 +9,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.opik.enterprise.MySqlTestcontainer;
 import com.opik.enterprise.identity.north.local.IdentityAppService;
+import com.opik.enterprise.identity.south.adapter.StubEmployeeDirectoryAdapter;
 import jakarta.servlet.http.Cookie;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -39,6 +41,9 @@ class WorkspaceMembersTest {
 
     @Autowired
     IdentityAppService identity;
+
+    @Autowired
+    StubEmployeeDirectoryAdapter stubDirectory;
 
     AccessFixtures fixtures;
 
@@ -111,6 +116,41 @@ class WorkspaceMembersTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.roleId").value("manage"))
                 .andExpect(jsonPath("$.permissions[?(@ == 'member_manage')]").exists());
+    }
+
+    @Test
+    void ac4MemberWhoNeverSignedInIsMarkedAndDescribedFromTheDirectory() throws Exception {
+        fixtures.member(RD, "xu.li", "read", "2026-11-20 09:00:00");
+
+        members(liNa, RD)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(4))
+                .andExpect(jsonPath("$[3].account").value("xu.li"))
+                .andExpect(jsonPath("$[3].name").value("徐丽"))
+                .andExpect(jsonPath("$[3].department").value("数据科学部"))
+                .andExpect(jsonPath("$[3].neverSignedIn").value(true))
+                .andExpect(jsonPath("$[0].neverSignedIn").value(false));
+    }
+
+    @Test
+    void ac4WithTheDirectoryUnavailableSignedInMembersStillShowTheirNameAndDepartment() throws Exception {
+        fixtures.member(RD, "xu.li", "read", "2026-11-20 09:00:00");
+        stubDirectory.makeUnavailable(true);
+
+        members(liNa, RD)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(4))
+                .andExpect(jsonPath("$[1].name").value("王磊"))
+                .andExpect(jsonPath("$[1].department").value("研发 · Agent 组"))
+                .andExpect(jsonPath("$[2].name").value("刘洋"))
+                .andExpect(jsonPath("$[2].department").value("产品部"))
+                .andExpect(jsonPath("$[3].account").value("xu.li"))
+                .andExpect(jsonPath("$[3].neverSignedIn").value(true));
+    }
+
+    @AfterEach
+    void restoreDirectory() {
+        stubDirectory.makeUnavailable(false);
     }
 
     ResultActions members(String sessionToken, String workspace) throws Exception {

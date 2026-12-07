@@ -14,6 +14,7 @@ import com.opik.enterprise.identity.pl.SignedOut;
 import com.opik.enterprise.identity.pl.VerifiedEmployee;
 import com.opik.enterprise.identity.south.port.Authentication;
 import com.opik.enterprise.identity.south.port.BuiltInAdminAuthenticator;
+import com.opik.enterprise.identity.south.port.DirectoryUnavailableException;
 import com.opik.enterprise.identity.south.port.EmployeeDirectoryPort;
 import com.opik.enterprise.identity.south.port.EmployeeProfile;
 import com.opik.enterprise.identity.south.port.IdentityProviderPort;
@@ -22,9 +23,12 @@ import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -165,15 +169,33 @@ public class IdentityAppService {
 
     /**
      * {@code lookUpEmployees}: name, department and whether they ever signed in, for each account in the given order.
-     * People who signed in are described as enrolled.
+     * People who signed in are described as enrolled; the others as the employee directory knows them. When the
+     * directory is unavailable those others go without name and department, and the enrolled are unaffected.
      */
     @Transactional(readOnly = true)
     public List<EmployeeRecord> lookUpEmployees(Collection<String> accounts) {
+        Map<String, EmployeeRecord> enrolled = new HashMap<>();
+        accounts.forEach(account -> users.findByAccount(account).ifPresent(user ->
+                enrolled.put(account, new EmployeeRecord(account, user.name(), user.department(), true))));
+        Map<String, EmployeeProfile> listed = directoryEntriesOf(
+                accounts.stream().filter(account -> !enrolled.containsKey(account)).toList());
         return accounts.stream()
-                .map(account -> users.findByAccount(account)
-                        .map(user -> new EmployeeRecord(account, user.name(), user.department(), true))
-                        .orElseGet(() -> new EmployeeRecord(account, null, null, false)))
+                .map(account -> enrolled.computeIfAbsent(account, unknown -> Optional.ofNullable(listed.get(unknown))
+                        .map(employee -> new EmployeeRecord(unknown, employee.name(), employee.department(), false))
+                        .orElseGet(() -> new EmployeeRecord(unknown, null, null, false))))
                 .toList();
+    }
+
+    private Map<String, EmployeeProfile> directoryEntriesOf(List<String> accounts) {
+        if (accounts.isEmpty()) {
+            return Map.of();
+        }
+        try {
+            return directory.findByAccounts(accounts).stream()
+                    .collect(Collectors.toMap(EmployeeProfile::account, Function.identity(), (first, second) -> first));
+        } catch (DirectoryUnavailableException e) {
+            return Map.of();
+        }
     }
 
     private SignInResult openSession(User user, Instant now) {
