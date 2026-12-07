@@ -251,3 +251,247 @@ describe("US-SA-02 AC-7: only platform admins review", () => {
     expect(requested(fetchSpy, ALL_SERVICE_ACCOUNTS)).toHaveLength(0);
   });
 });
+
+/** 张伟 on the admin console's service accounts, with rag-search-prompts' review dialog open. */
+const openReview = async () => {
+  await openInBrowser("/admin/service-accounts");
+  fireEvent.click(
+    within(await rowOf("rag-search-prompts")).getByRole("button", {
+      name: "审批",
+    }),
+  );
+  return screen.findByRole("dialog", { name: "审批服务账号申请" });
+};
+
+const detailOf = (dialog: HTMLElement, label: string) =>
+  within(dialog).getByRole("rowheader", { name: label }).nextElementSibling;
+
+describe("US-SA-02 AC-2: the review dialog gives what is needed to judge", () => {
+  it("shows the service account, workspace, 李娜（li.na）, 只读, the purpose and what to check", async () => {
+    managementService(ZHANG_WEI);
+    const dialog = await openReview();
+
+    expect(detailOf(dialog, "服务账号")).toHaveTextContent(
+      "rag-search-prompts",
+    );
+    expect(detailOf(dialog, "工作区")).toHaveTextContent(RD);
+    expect(detailOf(dialog, "申请人")).toHaveTextContent("李娜（li.na）");
+    expect(detailOf(dialog, "角色")).toHaveTextContent("只读");
+    expect(detailOf(dialog, "用途")).toHaveTextContent(
+      "搜索服务运行时从提示词库读取提示词",
+    );
+    expect(
+      within(dialog).getByText(
+        "审批时请确认：用途是否明确，角色是否与用途相符（只读够用就不给读写）。",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("textbox", { name: "审批意见（可选）" }),
+    ).toHaveValue("");
+    expect(
+      within(dialog).getByRole("button", { name: "驳回" }),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "通过" }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("US-SA-02 AC-3 / AC-5: approving, with or without a comment", () => {
+  it("approving without a comment says the requester can create keys and shows it in effect", async () => {
+    const { fetchSpy } = managementService(ZHANG_WEI);
+    const dialog = await openReview();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "通过" }));
+
+    expect(
+      await screen.findByText(
+        "已通过：rag-search-prompts。申请人现在可以生成 Key",
+      ),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "审批服务账号申请" }),
+      ).not.toBeInTheDocument(),
+    );
+    const approvals = requested(
+      fetchSpy,
+      `${ALL_SERVICE_ACCOUNTS}/${RAG_SEARCH}/approve`,
+      "POST",
+    );
+    expect(approvals).toHaveLength(1);
+    expect(JSON.parse(String(approvals[0][1]?.body))).toEqual({
+      comment: null,
+    });
+    await waitFor(() =>
+      expect(within(tableRows()[0]).getAllByRole("cell")[6]).toHaveTextContent(
+        "已生效",
+      ),
+    );
+    expect(
+      screen.queryByRole("button", { name: "审批" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("李娜 then sees 管理 Key on rag-search-prompts in rd-agent-platform's service accounts", async () => {
+    const accounts = seededServiceAccounts();
+    managementService(ZHANG_WEI, accounts);
+    const dialog = await openReview();
+    fireEvent.click(within(dialog).getByRole("button", { name: "通过" }));
+    await screen.findByText(
+      "已通过：rag-search-prompts。申请人现在可以生成 Key",
+    );
+    cleanup();
+    toast({}).dismiss();
+
+    managementService(LI_NA, accounts);
+    await openInBrowser(`/${RD}/access`);
+    fireEvent.click(await screen.findByRole("tab", { name: "服务账号 (3)" }));
+
+    const row = await rowOf("rag-search-prompts");
+    expect(within(row).getByText("已生效")).toBeInTheDocument();
+    expect(
+      within(row).getByRole("button", { name: "管理 Key" }),
+    ).toBeInTheDocument();
+    expect(
+      within(row).queryByRole("button", { name: "撤回申请" }),
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe("US-SA-02 AC-4: rejecting with a comment", () => {
+  it("sends the comment, says 已驳回 and rag-search-prompts leaves both lists", async () => {
+    const accounts = seededServiceAccounts();
+    const { fetchSpy } = managementService(ZHANG_WEI, accounts);
+    const dialog = await openReview();
+
+    fireEvent.change(
+      within(dialog).getByRole("textbox", { name: "审批意见（可选）" }),
+      { target: { value: "请说明是线上还是调试用" } },
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "驳回" }));
+
+    expect(await screen.findByText("已驳回")).toBeInTheDocument();
+    const rejections = requested(
+      fetchSpy,
+      `${ALL_SERVICE_ACCOUNTS}/${RAG_SEARCH}/reject`,
+      "POST",
+    );
+    expect(rejections).toHaveLength(1);
+    expect(JSON.parse(String(rejections[0][1]?.body))).toEqual({
+      comment: "请说明是线上还是调试用",
+    });
+    await waitFor(() => expect(tableRows()).toHaveLength(3));
+    expect(
+      screen.queryByRole("cell", { name: "rag-search-prompts" }),
+    ).not.toBeInTheDocument();
+    cleanup();
+    toast({}).dismiss();
+
+    managementService(LI_NA, accounts);
+    await openInBrowser(`/${RD}/access`);
+    fireEvent.click(await screen.findByRole("tab", { name: "服务账号 (2)" }));
+    await screen.findByText("support-agent-prod", { selector: "td" });
+    expect(
+      screen.queryByText("rag-search-prompts", { selector: "td" }),
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe("US-SA-02 AC-6: the request was withdrawn while the dialog was open", () => {
+  it("approving says the request no longer exists and the list no longer has it", async () => {
+    const accounts = seededServiceAccounts();
+    managementService(ZHANG_WEI, accounts, {
+      status: 404,
+      body: { code: "SERVICE_ACCOUNT_NOT_FOUND" },
+    });
+    const dialog = await openReview();
+    // 李娜 withdraws it meanwhile.
+    accounts.splice(
+      accounts.findIndex(({ id }) => id === RAG_SEARCH),
+      1,
+    );
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "通过" }));
+
+    expect(await screen.findByText("该申请已不存在")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "审批服务账号申请" }),
+      ).not.toBeInTheDocument(),
+    );
+    await waitFor(() => expect(tableRows()).toHaveLength(3));
+    expect(
+      screen.queryByText("rag-search-prompts", { selector: "td" }),
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe("US-SA-02: the admin console's service accounts in English (rule 8)", () => {
+  it("shows the page, table, review dialog and toast in English, roles as Read / Write", async () => {
+    switchTo("en");
+    managementService(ZHANG_WEI);
+    await openInBrowser("/admin/service-accounts");
+
+    expect(
+      await screen.findByRole("heading", { name: "Service accounts" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "All service accounts across workspaces, pending items first. Create new ones from a workspace: Access management → Service accounts.",
+      ),
+    ).toBeInTheDocument();
+    const menu = screen.getByRole("navigation", { name: "Admin console" });
+    expect(
+      within(menu).getByRole("link", { name: "Workspaces" }),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(tableRows()).toHaveLength(4));
+    expect(
+      screen.getAllByRole("columnheader").map((cell) => cell.textContent),
+    ).toEqual([
+      "Name",
+      "Workspace",
+      "Role",
+      "Purpose",
+      "Key",
+      "Last used",
+      "Status",
+      "Requested by",
+      "",
+    ]);
+    const [rag, , ci] = tableRows();
+    expect(within(rag).getByText("Read")).toBeInTheDocument();
+    expect(within(rag).getByText("Pending approval")).toBeInTheDocument();
+    expect(within(ci).getByText("Write")).toBeInTheDocument();
+    expect(within(ci).getByText("Active")).toBeInTheDocument();
+
+    fireEvent.click(within(rag).getByRole("button", { name: "Review" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Review service account request",
+    });
+    expect(detailOf(dialog, "Service account")).toHaveTextContent(
+      "rag-search-prompts",
+    );
+    expect(detailOf(dialog, "Workspace")).toHaveTextContent(RD);
+    expect(detailOf(dialog, "Requested by")).toHaveTextContent("李娜（li.na）");
+    expect(detailOf(dialog, "Role")).toHaveTextContent("Read");
+    expect(detailOf(dialog, "Purpose")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        "When reviewing, check that the purpose is clear and the role matches it (grant Read when Read is enough).",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("textbox", { name: "Comment (optional)" }),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Reject" }),
+    ).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Approve" }));
+    expect(
+      await screen.findByText(
+        "Approved rag-search-prompts. The requester can now create keys",
+      ),
+    ).toBeInTheDocument();
+  });
+});

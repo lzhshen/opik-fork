@@ -5,6 +5,7 @@ import { Button } from "@/ui/button";
 import { ServiceAccount, fetchAllServiceAccounts } from "../api";
 import { useMessages } from "../i18n";
 import AdminConsolePage from "./AdminConsolePage";
+import ManageKeysButton from "./ManageKeysButton";
 import ReviewServiceAccountDialog from "./ReviewServiceAccountDialog";
 import ServiceAccountsTable from "./ServiceAccountsTable";
 
@@ -41,7 +42,7 @@ const AdminServiceAccountsPage: React.FC = () => {
           isPending={isPending}
           showWorkspace
           actionsOf={(account) =>
-            account.status === "PENDING_APPROVAL" && (
+            account.status === "PENDING_APPROVAL" ? (
               <Button
                 type="button"
                 size="sm"
@@ -49,6 +50,8 @@ const AdminServiceAccountsPage: React.FC = () => {
               >
                 {messages.review}
               </Button>
+            ) : (
+              <ManageKeysButton />
             )
           }
         />

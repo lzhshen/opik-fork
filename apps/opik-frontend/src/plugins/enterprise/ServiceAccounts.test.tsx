@@ -378,8 +378,15 @@ describe("US-SA-01 AC-5: withdrawing a pending request", () => {
     await waitFor(() => expect(serviceAccountRows()).toHaveLength(3));
 
     const [support, ci] = serviceAccountRows();
-    expect(within(support).queryByRole("button")).not.toBeInTheDocument();
-    expect(within(ci).queryByRole("button")).not.toBeInTheDocument();
+    for (const row of [support, ci]) {
+      expect(
+        within(row).queryByRole("button", { name: "撤回申请" }),
+      ).not.toBeInTheDocument();
+      // US-SA-02 AC-3: in effect, the requester is offered 管理 Key instead.
+      expect(
+        within(row).getByRole("button", { name: "管理 Key" }),
+      ).toBeInTheDocument();
+    }
   });
 });
 
