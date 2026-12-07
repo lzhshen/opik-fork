@@ -164,7 +164,7 @@ Scenario: 非管理者不能删除
 
 ```gherkin
 Background:
-  Given 自定义角色「评测员」基于「标注」，增加了「查看数据集与实验」「查看提示词」
+  Given 自定义角色「评测员」基于「标注」，增加了「查看数据集」「查看实验」「查看提示词」
   And 孙浩是 risk-llm-eval 的管理者
 
 Scenario: 角色下拉里出现自定义角色

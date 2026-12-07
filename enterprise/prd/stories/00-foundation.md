@@ -102,9 +102,9 @@ Scenario: 开发测试环境里登录过的人自动进入本地目录
 > 作为**开发团队**，我想要工作区、成员、角色到权限的计算有唯一的一处实现，并用它回答 Opik 后端的每一次鉴权回调，**以便**页面和接口对「谁能做什么」的回答永远一致。
 
 - **前置故事**：EN-01
-- **平台能力**：CAP-OPIK-AUTH（会话凭据、工作区名、所需权限；放行时返回操作人和工作区标识）
+- **平台能力**：CAP-OPIK-AUTH（会话凭据、工作区名、请求地址、权限名；放行时返回操作人和工作区标识）
 - **范围外**：Key 凭据的鉴权（US-SA-04）；自定义角色（US-ROLE-02、US-ROLE-04）；页面上的菜单和按钮（US-NAV-01、US-NAV-02）
-- **原型参照**：函数 `roleIn()`、`hasPerm()`、`pm()`、`isAdmin()`、`myWs()`；常量 `PERMS`；[规则 1 角色与权限](../rules.md#1-角色与权限)
+- **原型参照**：函数 `roleIn()`、`hasPerm()`、`pm()`、`isAdmin()`、`myWs()`；常量 `PERMS`；[规则 1 角色与权限](../rules.md#1-角色与权限)；[权限对照表](../../design/opik-permission-mapping.md)
 
 ```gherkin
 Scenario Outline: 已登录的成员按角色放行或被拒
@@ -114,13 +114,19 @@ Scenario Outline: 已登录的成员按角色放行或被拒
 
   Examples:
     | 人物 | 工作区            | 权限                   | 结果 |
-    | 王磊 | rd-agent-platform | 创建 / 删除项目        | 放行 |
-    | 刘洋 | rd-agent-platform | 创建 / 删除项目        | 被拒 |
-    | 刘洋 | rd-agent-platform | 查看提示词             | 放行 |
-    | 陈静 | cs-chatbot        | 标注 trace、span、会话 | 放行 |
-    | 陈静 | cs-chatbot        | 查看提示词             | 被拒 |
-    | 李娜 | rd-agent-platform | 配置 AI 供应商         | 放行 |
-    | 王磊 | rd-agent-platform | 配置 AI 供应商         | 被拒 |
+    | 王磊 | rd-agent-platform | 创建项目       | 放行 |
+    | 刘洋 | rd-agent-platform | 创建项目       | 被拒 |
+    | 刘洋 | rd-agent-platform | 查看提示词     | 放行 |
+    | 刘洋 | rd-agent-platform | 打分和评论     | 被拒 |
+    | 陈静 | cs-chatbot        | 打分和评论     | 放行 |
+    | 陈静 | cs-chatbot        | 查看提示词     | 被拒 |
+    | 李娜 | rd-agent-platform | 配置 AI 供应商 | 放行 |
+    | 王磊 | rd-agent-platform | 配置 AI 供应商 | 被拒 |
+
+Scenario: 一个接口声明了两个权限名时两个都要有
+  Given 陈静在 cs-chatbot 是「标注」，有「查看项目与 trace 数据」，没有「编辑数据集」
+  When 她请求把一条 trace 加进数据集，这个接口同时需要这两项
+  Then 请求被拒
 
 Scenario: 不是成员的工作区一律被拒
   Given 刘洋只是 rd-agent-platform 的成员
@@ -134,7 +140,7 @@ Scenario: 同一个人在不同工作区按各自的角色计算
 
 Scenario: 平台管理员在任何未归档的工作区按「管理」计算
   Given 张伟是平台管理员，不是 risk-llm-eval 的成员
-  When 他在 risk-llm-eval 发起需要「管理反馈定义」的请求
+  When 他在 risk-llm-eval 发起需要「配置工作区」的请求
   Then 请求放行
 
 Scenario: 放行时 Opik 知道是谁、在哪个工作区
@@ -142,10 +148,28 @@ Scenario: 放行时 Opik 知道是谁、在哪个工作区
   Then 项目只出现在 rd-agent-platform 的项目列表里
   And 项目的创建人显示为 wang.lei
 
-Scenario: 没有声明所需权限的写入接口按路径判定
+Scenario: 没带权限名的写入接口按地址表判定
   Given 刘洋在 rd-agent-platform 是「只读」
   When 他带自己的会话向 OTLP 接收地址上报链路数据
   Then 请求被拒，rd-agent-platform 没有新增 trace
+
+Scenario: 没带权限名的读取接口是成员就放行
+  Given 陈静在 cs-chatbot 是「标注」
+  When 她读取 cs-chatbot 的 trace 列表
+  Then 请求放行
+
+Scenario: 认不出的权限名一律被拒
+  When Opik 回调时带了一个权限名目录里没有的名字
+  Then 请求被拒，即使发起人是「管理」角色或平台管理员
+
+Scenario: 地址表里没有的地址一律被拒
+  When Opik 回调时没带权限名，请求地址也不在地址表里
+  Then 请求被拒，即使发起人是「管理」角色或平台管理员
+
+Scenario: 目录和地址表与当前的 Opik 版本对得上
+  When 重新扫描基线版本的全部接口
+  Then 每个权限名都在目录里
+  And 每个没带权限名的接口地址和方法都在地址表里
 
 Scenario: 部署配置里的初始平台管理员
   Given 部署配置的初始平台管理员名单里有 zhang.wei
@@ -157,7 +181,7 @@ Scenario: 没有登录的请求返回未认证
   Then 返回 401
 ```
 
-> **待确认**：「只读」的队列标注见待确认问题 Q11；Opik 多出的权限项怎样归类见 Q12；初始平台管理员见 Q5。
+> **待确认**：初始平台管理员见待确认问题 Q5。地址表里还要实测的几处见[权限对照表](../../design/opik-permission-mapping.md)第八节。
 
 ### EN-04 新增界面的中英文切换 · P0
 

@@ -350,6 +350,7 @@ Scenario Outline: 原有页面的按钮按角色显示
     | 刘洋 | support-agent 的数据集         | 创建数据集 | 不出现   |
     | 刘洋 | support-agent 的标注队列       | 创建队列   | 不出现   |
     | 陈静 | online-assistant 的标注队列    | 开始标注   | 出现     |
+    | 刘洋 | support-agent 的标注队列       | 开始标注   | 不出现   |
     | 陈静 | cs-chatbot 的项目列表          | 新建项目   | 不出现   |
 
 Scenario Outline: 绕过页面直接请求接口同样被拒
@@ -360,6 +361,7 @@ Scenario Outline: 绕过页面直接请求接口同样被拒
     | 人物 | 操作                                   |
     | 刘洋 | 在 rd-agent-platform 创建提示词        |
     | 刘洋 | 在 rd-agent-platform 删除一条 trace    |
+    | 刘洋 | 给 rd-agent-platform 的一条 trace 打分 |
     | 陈静 | 在 cs-chatbot 创建项目                 |
     | 王磊 | 修改 rd-agent-platform 的 AI 供应商配置 |
 
@@ -378,7 +380,7 @@ Scenario: 「配置」页只有管理者进得去
   And 李娜打开同一地址能看到「反馈定义」「环境」「AI 供应商」「工作区偏好」四个分页
 ```
 
-> **待确认**：Opik 多出的权限项怎样归类见待确认问题 Q12。
+> 反馈定义、环境这几处接口拦不住，见[规则 1「接口拦不住的例外」](../rules.md#接口拦不住的例外)，不在本故事的验收里。
 
 ## 主线验收
 

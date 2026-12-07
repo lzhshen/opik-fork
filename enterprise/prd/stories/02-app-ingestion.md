@@ -166,7 +166,7 @@ Scenario: 非管理者不能生成 Key
 > 作为**工作区管理者**，我想要服务账号的 Key 只能在本工作区、按它的角色调用 Opik，**以便**一把 Key 泄露或用错时，影响不会超出这个工作区和这个角色。
 
 - **前置故事**：US-SA-03、EN-03
-- **平台能力**：CAP-OPIK-AUTH（请求头里的 Key 作为凭据；OTLP 接收地址没有声明所需权限，按路径判定）
+- **平台能力**：CAP-OPIK-AUTH（请求头里的 Key 作为凭据；OTLP 接收地址没带权限名，按地址表判定；Opik 对 Key 的鉴权缓存设为 0）
 - **范围外**：工作区归档后 Key 被拒（US-WS-04）；服务账号删除后 Key 被拒（US-SA-05）；把被拒的请求记入审计（US-AUD-01）
 - **原型参照**：`pSa()` 的说明文案；种子数据里的 `last`（最近使用）
 
@@ -184,6 +184,11 @@ Scenario Outline: 按所属工作区和角色放行或拒绝
     | support-agent-prod（只读） | rd-agent-platform | 创建提示词           | 被拒 |
     | ci-regression-eval（读写） | cs-chatbot        | 读取项目列表         | 被拒 |
     | ci-regression-eval（读写） | rd-agent-platform | 修改 AI 供应商配置   | 被拒 |
+
+Scenario: 先读后写也拦得住
+  Given 应用带 support-agent-prod（只读）的 Key 刚成功读取了一次项目列表
+  When 它紧接着经 OTLP 上报链路数据
+  Then 请求被拒，rd-agent-platform 没有新增 trace
 
 Scenario: Key 删除后立即被拒
   Given 应用正用 ci-regression-eval 的一把 Key 成功调用

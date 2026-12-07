@@ -167,7 +167,7 @@ function initial() { return {
   me:null, lastPersona:'zhang.wei', view:'login', ws:null, page:'overview', tab:'fb', sub:'members', proj:null, ppage:'home', ptab:'traces',
   adminPage:'overview', menu:null, modal:null, q:{}, pinned:['rd-agent-platform'], recent:[],
   range:30, trendTable:false, retention:180,
-  roles:[{id:'c1',name:'评测员',desc:'在标注的基础上，可查看数据集、实验和提示词。',base:'Annotate',perms:{dataView:true,promptView:true},by:'zhang.wei',created:'2026-11-22'}],
+  roles:[{id:'c1',name:'评测员',desc:'在标注的基础上，可查看数据集、实验和提示词。',base:'Annotate',perms:{dataset_view:true,experiment_view:true,prompt_view:true},by:'zhang.wei',created:'2026-11-22'}],
   audit:seedAudit(),
   users:{
     'zhang.wei':{admin:true,active:true,last:'2026-12-02 09:12'},
@@ -203,7 +203,7 @@ const wsOf = name => S.workspaces.find(w => w.name === name);
 const liveWs = () => S.workspaces.filter(w => !w.archived);
 const myWs = (u = S.me) => isAdmin(u) ? liveWs() : liveWs().filter(w => w.members[u]);
 const roleIn = (w, u = S.me) => isAdmin(u) ? 'Manage' : (w && w.members[u] ? w.members[u].role : null);
-const canManageSa = () => isAdmin() || pm('sa');
+const canManageSa = () => isAdmin() || pm('service_account_manage');
 const needApproval = () => !isAdmin();
 const num = n => S.lang==='zh' && n>=10000 ? (n/10000).toLocaleString(undefined,{maximumFractionDigits:1})+' 万' : n.toLocaleString();
 const optNum = (list, sel, f) => list.map(v=>`<option value="${v}" ${v===sel?'selected':''}>${f(v)}</option>`).join('');
@@ -292,25 +292,25 @@ function wsSelector(){ const list = myWs(); const q = (S.q.ws||'').toLowerCase()
 
 // 当前身份在当前工作区是否拥有某项权限
 const pm = k => { const r = roleIn(wsOf(S.ws)); return !!r && hasPerm(r, k); };
-const isMgr = () => pm('members');
+const isMgr = () => pm('member_manage');
 
 // 左侧菜单由我们的插件接管（插件清单里的 sidebar），每一项是否出现由权限决定。
 // 工作区一级：概览、访问管理是我们新增的；项目、仪表盘、配置是 Opik 原有页面。
 function wsNav(){ return [
   ['overview', t('概览','Overview'), true],
   ['projects', tc('项目','Projects'), true],
-  ['dash', tc('仪表盘','Dashboards'), pm('dashView')],
-  ['config', tc('配置','Configuration'), pm('prefs')],
+  ['dash', tc('仪表盘','Dashboards'), pm('dashboard_view')],
+  ['config', tc('配置','Configuration'), pm('workspace_settings_configure')],
   ['access', t('访问管理','Access management'), isMgr()],
 ].filter(x => x[2]); }
 // 进入项目后的菜单：分组和名称与 Opik 原有菜单一致，显示与否沿用 Opik 自己的权限开关
 function projNav(){ const g = (label, items) => ({label, items:items.filter(x => x[2])});
   return [
     g('', [['home',tc('首页','Home'),true]]),
-    g(tc('可观测','Observability'), [['logs',tc('日志','Logs'),pm('traceView')],['pdash',tc('仪表盘','Dashboards'),pm('dashView')]]),
-    g(tc('开发','Development'), [['prompts',tc('提示词库','Prompt library'),pm('promptView')],['agentpg',tc('Agent 调试台','Agent playground'),pm('playground')],['playground',tc('提示词调试台','Prompt playground'),pm('playground')],['opt',tc('优化任务','Optimization runs'),pm('optView')]]),
-    g(tc('评测','Evaluation'), [['suites',tc('测试集','Test suites'),pm('dataView')],['datasets',tc('数据集','Datasets'),pm('dataView')],['experiments',tc('实验','Experiments'),pm('dataView')],['queues',tc('标注队列','Annotation queues'),pm('queueView')]]),
-    g(tc('生产','Production'), [['rules',tc('在线评测','Online evaluation'),pm('prodView')],['alerts',tc('告警','Alerts'),pm('prodView')]]),
+    g(tc('可观测','Observability'), [['logs',tc('日志','Logs'),pm('project_data_view')],['pdash',tc('仪表盘','Dashboards'),pm('dashboard_view')]]),
+    g(tc('开发','Development'), [['prompts',tc('提示词库','Prompt library'),pm('prompt_view')],['agentpg',tc('Agent 调试台','Agent playground'),pm('playground_use')],['playground',tc('提示词调试台','Prompt playground'),pm('playground_use')],['opt',tc('优化任务','Optimization runs'),pm('optimization_run_view')]]),
+    g(tc('评测','Evaluation'), [['suites',tc('测试集','Test suites'),pm('dataset_view')],['datasets',tc('数据集','Datasets'),pm('dataset_view')],['experiments',tc('实验','Experiments'),pm('experiment_view')],['queues',tc('标注队列','Annotation queues'),pm('annotation_queue_view')]]),
+    g(tc('生产','Production'), [['rules',tc('在线评测','Online evaluation'),pm('online_evaluation_rule_view')],['alerts',tc('告警','Alerts'),pm('alert_view')]]),
   ].filter(x => x.items.length); }
 
 function vApp(){ const w = wsOf(S.ws); const role = roleIn(w);
@@ -413,7 +413,7 @@ const score = (k, v) => `<span class="tag">${k} <b style="margin-left:4px">${v}<
 
 // 工作区 · 项目
 function pProjects(w){ const cols = [['名称','Name'],['最近更新','Last updated'],['Trace 数（30 天）','Trace count (30d)'],['平均耗时（30 天）','Avg duration (30d)'],['总成本（30 天）','Total cost (30d)'],['错误数（30 天）','Errors (30d)'],['平均 token 数（30 天）','Avg total tokens (30d)'],['平均反馈分数（30 天）','Avg feedback scores (30d)']];
-  return chead('项目','Projects', cbtn('新建项目','Create project',pm('proj'))) + cbar('按名称搜索','Search by name') +
+  return chead('项目','Projects', cbtn('新建项目','Create project',pm('project_create'))) + cbar('按名称搜索','Search by name') +
   `<div class="card"><table><tr>${cols.map(c => `<th>${tc(c[0],c[1])}</th>`).join('')}</tr>
   ${w.projects.length?w.projects.map(p => { const h = hsh(p[0]);
     return `<tr style="cursor:pointer" data-a="openProj" data-v="${esc(p[0])}"><td style="font-weight:500;color:var(--primary-hover);white-space:nowrap">${esc(p[0])}</td><td class="muted" style="white-space:nowrap">${p[2]}</td><td>${p[1]}</td><td>${(1.2+h%40/10).toFixed(1)}s</td><td>$${(20+h%900).toFixed(2)}</td><td>${h%37}</td><td>${(800+h%2400).toLocaleString()}</td><td style="white-space:nowrap">${score('answer_relevance',(0.7+h%25/100).toFixed(2))} ${score('is_resolved',(0.6+h%35/100).toFixed(2))}</td></tr>`;}).join('')
@@ -440,7 +440,7 @@ function dashBody(seed){ const stat = (k,v) => `<div class="card grow" style="pa
 
 // 工作区 · 仪表盘（用户自己搭建的分析视图，可以跨项目）
 const DASHES = [['全部 Agent 健康度','各项目的 trace 量、错误、延迟和成本','2026-12-01','Multi-project'],['客服质量周报','反馈分数与会话量趋势','2026-11-28','Multi-project'],['回归评测对比','各次实验的反馈分数','2026-11-25','Experiments']];
-function pDash(w){ const ed = pm('dashEdit');
+function pDash(w){ const ed = pm('dashboard_edit');
   if (S.dashOpen) return `<div class="row"><a class="muted" style="cursor:pointer" data-a="closeDash">‹ ${tc('仪表盘','Dashboards')}</a></div><div class="row" style="margin-top:8px"><h1>${esc(S.dashOpen)}</h1><span class="right row"><select class="sel"><option>${tc('最近 14 天','Last 14 days')}</option></select>${cbtn('添加组件','Add widget',ed,'outline')}</span></div>${dashBody(hsh(S.dashOpen+w.name))}`;
   return chead('仪表盘','Dashboards', cbtn('新建仪表盘','Create dashboard',ed)) + cbar('按名称搜索','Search by name') +
   `<div class="card"><table><tr>${[['名称','Name'],['描述','Description'],['最近更新','Last updated'],['类型','Type']].map(c => `<th>${tc(c[0],c[1])}</th>`).join('')}</tr>
@@ -473,7 +473,7 @@ function pConfig(w){ const tabs = [['fb',tc('反馈定义','Feedback definitions
 // 项目内的各个页面
 const CORE = {
   home(w){ const act = [['实验','Experiment','创建了实验 regression-2026-12-01','created experiment regression-2026-12-01','wang.lei','2026-12-01 23:41'],['提示词','Prompt','创建了提示词 refund-policy-answer 的新版本','created a new version of prompt refund-policy-answer','li.na','2026-12-01 16:20'],['告警','Alert','告警"错误率超过 5%"被触发','alert "Error rate above 5%" was triggered','—','2026-12-01 14:02'],['数据集','Dataset','更新了数据集 qa-golden-set','updated dataset qa-golden-set','wang.lei','2026-11-30 11:15'],['测试集','Test suite','更新了测试集 smoke-checks','updated test suite smoke-checks','wang.lei','2026-11-29 18:30'],['优化任务','Optimization run','创建了优化任务 opt-refund-prompt','created optimization run opt-refund-prompt','li.na','2026-11-28 10:05']];
-    return `<h1>${tc('你好，','Hi, ')}${esc(dir(S.me).n)}</h1><div class="row" style="margin:12px 0 16px"><button class="btn" data-a="ppage" data-v="logs">${tc('查看日志','View logs')}</button>${pm('dashView')?`<button class="btn outline" data-a="ppage" data-v="pdash">${tc('查看仪表盘','View dashboards')}</button>`:''}</div>
+    return `<h1>${tc('你好，','Hi, ')}${esc(dir(S.me).n)}</h1><div class="row" style="margin:12px 0 16px"><button class="btn" data-a="ppage" data-v="logs">${tc('查看日志','View logs')}</button>${pm('dashboard_view')?`<button class="btn outline" data-a="ppage" data-v="pdash">${tc('查看仪表盘','View dashboards')}</button>`:''}</div>
     <div class="card"><div style="padding:14px 16px 8px"><h2>${tc('最近动态','Recent activity')}</h2></div><table>${act.map(a => `<tr><td style="width:90px">${tg(tc(a[0],a[1]))}</td><td>${a[4]==='—'?'':`<b style="font-weight:500">${esc(dir(a[4]).n)}</b> `}${tc(a[2],a[3])}</td><td class="muted" style="text-align:right;white-space:nowrap">${a[5]}</td></tr>`).join('')}</table></div>`; },
 
   logs(w){ const tb = S.ptab; const seg = `<div class="seg">${[['threads',tc('会话','Threads')],['traces','Traces'],['spans','Spans']].map(([k,l]) => `<a class="${tb===k?'on':''}" data-a="ptab" data-v="${k}">${l}</a>`).join('')}</div>`;
@@ -501,7 +501,7 @@ const CORE = {
   pdash(w){ return `<div class="row"><h1>${tc('仪表盘','Dashboards')}</h1><select class="sel" style="margin-left:8px"><option>Project overview</option><option>${tc('+ 新建视图','+ Add new')}</option></select><span class="right row"><select class="sel"><option>${tc('最近 14 天','Last 14 days')}</option></select></span></div>
     <div class="muted" style="margin-top:4px">${tc('概览项目的健康状况：trace、错误、延迟、成本和质量趋势。','At-a-glance health check: traces, errors, latency, cost, and quality trends.')}</div>${dashBody(hsh(S.proj))}`; },
 
-  prompts(w){ return chead('提示词库','Prompt library', cbtn('创建提示词','Create prompt',pm('promptEdit'))) + cbar('按名称搜索','Search by name') + ctable([['名称','Name'],['版本数','Versions'],['类型','Type'],['最近更新','Last updated']], [
+  prompts(w){ return chead('提示词库','Prompt library', cbtn('创建提示词','Create prompt',pm('prompt_create'))) + cbar('按名称搜索','Search by name') + ctable([['名称','Name'],['版本数','Versions'],['类型','Type'],['最近更新','Last updated']], [
       [lk('refund-policy-answer'),'7',tg(tc('对话','Chat')),mu('2026-12-01')],[lk('order-status-agent-system'),'12',tg(tc('对话','Chat')),mu('2026-11-29')],[lk('ticket-summary'),'3',tg(tc('文本','Text')),mu('2026-11-20')],[lk('judge-answer-relevance'),'2',tg(tc('文本','Text')),mu('2026-11-12')]]); },
 
   agentpg(w){ const step = (n, ti, body) => `<div class="row" style="align-items:flex-start;padding:10px 0"><span class="avatar">${n}</span><div class="grow"><div style="font-weight:500">${ti}</div>${body}</div></div>`;
@@ -525,9 +525,9 @@ const CORE = {
       [lk('opt-order-agent'),'order-cases','Evolutionary','is_resolved',mu('2026-11-21 15:40'),tg(tc('已完成','Completed'),'g'),'0.83','3.4s','$0.018','$11.30'],
       [lk('opt-tone'),'qa-golden-set','Few-shot Bayesian','tone',mu('2026-12-02 09:30'),tg(tc('运行中','Running'),'p'),'0.77','2.0s','$0.009','$1.06']]); },
 
-  suites(w){ return chead('测试集','Test suites', cbtn('创建测试集','Create test suite',pm('dataEdit'))) + cbar('按名称搜索','Search by name') + ctable([['名称','Name'],['描述','Description'],['条目数','Item count'],['最近一次实验','Most recent experiment'],['最近更新','Last updated']], [
+  suites(w){ return chead('测试集','Test suites', cbtn('创建测试集','Create test suite',pm('dataset_create'))) + cbar('按名称搜索','Search by name') + ctable([['名称','Name'],['描述','Description'],['条目数','Item count'],['最近一次实验','Most recent experiment'],['最近更新','Last updated']], [
       [lk('smoke-checks'),mu('上线前必须通过的基本用例'),'42',lk('regression-2026-12-01'),mu('2026-11-29')],[lk('safety-redlines'),mu('不得出现的回答：承诺赔偿、泄露隐私等'),'18',lk('safety-2026-11-27'),mu('2026-11-27')]]); },
-  datasets(w){ return chead('数据集','Datasets', cbtn('创建数据集','Create dataset',pm('dataEdit'))) + cbar('按名称搜索','Search by name') + ctable([['名称','Name'],['描述','Description'],['条目数','Item count'],['最近一次实验','Most recent experiment'],['最近更新','Last updated']], [
+  datasets(w){ return chead('数据集','Datasets', cbtn('创建数据集','Create dataset',pm('dataset_create'))) + cbar('按名称搜索','Search by name') + ctable([['名称','Name'],['描述','Description'],['条目数','Item count'],['最近一次实验','Most recent experiment'],['最近更新','Last updated']], [
       [lk('qa-golden-set'),mu('人工校对过的标准问答'),'1,200',lk('regression-2026-12-01'),mu('2026-11-30')],[lk('order-cases'),mu('订单类问题，来自线上 trace'),'356',lk('opt-order-agent'),mu('2026-11-21')],[lk('hard-negatives'),mu('历史上答错的问题'),'87','—',mu('2026-11-10')]]); },
 
   experiments(w){ const tb = S.etab||'suites'; const tabs = `<div class="tabs">${[['suites',tc('测试集','Test suites')],['datasets',tc('数据集','Datasets')]].map(([k,l]) => `<a class="${tb===k?'on':''}" data-a="etab" data-v="${k}">${l}</a>`).join('')}</div>`;
@@ -540,20 +540,20 @@ const CORE = {
         [lk('golden-set-qwen-max'),'qa-golden-set v9',score('answer_relevance','0.89')+' '+score('hallucination','0.03'),'1,200','2.1s',mu('2026-11-30 10:22'),lk('refund-policy-answer v7')],
         [lk('golden-set-deepseek'),'qa-golden-set v9',score('answer_relevance','0.86')+' '+score('hallucination','0.05'),'1,200','1.7s',mu('2026-11-30 10:20'),lk('refund-policy-answer v7')],
         [lk('order-cases-baseline'),'order-cases v3',score('is_resolved','0.81'),'356','3.2s',mu('2026-11-21 16:02'),lk('order-status-agent-system v11')]]);
-    return chead('实验','Experiments', cbtn('创建实验','Create experiment',pm('dataEdit'))) + tabs + body; },
+    return chead('实验','Experiments', cbtn('创建实验','Create experiment',pm('experiment_create'))) + tabs + body; },
 
   queues(w){ const prog = (a,b) => `<div class="viz" style="min-width:120px"><div class="xs muted">${a} / ${b}</div><div class="meter" style="margin-top:3px"><i style="width:${a/b*100}%"></i></div></div>`;
-    const go = pm('queueAnnotate') ? `<button class="btn outline" data-a="coreMsg">${tc('开始标注','Annotate')}</button>` : '';
-    return chead('标注队列','Annotation queues', cbtn('创建队列','Create queue',pm('queueEdit'))) + cbar('按名称搜索','Search by name') + ctable([['名称','Name'],['标注说明','Instructions'],['条目数','Item count'],['进度','Progress'],['平均反馈分数','Avg feedback scores'],['范围','Scope'],['最近更新','Last updated'],['','']], [
+    const go = (pm('annotation_queue_annotate')&&pm('trace_span_thread_annotate')) ? `<button class="btn outline" data-a="coreMsg">${tc('开始标注','Annotate')}</button>` : '';
+    return chead('标注队列','Annotation queues', cbtn('创建队列','Create queue',pm('annotation_queue_create'))) + cbar('按名称搜索','Search by name') + ctable([['名称','Name'],['标注说明','Instructions'],['条目数','Item count'],['进度','Progress'],['平均反馈分数','Avg feedback scores'],['范围','Scope'],['最近更新','Last updated'],['','']], [
       [lk('退款类回答抽检'),mu('判断回答是否符合退款政策，并给出满意度'),'120',prog(37,120),score('user_satisfaction','0.82'),tg('Trace'),mu('2026-12-02'),go],
       [lk('转人工会话复盘'),mu('标注转人工的原因，是否本可以由助手解决'),'45',prog(45,45),score('is_resolved','0.40'),tg(tc('会话','Thread')),mu('2026-11-28'),go]]); },
 
   rules(w){ const on = x => x?tg(tc('已启用','Enabled'),'g'):tg(tc('已停用','Disabled'));
-    return chead('在线评测','Online evaluation', cbtn('评测器 ▾','Evaluator ▾',pm('prodEdit'))) + cbar('按名称搜索','Search by name') + ctable([['名称','Name'],['状态','Status'],['采样率','Sampling rate'],['范围','Scope'],['最近更新','Last updated']], [
+    return chead('在线评测','Online evaluation', cbtn('评测器 ▾','Evaluator ▾',pm('online_evaluation_rule_update'))) + cbar('按名称搜索','Search by name') + ctable([['名称','Name'],['状态','Status'],['采样率','Sampling rate'],['范围','Scope'],['最近更新','Last updated']], [
       [lk('answer-relevance-judge'),on(1),'10%',tg('Trace'),mu('2026-11-26')],[lk('hallucination-judge'),on(1),'10%',tg('Trace'),mu('2026-11-26')],[lk('thread-resolution'),on(1),'100%',tg(tc('会话','Thread')),mu('2026-11-18')],[lk('pii-code-check'),on(0),'5%',tg('Span'),mu('2026-11-09')]]); },
 
   alerts(w){ const on = x => x?tg(tc('已启用','Enabled'),'g'):tg(tc('已停用','Disabled'));
-    return chead('告警','Alerts', cbtn('创建告警','Create alert',pm('prodEdit'))) + cbar('按名称搜索','Search by name') + ctable([['名称','Name'],['通知方式','Destination'],['事件','Events'],['状态','Status'],['最近更新','Last updated']], [
+    return chead('告警','Alerts', cbtn('创建告警','Create alert',pm('alert_update'))) + cbar('按名称搜索','Search by name') + ctable([['名称','Name'],['通知方式','Destination'],['事件','Events'],['状态','Status'],['最近更新','Last updated']], [
       [lk('错误率超过 5%'),'Webhook',tc('Trace 错误数超过阈值','Trace errors threshold exceeded'),on(1),mu('2026-11-25')],[lk('日成本超过 $50'),'Webhook',tc('成本超过阈值','Cost threshold exceeded'),on(1),mu('2026-11-25')],[lk('提示词被修改'),'Webhook',tc('提示词新增版本','New prompt version created'),on(0),mu('2026-11-12')]]); },
 };
 
@@ -647,29 +647,70 @@ function aUsers(){ const q=(S.q.usr||'').toLowerCase();
     <td>${!r.active?`<span class="tag r">${t('已停用','Deactivated')}</span>`:`<span class="tag g">${t('正常','Active')}</span>`}</td>
     <td style="text-align:right;white-space:nowrap"><button class="btn ghost" data-a="toggleActive" data-v="${esc(r.u)}" ${self||lastAdmin?'disabled':''}>${r.active?t('停用','Deactivate'):t('恢复','Reactivate')}</button></td></tr>`;}).join('')}</table></div>`; }
 
-const PERMS = () => { const g=[t('工作区管理','Workspace administration'),t('可观测','Observability'),t('开发','Development'),t('评测','Evaluation'),t('生产','Production')]; return [
- ['members',g[0],t('管理成员与角色','Manage members and roles'),1,0,0,0],['sa',g[0],t('管理服务账号','Manage service accounts'),1,0,0,0],['prefs',g[0],t('配置工作区偏好与环境','Configure workspace preferences and environments'),1,0,0,0],['ai',g[0],t('配置 AI 供应商','Configure AI providers'),1,0,0,0],['fb',g[0],t('管理反馈定义','Manage feedback definitions'),1,0,0,0],
- ['traceView',g[1],t('查看 trace 与日志','View traces and logs'),1,1,1,1],['proj',g[1],t('创建 / 删除项目','Create / delete projects'),1,1,0,0],['traceLog',g[1],t('上报 trace、span、会话','Log traces, spans, and threads'),1,1,0,0],['traceAnnotate',g[1],t('标注 trace、span、会话','Annotate traces, spans, and threads'),1,1,1,0],['traceDelete',g[1],t('删除 trace、span、会话','Delete traces, spans, and threads'),1,1,0,0],['dashView',g[1],t('查看仪表盘','View dashboards'),1,1,0,1],['dashEdit',g[1],t('创建 / 编辑 / 删除仪表盘','Create / edit / delete dashboards'),1,1,0,0],
- ['promptView',g[2],t('查看提示词','View prompts'),1,1,0,1],['promptEdit',g[2],t('创建 / 编辑 / 删除提示词','Create / edit / delete prompts'),1,1,0,0],['playground',g[2],t('使用调试台（使用已配置的模型，看不到密钥）','Use the playgrounds (with configured models; keys stay hidden)'),1,1,0,0],['optView',g[2],t('查看优化任务','View optimization runs'),1,1,0,1],
- ['dataView',g[3],t('查看数据集与实验','View datasets and experiments'),1,1,0,1],['dataEdit',g[3],t('创建 / 编辑数据集与实验','Create / edit datasets and experiments'),1,1,0,0],['queueView',g[3],t('查看标注队列','View annotation queues'),1,1,1,1],['queueAnnotate',g[3],t('在队列中标注','Annotate items in queues'),1,1,1,1],['queueEdit',g[3],t('创建 / 编辑 / 删除标注队列','Create / edit / delete annotation queues'),1,1,0,0],
- ['prodView',g[4],t('查看在线评测规则与告警','View online evaluation rules and alerts'),1,1,0,1],['prodEdit',g[4],t('管理在线评测规则与告警','Manage online evaluation rules and alerts'),1,1,0,0],
+// 权限名直接沿用 Opik 后端的权限名（WorkspaceUserPermission），不另起一套。OWN 里的 5 个是管理服务自己补的。
+const PERMS = () => { const g=[t('可观测','Observability'),t('开发','Development'),t('评测','Evaluation'),t('生产','Production'),t('工作区管理','Workspace administration')]; return [
+ ['project_data_view',g[0],t('查看项目与 trace 数据','View projects and trace data'),1,1,1,1],
+ ['project_create',g[0],t('创建项目','Create projects'),1,1,0,0],
+ ['project_delete',g[0],t('删除项目','Delete projects'),1,1,0,0],
+ ['trace_span_thread_log',g[0],t('上报 trace、span、会话','Log traces, spans, and threads'),1,1,0,0],
+ ['trace_span_thread_annotate',g[0],t('打分和评论','Score and comment'),1,1,1,0],
+ ['trace_delete',g[0],t('删除 trace 和会话','Delete traces and threads'),1,1,0,0],
+ ['dashboard_view',g[0],t('查看仪表盘','View dashboards'),1,1,0,1],
+ ['dashboard_create',g[0],t('创建仪表盘','Create dashboards'),1,1,0,0],
+ ['dashboard_edit',g[0],t('编辑仪表盘','Edit dashboards'),1,1,0,0],
+ ['dashboard_delete',g[0],t('删除仪表盘','Delete dashboards'),1,1,0,0],
+ ['generative_ui_view',g[0],t('查看生成式界面','View generated views'),1,1,0,1],
+ ['generative_ui_create',g[0],t('创建生成式界面','Create generated views'),1,1,0,0],
+ ['generative_ui_edit',g[0],t('编辑生成式界面','Edit generated views'),1,1,0,0],
+ ['generative_ui_delete',g[0],t('删除生成式界面','Delete generated views'),1,1,0,0],
+ ['prompt_view',g[1],t('查看提示词','View prompts'),1,1,0,1],
+ ['prompt_create',g[1],t('创建提示词','Create prompts'),1,1,0,0],
+ ['prompt_edit',g[1],t('编辑提示词','Edit prompts'),1,1,0,0],
+ ['prompt_delete',g[1],t('删除提示词','Delete prompts'),1,1,0,0],
+ ['playground_use',g[1],t('使用调试台（使用已配置的模型，看不到密钥）','Use the playgrounds (with configured models; keys stay hidden)'),1,1,0,0],
+ ['optimization_run_view',g[1],t('查看优化任务','View optimization runs'),1,1,0,1],
+ ['optimization_studio_use',g[1],t('创建和运行优化任务','Create and run optimizations'),1,1,0,0],
+ ['optimization_run_delete',g[1],t('删除优化任务','Delete optimization runs'),1,1,0,0],
+ ['dataset_view',g[2],t('查看数据集','View datasets'),1,1,0,1],
+ ['dataset_create',g[2],t('创建数据集','Create datasets'),1,1,0,0],
+ ['dataset_edit',g[2],t('编辑数据集','Edit datasets'),1,1,0,0],
+ ['dataset_delete',g[2],t('删除数据集','Delete datasets'),1,1,0,0],
+ ['experiment_view',g[2],t('查看实验','View experiments'),1,1,0,1],
+ ['experiment_create',g[2],t('创建实验（含修改和删除）','Create experiments (incl. edit and delete)'),1,1,0,0],
+ ['annotation_queue_view',g[2],t('查看标注队列','View annotation queues'),1,1,1,1],
+ ['annotation_queue_create',g[2],t('创建标注队列','Create annotation queues'),1,1,0,0],
+ ['annotation_queue_edit',g[2],t('编辑标注队列','Edit annotation queues'),1,1,0,0],
+ ['annotation_queue_delete',g[2],t('删除标注队列','Delete annotation queues'),1,1,0,0],
+ ['annotation_queue_annotate',g[2],t('往队列里加条目、锁定条目','Add and lock queue items'),1,1,1,0],
+ ['online_evaluation_rule_view',g[3],t('查看在线评测规则','View online evaluation rules'),1,1,0,1],
+ ['online_evaluation_rule_update',g[3],t('管理在线评测规则（含手动触发）','Manage online evaluation rules (incl. manual runs)'),1,1,0,0],
+ ['alert_view',g[3],t('查看告警','View alerts'),1,1,0,1],
+ ['alert_update',g[3],t('管理告警','Manage alerts'),1,1,0,0],
+ ['workspace_settings_configure',g[4],t('配置工作区','Configure the workspace'),1,0,0,0],
+ ['ai_provider_update',g[4],t('配置 AI 供应商','Configure AI providers'),1,0,0,0],
+ ['member_manage',g[4],t('管理成员与角色','Manage members and roles'),1,0,0,0],
+ ['service_account_manage',g[4],t('管理服务账号','Manage service accounts'),1,0,0,0],
 ];};
+const OWN = ['playground_use','online_evaluation_rule_view','alert_view','member_manage','service_account_manage'];
+const permName = k => `<span class="xs muted mono">${k}${OWN.includes(k)?' *':''}</span>`;
 const BASEIDX = {Manage:3,Write:4,Annotate:5,Read:6};
-const LOCKED = ['members','sa','prefs','ai','fb'];   // 只有"管理"角色能拥有，自定义角色不可勾选
+const LOCKED = ['workspace_settings_configure','ai_provider_update','member_manage','service_account_manage'];   // 只有"管理"角色能拥有，自定义角色不可勾选
 function hasPerm(role, key){ const p = PERMS().find(x=>x[0]===key); const c = customRole(role); return c ? (key in c.perms ? c.perms[key] : !!p[BASEIDX[c.base]]) : !!p[BASEIDX[role]]; }
 function roleUsage(id){ let n=0, ws=0; S.workspaces.forEach(w=>{ const c=Object.values(w.members).filter(m=>m.role===id).length; n+=c; if (c) ws++; }); return [n,ws]; }
 function aRoles(){ let g=''; const all=[...ROLES, ...S.roles.map(r=>r.id)];
   return `<div class="row"><h1>${t('角色与权限','Roles & permissions')}</h1><button class="btn right" data-a="modal" data-v="role">${t('创建自定义角色','Create custom role')}</button></div>
-  <div class="callout" style="margin-top:12px">${t('四个默认角色由系统内置，不可修改或删除。自定义角色以某个默认角色为基础增减权限，创建后各工作区的管理者都可以把它分配给成员。','The four default roles are built in and cannot be changed or deleted. A custom role starts from a default role with permissions added or removed, and can then be assigned by any workspace manager.')}</div>
+  <div class="callout" style="margin-top:12px">${t('四个默认角色由系统内置，不可修改或删除。自定义角色以某个默认角色为基础增减权限，创建后各工作区的管理者都可以把它分配给成员。权限直接沿用 Opik 的权限名，共 41 项。','The four default roles are built in and cannot be changed or deleted. A custom role starts from a default role with permissions added or removed, and can then be assigned by any workspace manager. Permissions use Opik\'s own permission names, 41 in total.')}</div>
   <div class="card" style="margin-bottom:12px"><table><tr><th>${t('角色','Role')}</th><th>${t('类型','Type')}</th><th>${t('说明','Description')}</th><th>${t('基于','Based on')}</th><th>${t('使用人数','Members')}</th><th>${t('工作区数','Workspaces')}</th><th></th></tr>
   ${all.map(r=>{ const c=customRole(r); const [n,ws]=roleUsage(r);
     return `<tr><td style="font-weight:500;white-space:nowrap">${esc(rl(r))}${!c&&S.lang==='zh'?` <span class="xs muted">${r}</span>`:''}</td><td>${c?`<span class="tag p">${t('自定义','Custom')}</span>`:`<span class="tag">${t('默认','Default')}</span>`}</td><td class="muted">${esc(roleDesc(r))}</td><td>${c?rl(c.base):'—'}</td><td>${n}</td><td>${ws}</td>
     <td style="text-align:right;white-space:nowrap">${c?`<button class="btn outline" data-a="modal" data-v="role:${c.id}">${t('编辑','Edit')}</button> `:''}<button class="btn ghost" data-a="modal" data-v="roleCopy:${r}">${t('复制','Duplicate')}</button>${c?` <button class="btn ghost" data-a="askDelRole" data-v="${c.id}">${t('删除','Delete')}</button>`:''}</td></tr>`;}).join('')}</table></div>
   <h2 style="margin:16px 0 8px">${t('权限对照表','Permission matrix')}</h2>
   <div class="card"><table><tr><th>${t('权限','Permission')}</th>${all.map(r=>`<th style="text-align:center">${esc(rl(r))}</th>`).join('')}</tr>
+  <tr><td class="muted">${t('项数','Count')}</td>${all.map(r=>`<td style="text-align:center" class="muted">${PERMS().filter(m=>hasPerm(r,m[0])).length}</td>`).join('')}</tr>
   ${PERMS().map(m=>{ const hd = m[1]!==g ? `<tr><td colspan="${all.length+1}" style="background:#f8fafc;font-size:12px;font-weight:500;color:var(--slate)">${g=m[1]}</td></tr>`:'';
-    return hd+`<tr><td>${m[2]}</td>${all.map(r=>{ const v=hasPerm(r,m[0]); const c=customRole(r); const diff=c&&v!==!!m[BASEIDX[c.base]]; return `<td style="text-align:center;${diff?'background:var(--primary-100)':''}" class="${v?'yes':'no'}">${v?'✓':'—'}</td>`;}).join('')}</tr>`;}).join('')}</table></div>
-  <div class="xs muted" style="margin-top:6px">${t('浅紫色格子表示自定义角色与其基础角色不同的权限。','Shaded cells are where a custom role differs from its base role.')}</div>`; }
+    return hd+`<tr><td>${m[2]} ${permName(m[0])}</td>${all.map(r=>{ const v=hasPerm(r,m[0]); const c=customRole(r); const diff=c&&v!==!!m[BASEIDX[c.base]]; return `<td style="text-align:center;${diff?'background:var(--primary-100)':''}" class="${v?'yes':'no'}">${v?'✓':'—'}</td>`;}).join('')}</tr>`;}).join('')}</table></div>
+  <div class="xs muted" style="margin-top:6px">${t('浅紫色格子表示自定义角色与其基础角色不同的权限。','Shaded cells are where a custom role differs from its base role.')}</div>
+  <div class="xs muted" style="margin-top:4px">${t('带 * 的权限名是管理服务自己补的，Opik 后端没有。读取 trace、span、会话没有单独的权限，是工作区成员就能读。「查看在线评测规则」「查看告警」只决定页面显不显示。','Names marked * are added by the management service and do not exist in the Opik backend. Reading traces, spans and threads has no permission of its own: any workspace member can. "View online evaluation rules" and "View alerts" only control page visibility.')}</div>`; }
 function aSa(){ const key = x => x.status==='pending' ? 0 : 1;
   return `<div class="row"><h1>${t('服务账号','Service accounts')}</h1></div><div class="callout" style="margin-top:12px">${t('全平台的服务账号总览，待审批的排在最前。新建请到对应工作区的 访问管理 → 服务账号。','All service accounts across workspaces, pending items first. Create new ones from a workspace: Access management → Service accounts.')}</div>${saTable([...S.sas].sort((a,b)=>key(a)-key(b)),true)}`; }
 function auditTable(list, full){ return `<div class="card"><table><tr><th>${t('时间','Time')}</th><th>${t('操作人','Actor')}</th><th>${t('类别','Category')}</th><th>${t('操作','Action')}</th><th>${t('对象','Target')}</th>${full?`<th>${t('工作区','Workspace')}</th><th>${t('来源 IP','Source IP')}</th>`:''}<th>${t('结果','Result')}</th></tr>
@@ -731,7 +772,7 @@ function vModal(){ const m = S.modal; if (!m) return ''; const w = wsOf(S.ws);
       ${m.id&&roleUsage(m.id)[0]?`<div class="callout w">${t(`有 ${roleUsage(m.id)[0]} 名成员正在使用这个角色，保存后他们的权限立即变化。`,`${roleUsage(m.id)[0]} member(s) use this role. Their permissions change as soon as you save.`)}</div>`:''}
       <div class="card"><table><tr><th>${t('权限','Permission')}</th><th style="text-align:center;width:70px">${t('允许','Allow')}</th></tr>
       ${rows.map(r=>{ const k=r[0], lock=LOCKED.includes(k), e=eff(k), b=baseOf(k); const hd=r[1]!==g?`<tr><td colspan="2" style="background:#f8fafc;font-size:12px;font-weight:500;color:var(--slate)">${g=r[1]}</td></tr>`:'';
-        return hd+`<tr><td>${r[2]} ${lock?`<span class="tag">${t('仅"管理"角色','Manage role only')}</span>`:e!==b?(e?`<span class="tag g">${t('新增','Added')}</span>`:`<span class="tag r">${t('移除','Removed')}</span>`):''}</td><td style="text-align:center"><input type="checkbox" data-c="perm" data-v="${k}" ${e&&!lock?'checked':''} ${lock?'disabled':''}></td></tr>`;}).join('')}</table></div>`,
+        return hd+`<tr><td>${r[2]} ${permName(k)} ${lock?`<span class="tag">${t('仅"管理"角色','Manage role only')}</span>`:e!==b?(e?`<span class="tag g">${t('新增','Added')}</span>`:`<span class="tag r">${t('移除','Removed')}</span>`):''}</td><td style="text-align:center"><input type="checkbox" data-c="perm" data-v="${k}" ${e&&!lock?'checked':''} ${lock?'disabled':''}></td></tr>`;}).join('')}</table></div>`,
       cancel+`<button class="btn" data-a="doSaveRole">${t('保存','Save')}</button>`,600); }
   if (m.type==='delRole'){ const c=customRole(m.id); return dlg(t('删除自定义角色','Delete custom role'),t(`确定删除角色 <b>${esc(c.name)}</b> 吗？`,`Delete the role <b>${esc(c.name)}</b>?`),cancel+`<button class="btn danger" data-a="doDelRole">${t('删除','Delete')}</button>`,420); }
   if (m.type==='audit'){ const a=S.audit.find(x=>x.id===m.id); const row=(k,v)=>`<tr><td class="muted" style="width:120px">${k}</td><td>${v}</td></tr>`;
