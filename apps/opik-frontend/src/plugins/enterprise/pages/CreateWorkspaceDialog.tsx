@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { Button } from "@/ui/button";
 import {
@@ -12,13 +12,9 @@ import {
 import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 import { useToast } from "@/ui/use-toast";
-import {
-  CreateWorkspaceRefusal,
-  Employee,
-  createWorkspace,
-  searchAdmissibleEmployees,
-} from "../api";
+import { CreateWorkspaceRefusal, Employee, createWorkspace } from "../api";
 import { useMessages } from "../i18n";
+import EmployeeSearch from "./EmployeeSearch";
 
 /** Rule 2, checked before asking the management service, which checks it again. */
 const NAME_RULE = /^[a-z0-9][a-z0-9-]{2,}$/;
@@ -28,60 +24,6 @@ type CreateWorkspaceDialogProps = {
   onOpenChange: (open: boolean) => void;
   /** The list to refresh once a workspace is created. */
   listQueryKey: readonly unknown[];
-};
-
-const FirstManagerSearch: React.FC<{
-  onPick: (employee: Employee) => void;
-}> = ({ onPick }) => {
-  const { workspaces } = useMessages();
-  const [keyword, setKeyword] = useState("");
-  const trimmed = keyword.trim();
-  const { data } = useQuery({
-    queryKey: ["enterprise", "admissible-employees", trimmed],
-    queryFn: () => searchAdmissibleEmployees(trimmed),
-    enabled: trimmed !== "",
-  });
-
-  return (
-    <>
-      <Input
-        id="first-manager"
-        value={keyword}
-        placeholder={workspaces.searchEmployees}
-        onChange={(event) => setKeyword(event.target.value)}
-      />
-      {trimmed === "" ? (
-        <p className="comet-body-xs text-muted-slate">
-          {workspaces.firstManagerHint}
-        </p>
-      ) : data === "unavailable" ? (
-        <p role="alert" className="comet-body-xs text-destructive">
-          {workspaces.directoryUnavailable}
-        </p>
-      ) : data?.length === 0 ? (
-        <p className="comet-body-s px-2 py-3 text-center text-muted-slate">
-          {workspaces.noEmployees}
-        </p>
-      ) : (
-        <ul className="max-h-44 overflow-y-auto rounded border">
-          {data?.slice(0, 6).map((employee) => (
-            <li key={employee.account}>
-              <button
-                type="button"
-                className="flex w-full flex-col px-3 py-2 text-left hover:bg-muted"
-                onClick={() => onPick(employee)}
-              >
-                <span className="comet-body-s-accented">{employee.name}</span>
-                <span className="comet-body-xs text-muted-slate">
-                  {employee.account} · {employee.department}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </>
-  );
 };
 
 /**
@@ -181,7 +123,11 @@ const CreateWorkspaceDialog: React.FC<CreateWorkspaceDialogProps> = ({
               </Button>
             </div>
           ) : (
-            <FirstManagerSearch onPick={setFirstManager} />
+            <EmployeeSearch
+              id="first-manager"
+              onPick={setFirstManager}
+              hint={workspaces.firstManagerHint}
+            />
           )}
         </div>
         {refusal && (

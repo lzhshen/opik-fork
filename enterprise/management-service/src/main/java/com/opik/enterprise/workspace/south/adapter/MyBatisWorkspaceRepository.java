@@ -43,6 +43,11 @@ class MyBatisWorkspaceRepository implements WorkspaceRepository {
     }
 
     @Override
+    public void saveMember(String workspaceId, Membership member) {
+        mapper.upsertMember(workspaceId, member.account(), member.roleId(), member.joinedAt());
+    }
+
+    @Override
     public List<WorkspaceName> findUsableNames() {
         return mapper.findActiveNames().stream().map(WorkspaceName::of).toList();
     }

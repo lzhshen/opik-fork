@@ -2,9 +2,12 @@ package com.opik.enterprise.workspace.north.remote;
 
 import com.opik.enterprise.shared.Operator;
 import com.opik.enterprise.shared.PlatformAdminOnly;
+import com.opik.enterprise.workspace.domain.workspace.AlreadyManagerException;
 import com.opik.enterprise.workspace.domain.workspace.CandidateNotAdmissibleException;
 import com.opik.enterprise.workspace.domain.workspace.InvalidWorkspaceNameException;
+import com.opik.enterprise.workspace.domain.workspace.WorkspaceArchivedException;
 import com.opik.enterprise.workspace.north.local.WorkspaceAppService;
+import com.opik.enterprise.workspace.north.local.WorkspaceNotFoundException;
 import com.opik.enterprise.workspace.pl.WorkspaceSummary;
 import com.opik.enterprise.workspace.south.port.PeopleUnavailableException;
 import com.opik.enterprise.workspace.south.port.WorkspaceNameTakenException;
@@ -13,13 +16,17 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** The admin console's workspaces (US-WS-01): the list and creating one. Platform admins only. */
+/**
+ * The admin console's workspaces: the list and creating one (US-WS-01), appointing a manager (US-WS-02). Platform
+ * admins only.
+ */
 @RestController
 @PlatformAdminOnly
 class WorkspacesController {
@@ -42,6 +49,20 @@ class WorkspacesController {
         return workspaces.createWorkspace(operator.account(), request.name(), request.firstManagerAccount());
     }
 
+    @PostMapping("/enterprise-api/workspaces/{workspaceName}/managers")
+    ResponseEntity<?> assignManager(@RequestAttribute(Operator.REQUEST_ATTRIBUTE) Operator operator,
+            @PathVariable String workspaceName, @RequestBody AssignManagerRequest request) {
+        if (request.account() == null || request.account().isBlank()) {
+            return refuse(HttpStatus.BAD_REQUEST, "ACCOUNT_REQUIRED", "Choose the person to appoint");
+        }
+        try {
+            return ResponseEntity.ok(workspaces.assignManager(operator.account(), workspaceName, request.account()));
+        } catch (CandidateNotAdmissibleException e) {
+            return refuse(HttpStatus.BAD_REQUEST, "MANAGER_NOT_ADMISSIBLE",
+                    "A manager must be an employee who is not a platform admin");
+        }
+    }
+
     @ExceptionHandler(InvalidWorkspaceNameException.class)
     ResponseEntity<ErrorResponse> invalidName() {
         return refuse(HttpStatus.BAD_REQUEST, "INVALID_WORKSPACE_NAME",
@@ -59,7 +80,22 @@ class WorkspacesController {
                 "The first manager must be an employee who is not a platform admin");
     }
 
-    /** Who the first manager is cannot be checked, so nothing is created. */
+    @ExceptionHandler(WorkspaceNotFoundException.class)
+    ResponseEntity<ErrorResponse> workspaceNotFound() {
+        return refuse(HttpStatus.NOT_FOUND, "WORKSPACE_NOT_FOUND", "There is no workspace with this name");
+    }
+
+    @ExceptionHandler(WorkspaceArchivedException.class)
+    ResponseEntity<ErrorResponse> workspaceArchived() {
+        return refuse(HttpStatus.CONFLICT, "WORKSPACE_ARCHIVED", "The workspace is archived");
+    }
+
+    @ExceptionHandler(AlreadyManagerException.class)
+    ResponseEntity<ErrorResponse> alreadyManager() {
+        return refuse(HttpStatus.CONFLICT, "ALREADY_MANAGER", "Already a manager of this workspace");
+    }
+
+    /** Who the first manager or the manager to appoint is cannot be checked, so nothing changes. */
     @ExceptionHandler(PeopleUnavailableException.class)
     ResponseEntity<ErrorResponse> directoryUnavailable() {
         return refuse(HttpStatus.SERVICE_UNAVAILABLE, "DIRECTORY_UNAVAILABLE",
@@ -72,6 +108,10 @@ class WorkspacesController {
 
     /** {@code code} tells the page which message to show in the person's language. */
     record ErrorResponse(String code, String message) {
+    }
+
+    /** The account of the person to appoint. */
+    record AssignManagerRequest(String account) {
     }
 
     /** {@code firstManagerAccount} may be left out: a workspace can be created without a manager. */
