@@ -1,0 +1,255 @@
+> For clean Markdown of any page, append .md to the page URL.
+> For a complete documentation index, see https://www.comet.com/docs/opik/llms.txt.
+
+# Agent playground
+
+The Agent Playground lets you run agents on your local machine while connected to Opik. Every agent
+execution is fully traced — you get LLM calls, latencies, token usage, and the complete execution
+graph, all visible in the Opik UI.
+
+Beyond running your agent, the playground lets you edit the prompts your agent loads from the
+[Prompt Library](../prompt_engineering/overview.md) without changing your code. Once
+you're happy with the results, save the edit as a new prompt version for your agent to use.
+
+## Getting started
+
+#### Mark your agent as an entrypoint
+
+Mark your agent's main function as an entrypoint. Opik automatically detects the function
+signature and registers it as a runnable agent. Load your prompts from the Prompt Library
+inside the entrypoint, so that you can edit them from the playground.
+
+**`Python`**
+
+```python title="Python" wordWrap
+import threading
+
+import opik
+
+client = opik.Opik()
+
+# Create the prompt in the Prompt Library if it does not exist yet
+if client.get_chat_prompt("my-agent-prompt", project_name="my-agent") is None:
+    client.create_chat_prompt(
+        name="my-agent-prompt",
+        messages=[
+            {"role": "system", "content": "You are a helpful assistant."},
+            {"role": "user", "content": "{{query}}"},
+        ],
+        project_name="my-agent",
+    )
+
+@opik.track(entrypoint=True, project_name="my-agent")
+def my_agent(query: str, max_results: int = 5) -> str:
+    prompt = client.get_chat_prompt("my-agent-prompt", project_name="my-agent")
+    messages = prompt.format(variables={"query": query})
+    # Your agent logic here
+    return result
+
+if __name__ == "__main__":
+    # Keep the process alive so the runner can pick up jobs
+    threading.Event().wait()
+```
+
+**`TypeScript`**
+
+```ts title="TypeScript" wordWrap
+import { Opik, track } from "opik";
+
+const client = new Opik();
+
+async function createPromptIfMissing() {
+  const existing = await client.getChatPrompt({
+    name: "my-agent-prompt",
+    projectName: "my-agent",
+  });
+  if (!existing) {
+    await client.createChatPrompt({
+      name: "my-agent-prompt",
+      messages: [
+        { role: "system", content: "You are a helpful assistant." },
+        { role: "user", content: "{{query}}" },
+      ],
+      projectName: "my-agent",
+    });
+  }
+}
+
+// Create the prompt in the Prompt Library if it does not exist yet
+const promptReady = createPromptIfMissing();
+
+const myAgent = track(
+  {
+    entrypoint: true,
+    name: "my-agent",
+    params: [
+      { name: "query", type: "string" },
+      { name: "maxResults", type: "number" },
+    ],
+  },
+  async (query: string, maxResults: number = 5): Promise<string> => {
+    await promptReady;
+    const prompt = await client.getChatPrompt({
+      name: "my-agent-prompt",
+      projectName: "my-agent",
+    });
+    const messages = prompt!.format({ query });
+    // Your agent logic here
+    return result;
+  }
+);
+```
+
+Parameter types are displayed as input fields in the UI. In Python they are inferred from
+type hints; in TypeScript, provide them explicitly via the `params` option.
+
+The example creates the prompt only when it is not in the Prompt Library. If you restart
+your agent, the code does not replace the prompt versions that you saved from the playground.
+
+The process must keep running so the runner can pick up jobs. If your agent is not already
+served by a web framework (for example FastAPI, Flask, Express, or Fastify), block the main
+thread as shown in the Python example.
+
+The playground sends each input as a value typed in the UI, so entrypoint parameters must
+use simple types:
+
+* **Python:** `str`, `int`, `float`, `bool`, or `Optional` of one of these. A typed
+  collection such as `list[str]` or `dict[str, int]` shows a text field, and your function
+  receives the JSON text as a string, so parse it in your function. A bare `list` or `dict`
+  behaves the same way but also logs the warning described in
+  [Troubleshooting](#could-not-resolve-type-for-parameters-warning).
+* **TypeScript:** `string`, `number`, or `boolean`. A parameter with type `object` shows a
+  JSON field, and your function receives the JSON as a string.
+
+A playground input cannot hold a runtime object such as a LangChain chain, an LLM client, or
+a tracer. If a parameter has one of these types, the SDK logs a warning and the parameter
+receives the text from the UI, so your agent fails when it uses it. Create these objects in
+your code, at module level or inside the entrypoint, and keep them out of the entrypoint
+parameters. To reuse a function that takes such an object, add a thin entrypoint that takes
+simple inputs and calls it:
+
+**`Python`**
+
+```python title="Python" wordWrap
+chain = build_chain()  # created once, at module level
+
+def run_chain(chain, question: str) -> str:
+    return chain.invoke({"question": question})
+
+@opik.track(entrypoint=True, project_name="my-agent")
+def my_agent(question: str) -> str:
+    return run_chain(chain, question)
+```
+
+#### Start the playground
+
+**`Python`**
+
+```bash title="Python" wordWrap
+opik endpoint --project my-agent -- python3 my_agent.py
+```
+
+**`TypeScript`**
+
+```bash title="TypeScript" wordWrap
+opik endpoint --project my-agent -- npx tsx my_agent.ts
+```
+
+The CLI validates that an entrypoint exists, opens a browser-based pairing flow, registers
+your agents, and begins polling for jobs.
+
+> **Tip**
+>
+> The `opik` CLI is distributed as a Python package. Install it with `pip install opik` —
+> this is required even if your agent is written in TypeScript.
+
+#### Talk to your agent
+
+Once connected, the Agent Playground page shows a **Connected** badge and an input field for
+each of your agent's parameters in the **Test input** panel. Fill in the inputs and click
+**Run** (or press **Shift+Enter**). The agent executes locally on your machine, and its
+output appears in the **Result** panel. Click **View trace** to open the full trace of the run.
+
+#### Iterate on prompts
+
+The **Prompts** panel, next to **Test input**, shows each prompt in your project's Prompt
+Library. Edit a prompt's messages, or pick a different version from the version selector
+next to the prompt name. You don't need to leave the playground or change your code.
+
+Edits are not saved right away: the prompt shows **Unsaved changes**. Click **Run** again and
+your agent uses the edited prompt for that run, so you can see the impact immediately. Try
+different wordings and compare results across runs. When you're satisfied, click the save
+icon next to **Unsaved changes** to save the edit as a new prompt version. Later runs in the
+playground use the saved version.
+
+> **Note**
+>
+> The SDK caches prompts. If your agent runs in another process, it can take up to the cache
+> lifetime for that process to load the new version. The cache lifetime is 300 seconds by
+> default. Set `OPIK_PROMPT_CACHE_TTL_SECONDS` to change it.
+
+## What happens in the playground
+
+![Agent Playground with the Test input, Prompts, and Result panels after a run that used an unsaved prompt edit](../_assets/images/3ee1a63da437-1f2899c8ecbf0af6bb78832312fb8773fddd2138fb4691f6532b5d9638ed3eb6.webp)
+
+Every run in the playground produces a full trace — every LLM call, tool invocation, and sub-step is
+captured as spans with inputs, outputs, latencies, and token costs. While a run is in progress,
+click **View trajectory live** in the **Result** panel to watch the trace build up. Output that
+your agent prints goes to the terminal where `opik endpoint` runs.
+
+The playground monitors your runner with a heartbeat and updates its status automatically if it
+disconnects. When `--watch` is enabled, file changes are detected and your agents are
+re-registered without restarting the process. For CI or programmatic setups, use `--headless` to
+skip the browser pairing flow entirely.
+
+## Troubleshooting
+
+#### "No entrypoint found" error
+
+Make sure at least one function is decorated with `@opik.track(entrypoint=True)` in Python or
+`track({ entrypoint: true }, fn)` in TypeScript. The entrypoint must be discoverable from the
+current working directory.
+
+#### "Could not resolve type for parameter(s)" warning
+
+One or more entrypoint parameters use a type that the playground cannot fill from the UI.
+Change them to a supported type. For a runtime object such as a chain or an LLM client,
+create the object in your code and add a thin entrypoint, as shown in
+[Mark your agent as an entrypoint](#mark-your-agent-as-an-entrypoint). In TypeScript, the
+SDK also logs this warning for `object` parameters, which still work as JSON fields.
+
+#### Pairing times out
+
+The browser pairing session expires after 5 minutes. Re-run the command to generate a new
+session. Make sure your Opik environment variables are set correctly. See
+[Getting started with Observability](getting-started.md) for configuration details.
+
+#### Runner disconnects
+
+Opik uses heartbeat monitoring to detect disconnects. If your runner shows as disconnected in
+the UI, check that the process is still running locally and that your network connection is
+stable.
+
+## FAQ
+
+#### What is the difference between opik connect and opik endpoint?
+
+They serve different purposes:
+
+* **`opik connect`** starts a lightweight bridge daemon that gives [Ollie](../ollie.md)
+  remote access to your repository. Ollie can then read your source files, propose code
+  changes, and rerun your agent — all from the Opik UI. It does not run your agent process
+  itself.
+
+* **`opik endpoint`** runs your agent process and connects it to the Agent Playground. You can
+  submit inputs from the UI, see results with full traces, and iterate on your
+  [Prompt Library](../prompt_engineering/overview.md) without changing code.
+
+You can use both at the same time: `opik endpoint` to run and test your agent in the playground,
+and `opik connect` to let Ollie inspect and edit your code.
+
+## Next steps
+
+* [Ollie](../ollie.md) — Use Ollie with `opik connect` to debug and improve your agent's code
+* [Debugging agents with Ollie](debug_agents.md) — The debug-fix-verify workflow
+* [Getting started with Observability](getting-started.md) — Configure your Opik environment

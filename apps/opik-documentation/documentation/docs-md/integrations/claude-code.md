@@ -1,0 +1,218 @@
+> For clean Markdown of any page, append .md to the page URL.
+> For a complete documentation index, see https://www.comet.com/docs/opik/llms.txt.
+
+# Observability for Claude Code with Opik
+
+> Log Claude Code sessions to Opik with Claude Code's native OpenTelemetry export, and give Claude Code the Opik skills and MCP tools.
+
+Opik works with [Claude Code](https://claude.ai/code) in two ways:
+
+* **Skills and MCP tools:** the Opik skills and the Opik MCP server tools let Claude Code
+  instrument your app, read and score traces, run evaluations and explain failures in your Opik
+  workspace.
+* **Tracing:** Claude Code's native OpenTelemetry export sends each session to Opik as a trace, so
+  you can review what developers asked, what the model answered, which tools ran and what each
+  turn cost.
+
+The two are independent, and you can use either or both.
+
+> **Looking to reduce Claude Code spend rather than review sessions?**
+>
+> Opik shows you **what Claude Code did**. If the question is **where the tokens went and how to
+> spend fewer of them**, that is [Cost Intelligence](../cost_intelligence/overview.md): every Claude
+> Code API call captured on the wire and attributed to system prompt, tool schemas, MCP servers,
+> skills, memory and user input, per user and per repository, with policy controls that typically
+> cut spend by 15% to 30%. Only counts and metadata leave the machine, never content. Claude Code
+> is Cost Intelligence's primary agent.
+
+## Opik skills and MCP tools
+
+The Opik skills and the [Opik MCP server](../prompt_engineering/mcp-server.md) tools let Claude Code work in your Opik
+workspace. They do not log Claude Code sessions to Opik. For that, use
+[OpenTelemetry export](#opentelemetry-tracing).
+
+### Install
+
+A coding agent that installs this for a user runs `uvx opik-mcp@latest --help` first and
+follows its steps.
+
+#### Opik Cloud (recommended)
+
+Install the [Opik plugin](https://github.com/comet-ml/opik-mcp). It installs the Opik skills
+and registers the hosted MCP server. Inside Claude Code:
+
+```
+/plugin install opik --marketplace comet-ml/opik-mcp
+```
+
+On Claude Code before 2.1.275, run these two commands instead:
+
+```
+/plugin marketplace add comet-ml/opik-mcp
+/plugin install opik@opik
+```
+
+Start a new session, then sign in from `/mcp` → **Authenticate**. The sign-in opens in the
+browser; there is no API key to set. `/mcp` shows the server as `plugin:opik:opik-cloud`.
+
+#### Enterprise deployment
+
+A dedicated or self-hosted Comet deployment can run the hosted MCP server at its own address.
+The Opik plugin connects to Opik Cloud only, so register your deployment's server instead.
+
+Run this command in a terminal. It checks whether your deployment runs the hosted server and
+uses it when it does. It also installs the Opik skills. It needs
+[uv](https://docs.astral.sh/uv/).
+
+```bash
+uvx opik@latest mcp configure --ai-client claude-code --deployment self-hosted \
+  --url https://<company>.comet-hosted.com
+```
+
+To register the hosted server by hand, use the address you open Comet at, followed by
+`/opik/api/v1/mcp`:
+
+```bash
+claude mcp add --transport http opik-mcp https://<company>.comet-hosted.com/opik/api/v1/mcp
+```
+
+Start a new session, then sign in from `/mcp` → **Authenticate**. There is no API key to set.
+If the server answers `404 Not Found`, your deployment does not run the hosted server. Use the
+local server instead, with your API key in `OPIK_API_KEY`:
+
+```bash
+claude mcp add --scope user opik-mcp \
+  --env COMET_URL_OVERRIDE=https://<company>.comet-hosted.com \
+  --env OPIK_WORKSPACE=<workspace> \
+  --env OPIK_API_KEY="$OPIK_API_KEY" \
+  -- uvx opik-mcp
+```
+
+Set `OPIK_WORKSPACE` to the part of your Opik URL after `/opik/`. For more options, see
+[Self-hosted and dedicated deployments](../prompt_engineering/mcp-server/advanced-setup.md#self-hosted-and-dedicated-deployments).
+
+If you also installed the Opik plugin, disable `plugin:opik:opik-cloud` in `/mcp`.
+
+#### Self-hosted instance
+
+Open-source Opik has no hosted MCP server, and the Opik plugin connects to Opik Cloud only.
+Claude Code runs the MCP server on your machine with `uvx opik-mcp`.
+
+Run this command in a terminal. It finds an Opik that runs on localhost, or the one in
+`~/.opik.config`, registers the MCP server and installs the Opik skills. It needs
+[uv](https://docs.astral.sh/uv/).
+
+```bash
+uvx opik@latest mcp configure
+```
+
+To register the server by hand:
+
+```bash
+claude mcp add --scope user opik-mcp --env OPIK_URL=http://localhost:5173/api -- uvx opik-mcp
+```
+
+For Opik on a server, set `OPIK_URL=https://<host>/api`. Add `OPIK_API_KEY` only if your
+deployment uses authentication. Open-source Opik has one workspace, so you do not set
+`OPIK_WORKSPACE`.
+
+Start a new session after you add the server. If you also installed the Opik plugin, disable
+`plugin:opik:opik-cloud` in `/mcp`.
+
+### Skills
+
+Claude Code picks the skill that fits your request. With the Opik plugin, the skills load as
+`opik:<skill>`, such as `opik:opik-instrument`.
+
+| Skill              | What it does                                                                                                                   |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| `opik`             | Reference for the Opik SDK: tracing, span types, framework integrations, threads and the prompt library.                       |
+| `opik-instrument`  | Adds Opik tracing to an existing app and confirms that a real trace arrives in Opik.                                           |
+| `opik-diagnose`    | Finds the traces that need attention: Diagnostics issues, errors, failed tool calls, latency and low online-evaluation scores. |
+| `opik-explain`     | Finds the root cause of a failure in a trace, or of a pattern across traces.                                                   |
+| `opik-evaluate`    | Builds an LLM evaluation, runs it against the app and returns an Opik experiment with scores.                                  |
+| `opik-compare`     | Runs a candidate against the baseline on an Opik test suite and shows which cases broke and which got fixed.                   |
+| `opik-test`        | Turns a failing trace into a regression case in a test suite.                                                                  |
+| `opik-verify`      | Decides ship or hold for a candidate against an explicit release policy.                                                       |
+| `opik-online-eval` | Creates an online evaluation rule that scores production traces.                                                               |
+| `opik-optimize`    | Improves a prompt with the Opik Agent Optimizer and saves the winner as a new prompt version.                                  |
+| `opik-annotate`    | Sets up human review: an annotation queue with a custom annotator view.                                                        |
+
+### MCP tools
+
+The MCP server gives Claude Code five tools. Claude Code calls them on its own; you do not call
+them by hand.
+
+| Tool         | What Claude Code does with it                                                                                    |
+| ------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `read`       | Gets one entity by id, name or `opik://` URI.                                                                    |
+| `list`       | Lists entities, with filters, sorting and a time window.                                                         |
+| `write`      | Logs traces and spans, adds scores and comments, saves prompt versions, and manages test suites and experiments. |
+| `schema`     | Gets the exact payload shape for a write operation.                                                              |
+| `read_skill` | Loads one of the Opik skills on demand.                                                                          |
+
+For the full list of operations, see the [MCP tools reference](../prompt_engineering/mcp-server/tools.md).
+
+### Update the plugin
+
+Claude Code does not update the plugin on its own. Run `/plugin marketplace update opik`, then
+`/plugin update opik@opik`, or turn on auto-update for the marketplace in `/plugin`.
+
+## OpenTelemetry tracing
+
+Claude Code can emit OTel **metrics**, **events** and, in beta, **trace spans**. Opik ingests the
+trace spans only.
+
+> **Warning**
+>
+> Without `CLAUDE_CODE_ENHANCED_TELEMETRY_BETA=1` Claude Code sends only metrics and events, and
+> nothing appears in Opik. Prompt, tool I/O and assistant output are **redacted by default**; the
+> flags in this section un-redact them. Assistant output on spans additionally requires the detailed-tracing
+> beta, which is available for the Claude Agent SDK and non-interactive `claude -p` runs but gated
+> in interactive sessions.
+
+Set these before starting Claude Code (Opik Cloud shown; swap the endpoint for your deployment,
+see the [Opik OpenTelemetry overview](opentelemetry.md)):
+
+```bash wordWrap
+# 1. Enable telemetry and trace-span emission
+export CLAUDE_CODE_ENABLE_TELEMETRY=1
+export CLAUDE_CODE_ENHANCED_TELEMETRY_BETA=1
+
+# 2. Export traces to Opik
+export OTEL_TRACES_EXPORTER=otlp
+export OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+export OTEL_EXPORTER_OTLP_ENDPOINT=https://www.comet.com/opik/api/v1/private/otel
+export OTEL_EXPORTER_OTLP_HEADERS='Authorization=<your-api-key>,Comet-Workspace=<your-workspace>,projectName=<your-project-name>'
+
+# 3. Un-redact prompt and tool input/output
+export OTEL_LOG_USER_PROMPTS=1
+export OTEL_LOG_TOOL_DETAILS=1
+export OTEL_LOG_TOOL_CONTENT=1
+
+# 4. Assistant output on spans (detailed-tracing beta, non-interactive only)
+export ENABLE_BETA_TRACING_DETAILED=1
+export BETA_TRACING_ENDPOINT=https://www.comet.com/opik/api/v1/private/otel
+```
+
+Spans arrive as `claude_code.interaction` (one per prompt) with nested `claude_code.llm_request`
+and `claude_code.tool` spans. Opik maps their content to trace and span input/output and
+calculates cost from the model and token attributes.
+
+For the full variable reference, endpoint modes and validation steps, see
+[Claude Agent SDK and Claude Code OpenTelemetry](claude-agent-sdk.md).
+
+### Validation
+
+1. Run a short Claude Code turn that uses a tool, for example "list the files in this directory".
+2. Open the project in Opik that you set as `projectName`.
+3. Confirm the trace carries content: the trace is named `claude_code.interaction`, its input is
+   your prompt, and the model's response is on the `claude_code.llm_request` spans (with model,
+   tokens and cost). The trace-level output stays empty. Tool calls appear as `claude_code.tool`
+   spans with their input and result.
+
+## Source references
+
+* [opik-mcp: the Opik MCP server and the Opik plugin for Claude Code](https://github.com/comet-ml/opik-mcp)
+* [Claude Code monitoring (official)](https://code.claude.com/docs/en/monitoring-usage)
+* [Opik OpenTelemetry overview](opentelemetry.md)

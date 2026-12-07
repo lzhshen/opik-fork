@@ -1,0 +1,403 @@
+> For clean Markdown of any page, append .md to the page URL.
+> For a complete documentation index, see https://www.comet.com/docs/opik/llms.txt.
+
+# Kubernetes deployment
+
+> **Important:** If you're using or considering the enterprise version of Opik or Comet, reach out to [Sales@comet.com](mailto:Sales@comet.com) to access the enterprise deployment documentation.
+
+For production deployments, we recommend using our Kubernetes Helm chart. This chart is designed to be highly configurable and has been battle-tested in Comet's managed cloud offering.
+
+# Prerequisites
+
+In order to install Opik on a Kubernetes cluster, you will need to have the following tools installed:
+
+* [Helm](https://helm.sh/)
+* [kubectl](https://kubernetes.io/docs/tasks/tools/)
+* Optional: [kubectx](https://github.com/ahmetb/kubectx) and [kubens](https://github.com/ahmetb/kubectx) to switch between Kubernetes clusters and namespaces.
+
+# Installation
+
+You can install Opik using the helm chart maintained by the Opik team by running the following commands:
+
+Add Opik Helm repo
+
+```bash wordWrap
+helm repo add opik https://comet-ml.github.io/opik/
+helm repo update
+```
+
+You can set VERSION to the specific Opik version or leave it as 'latest'
+
+```bash wordWrap
+VERSION=latest
+helm upgrade --install opik -n opik --create-namespace opik/opik \
+    --set component.backend.image.tag=$VERSION \
+    --set component.python-backend.image.tag=$VERSION \
+    --set component.python-backend.env.PYTHON_CODE_EXECUTOR_IMAGE_TAG="$VERSION" \
+    --set component.frontend.image.tag=$VERSION
+```
+
+> **Tip**
+>
+> We recommend that you always install the latest version of the Opik helm chart. You can list the available chart
+> versions by running:
+>
+> ```bash wordWrap
+> helm search repo opik/opik --versions
+> ```
+
+You can port-forward any service you need to your local machine:
+
+```bash wordWrap
+kubectl port-forward -n opik svc/opik-frontend 5173
+```
+
+Opik will be available at `http://localhost:5173`.
+
+# Configuration
+
+You can find a full list of the configuration options in the [helm chart documentation](https://comet-ml.github.io/opik/).
+
+# Advanced deployment options
+
+## Configure external access
+
+### Configure ingress for opik-frontend
+
+```yaml wordWrap
+component:
+    frontend:
+      ingress:
+        enabled: true
+        ingressClassName: <your ingress class>
+        annotations:
+            <your annotations>
+        hosts:
+            - host: opik.example.com
+              paths:
+                - path: /
+                  port: 5173
+                  pathType: Prefix
+        # For TLS configuration (optional)
+        tls:
+            enabled: true
+            hosts:  # Optional - defaults to hosts from rules if not specified
+                - opik.example.com
+            secretName: <your-tls-secret>  # Optional - omit if using cert-manager or similar
+```
+
+### Configure LoadBalancer service for clickhouse
+
+```yaml wordWrap
+clickhouse:
+  service:
+    serviceTemplate: clickhouse-cluster-svc-lb-template
+    annotations: <your clickhouse LB service annotations>
+```
+
+## Configure Python code execution
+
+By default, the Helm chart runs custom Python evaluators and Optimization Studio code metrics with the `process`
+strategy, inside the Python backend container. If users you do not fully trust can create evaluators or run
+optimizations, switch to the `docker` strategy, which runs each evaluation in an isolated, non-root container without
+network access. See [Python code execution](architecture.md#python-code-execution) for the differences.
+
+```yaml
+component:
+  python-backend:
+    env:
+      PYTHON_CODE_EXECUTOR_STRATEGY: "docker"
+      PYTHON_CODE_EXECUTOR_ALLOW_NETWORK: "false" # keep "false" so evaluation containers have no network access
+```
+
+With this strategy the chart runs the Python backend container in privileged mode, which its Docker daemon needs. The
+default `process` strategy runs it unprivileged.
+
+To stop Python online evaluation rules from running, set all three toggles on the backend. Each covers a different
+rule scope (traces, threads and spans):
+
+```yaml
+component:
+  backend:
+    env:
+      TOGGLE_PYTHON_EVALUATOR_ENABLED: "false"
+      TOGGLE_TRACE_THREAD_PYTHON_EVALUATOR_ENABLED: "false"
+      TOGGLE_SPAN_USER_DEFINED_METRIC_PYTHON_ENABLED: "false"
+```
+
+These toggles do not affect Optimization Studio code metrics, which always run through the configured execution
+strategy.
+
+## Configure Clickhouse backup
+
+[Clickhouse Backup](backup.md)
+
+## Configure replication for Clickhouse
+
+> **Warning**
+>
+> **Important Limitation:**\
+> You must have Opik running *before* you enable replication for ClickHouse.\
+> Attempting to set up replication before Opik is running may result in errors or misconfiguration.
+
+```yaml wordWrap
+clickhouse:
+  replicasCount: 2
+```
+
+## Configure additional ClickHouse users and profiles
+
+> **Warning**
+>
+> `clickhouse.additionalProfiles` is a list, and Helm replaces lists wholesale instead of merging
+> them. Declaring your own list therefore drops the chart's `default` profile entry unless you repeat
+> it, which would silently remove the Distributed insert-queue settings. The examples below keep it.
+>
+> `prefer_localhost_replica` is in that same `default` entry, so it is dropped by list replacement
+> too. Keep the whole entry, not just the batching settings.
+
+You can create read-only ClickHouse users with custom settings profiles.
+
+### Using inline passwords
+
+```yaml wordWrap
+clickhouse:
+  additionalProfiles:
+    # Keep this `default` entry. Helm replaces lists rather than merging them, so a values file
+    # that declares its own `additionalProfiles` drops the chart's default one — taking the
+    # Distributed insert-queue settings with it, silently.
+    - name: default
+      settings:
+        distributed_background_insert_batch: 1
+        distributed_background_insert_split_batch_on_failure: 1
+        prefer_localhost_replica: 0
+    - name: readonly_profile
+      settings:
+        readonly: 1
+        max_execution_time: 60
+        max_memory_usage: 10000000000
+        max_rows_to_read: 20000000
+        max_concurrent_queries_for_user: 2
+  additionalUsers:
+    - username: myuser
+      password: my_secure_password
+      profile: readonly_profile
+```
+
+### Using Kubernetes secrets
+
+When `adminUser.useSecret.enabled: true`, user passwords are read from a Kubernetes secret. By default, it uses the admin secret (`adminUser.secretname`) with the key `<username>_pass`:
+
+```yaml wordWrap
+clickhouse:
+  adminUser:
+    useSecret:
+      enabled: true
+    secretname: clickhouse-admin-pass
+  additionalProfiles:
+    # Keep this `default` entry. Helm replaces lists rather than merging them, so a values file
+    # that declares its own `additionalProfiles` drops the chart's default one — taking the
+    # Distributed insert-queue settings with it, silently.
+    - name: default
+      settings:
+        distributed_background_insert_batch: 1
+        distributed_background_insert_split_batch_on_failure: 1
+        prefer_localhost_replica: 0
+    - name: readonly_profile
+      settings:
+        readonly: 1
+        max_execution_time: 60
+        max_memory_usage: 10000000000
+        max_rows_to_read: 20000000
+        max_concurrent_queries_for_user: 2
+  additionalUsers:
+    - username: myuser
+      profile: readonly_profile
+      # password read from secret "clickhouse-admin-pass", key "myuser_pass"
+    - username: anotheruser
+      profile: readonly_profile
+      secretname: my-custom-secret  # override secret name
+      password_key: custom_key      # override key name
+```
+
+## Use S3 bucket for Opik
+
+The chart deploys MinIO by default and configures the backend for it (`S3_URL` points to the in-cluster MinIO and `IS_MINIO` stays `true`). To use S3 you must also set `minio.enabled: false`, otherwise the backend is not configured for S3 even when `S3_BUCKET` is set.
+
+### Using AWS key and secret keys
+
+```yaml wordWrap
+minio:
+  enabled: false
+
+component:
+  backend:
+    env:
+      S3_BUCKET: <your_bucket_name>
+      S3_REGION: <aws_region>
+      AWS_ACCESS_KEY_ID: <your AWS Key>
+      AWS_SECRET_ACCESS_KEY: <your AWS Secret>
+```
+
+## Use IAM Role
+
+If your IAM role is configured for the k8s nodes, the only things you will need is to set for opik-backend:
+
+```yaml wordWrap
+minio:
+  enabled: false
+
+component:
+  backend:
+    env:
+      S3_BUCKET: <your_bucket_name>
+      S3_REGION: <aws_region> 
+```
+
+If your role should be used by opik-backend serviceAccount, in addition you need to set:
+
+```yaml wordWrap
+component:
+  backend:
+    serviceAccount:
+      enabled: true
+      annotations:
+        eks.amazonaws.com/role-arn: <your IAM Role arn>
+```
+
+## Configure ClickHouse force-merge (LWD reclaim)
+
+Deleted traces and spans are masked by lightweight deletes and only physically removed when ClickHouse merges the
+part. ClickHouse can force that merge for parts that have stopped receiving writes. The chart does not enable it
+by default.
+
+> **Warning**
+>
+> Chart versions 2.2.78 through the release before `clickhouse.forceMerge` was added enabled force-merge by default. Upgrading from one of
+> those versions removes the settings and restarts ClickHouse once; set `clickhouse.forceMerge.enabled: true` to keep
+> them. If ClickHouse is running a large merge backlog, let it finish before upgrading: a restart starts in-progress
+> merges over.
+
+To enable it:
+
+```yaml wordWrap
+clickhouse:
+  forceMerge:
+    enabled: true
+```
+
+The chart then renders `conf.d/merge_tree.xml` from the `clickhouse.forceMerge` values (minimum part age, merge size
+cap and pool throttle); see the chart README for each one. Don't also set `conf.d/merge_tree.xml` under
+`clickhouse.configuration.files`: the chart refuses to render with both.
+
+On the first rollout, every part older than `minAgeSeconds` becomes eligible at once. On a large installation that
+can fill the background merge pool for hours, and mutations (deletes) cannot start while the pool is full. Before
+enabling it, check how much data sits in old parts. Run this on each replica, since every replica merges its own
+copy; replace `opik` if you changed the database name:
+
+```sql wordWrap
+SELECT database, table, count() AS parts, formatReadableSize(sum(bytes_on_disk)) AS size
+FROM system.parts
+WHERE active AND database = 'opik' AND modification_time < now() - INTERVAL 7 DAY
+GROUP BY database, table
+ORDER BY sum(bytes_on_disk) DESC;
+```
+
+## Use external Clickhouse installation
+
+Supported from Opik chart version 1.4.2
+
+Configuration snippet for using external Clickhouse:
+
+```yaml wordWrap
+component:
+    backend:
+      ...
+      waitForClickhouse:
+        clickhouse:
+          host: <YOUR CLICKHOUSE HOST>
+          port: 8123
+          protocol: http
+      env:
+        ANALYTICS_DB_MIGRATIONS_URL: "jdbc:clickhouse://<YOUR CLICKHOUSE HOST>:8123"
+        ANALYTICS_DB_HOST: "<YOUR CLICKHOUSE HOST>"
+        ANALYTICS_DB_DATABASE_NAME: "opik"
+        ANALYTICS_DB_MIGRATIONS_USER: "opik"
+        ANALYTICS_DB_USERNAME: "opik"
+        ANALYTICS_DB_MIGRATIONS_PASS: "xxx"
+        ANALYTICS_DB_PASS: "xxx"
+    ...
+clickhouse:
+    enabled: false
+```
+
+The passwords can be handled in the secret, and then you should configure it as following
+
+```yaml wordWrap
+component:
+    backend:
+      ...
+      envFrom:
+        - configMapRef:
+            name: opik-backend
+        - secretRef:
+            name: <your secret name>
+      env:
+        ANALYTICS_DB_MIGRATIONS_URL: "jdbc:clickhouse://<YOUR CLICKHOUSE HOST>:8123"
+        ANALYTICS_DB_HOST: "<YOUR CLICKHOUSE HOST>"
+        ANALYTICS_DB_DATABASE_NAME: "opik"
+        ANALYTICS_DB_MIGRATIONS_USER: "opik"
+        ANALYTICS_DB_USERNAME: "opik"
+...
+clickhouse:
+    enabled: false
+```
+
+# Delete your installation
+
+Before deleting opik installation with helm, make sure to remove finalizer on the clickhouse resource:
+
+```bash wordWrap
+kubectl patch -n opik chi opik-clickhouse --type json --patch='[ { "op": "remove", "path": "/metadata/finalizers" } ]'
+```
+
+Then, uninstall the opik:
+
+```bash wordWrap
+helm uninstall opik -n opik
+```
+
+# Version Compatibility
+
+It's important to ensure that your Python SDK version matches your Kubernetes deployment version to avoid compatibility issues.
+
+## Check your current versions
+
+### Check Opik UI version
+
+You can check your current Opik deployment version in the UI by clicking on the user menu in the top right corner.
+
+### Check Python SDK version
+
+You can check your installed Python SDK version by running:
+
+```bash wordWrap
+pip show opik
+```
+
+## Ensure version compatibility
+
+Make sure both versions match. If they don't match:
+
+1. **To update your Python SDK**: Run `pip install --upgrade opik==<VERSION>` where `<VERSION>` matches your Kubernetes deployment
+2. **To update your Kubernetes deployment**: Update the VERSION variable in the helm installation command to match your Python SDK version
+
+# Troubleshooting
+
+If you get an error similar to the following when running helm (the ClickHouse version in the message depends on your installation):
+
+```bash wordWrap
+ERROR: Exception Primary Reason:  Code: 225. DB::Exception: Can't create replicated table without ZooKeeper. (NO_ZOOKEEPER) (version 24.3.5.47.altinitystable (altinity build))
+```
+
+Please make sure you use the latest Opik helm chart version that runs zookeeper by default

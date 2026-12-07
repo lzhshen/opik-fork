@@ -1,0 +1,496 @@
+> For clean Markdown of any page, append .md to the page URL.
+> For a complete documentation index, see https://www.comet.com/docs/opik/llms.txt.
+
+# AI Providers
+
+> Configure connections to Large Language Model providers
+
+AI Providers let you connect LLMs for use in the Playground and Online Evaluation.
+
+## Using AI Providers
+
+Once configured, providers appear in two places:
+
+1. **Playground** — Test prompts interactively with different models.
+2. **Online Evaluation** — Run LLM-as-a-judge scoring on your traces.
+
+## Adding a Provider
+
+1. Click the **Add configuration** button in the top-right corner
+
+![New AI Provider Modal](../../_assets/images/f2dd29a988e1-new_ai_provider.png)
+
+2. In the Provider Configuration dialog that appears:
+   * Select a provider
+   * Enter your API key for that provider
+   * Click **Save** to store the configuration
+
+### Supported Providers
+
+Opik supports integration with various AI providers, including:
+
+* OpenAI
+* Anthropic
+* OpenRouter
+* Gemini
+* VertexAI
+* Azure OpenAI
+* Amazon Bedrock
+* Ollama (local or self-hosted, OpenAI-compatible)
+* vLLM / any other OpenAI API-compliant provider
+
+> **Tip**
+>
+> If you would like us to support additional LLM providers, please let us know by opening an issue on
+> [GitHub](https://github.com/comet-ml/opik/issues).
+
+### Provider-Specific Setup
+
+Below are instructions for obtaining API keys and other required information for each supported provider:
+
+#### OpenAI
+
+1. Create or log in to your [OpenAI account](https://platform.openai.com/)
+2. Navigate to the [API keys page](https://platform.openai.com/api-keys)
+3. Click "Create new secret key"
+4. Copy your API key (it will only be shown once)
+5. In Opik, select "OpenAI" as the provider and paste your key
+6. (Optional) Under **Custom headers**, add any static HTTP headers to send with every request to OpenAI (see the note under OpenRouter for the headers you can't set)
+
+#### Anthropic
+
+1. Sign up for or log in to [Anthropic's platform](https://console.anthropic.com/)
+2. Navigate to the [API Keys page](https://console.anthropic.com/settings/keys)
+3. Click "Create Key" and select the appropriate access level
+4. Copy your API key (it will only be shown once)
+5. In Opik, select "Anthropic" as the provider and paste your key
+
+#### OpenRouter
+
+1. Create or log in to your [OpenRouter account](https://openrouter.ai/)
+2. Navigate to the [API Keys page](https://openrouter.ai/settings/keys)
+3. Create a new API key
+4. Copy your API key
+5. In Opik, select "OpenRouter" as the provider and paste your key
+6. (Optional) Under **Custom headers**, add any static HTTP headers to send with every request. For example, OpenRouter's app attribution headers make Opik calls show up under your app name in OpenRouter's activity view:
+   * `HTTP-Referer`: `https://your-app.example.com`
+   * `X-OpenRouter-Title`: `Your App Name`
+
+> **Note**
+>
+> For OpenAI and OpenRouter, the `Authorization` and `api-key` headers are rejected, because they would override the API
+> key, with the error "Use the API key field instead of this header". Put the key in the API key field instead. You no
+> longer need a Custom provider entry (see vLLM / Custom Provider below) just to send headers, and the built-in provider
+> keeps Opik cost tracking.
+
+#### Gemini
+
+1. Signup or login to [Google AI Studio](https://aistudio.google.com/)
+2. Go to the [API keys page](https://aistudio.google.com/apikey)\\
+3. Create a new API key for one your existing Google Cloud project
+4. Copy your API key (it will only be shown once)
+5. In Opik, select "Gemini" as the provider and paste your key
+
+#### Azure OpenAI
+
+Azure OpenAI provides enterprise-grade access to OpenAI models through Microsoft Azure. To use Azure OpenAI with Opik:
+
+1. Get your Azure OpenAI endpoint URL
+
+   * Go to [portal.azure.com](https://portal.azure.com)
+   * Navigate to your Azure OpenAI resource
+   * Copy your endpoint URL (it looks like `https://your-company.openai.azure.com`)
+
+2. Construct the complete API URL
+
+   * Add `/openai/v1` to the end of your endpoint URL
+   * Your complete URL should look like: `https://your-company.openai.azure.com/openai/v1`
+
+3. Configure in Opik
+   * In Opik, go to **Workspace Settings > AI Providers**
+   * Click **"Add Configuration"**
+   * Select **"vLLM / Custom provider"** from the dropdown
+   * Enter your complete URL in the URL field: `https://your-company.openai.azure.com/openai/v1`
+   * Add your Azure OpenAI API key in the API Key field
+   * In the Models section, list the models you have deployed in Azure (e.g., `gpt-4o`)
+   * Click **Save** to store the configuration
+
+Once saved, you can use your Azure OpenAI models directly from Online Scores and the Playground.
+
+#### Vertex AI
+
+##### Option A: Setup via `gcloud` CLI
+
+1. **Create a Custom IAM Role**
+
+```bash wordWrap
+gcloud iam roles create opik \
+  --project=<my-project> \
+  --title="Opik" \
+  --description="Custom IAM role for Opik" \
+  --permissions=aiplatform.endpoints.predict,resourcemanager.projects.get \
+  --stage=ALPHA
+```
+
+2. **Create a Service Account**
+
+```bash wordWrap
+gcloud iam service-accounts create opik-sa \
+  --description="Service account for Opik role" \
+  --display-name="Opik Service Account"
+```
+
+3. **Assign the Role to the Service Account**
+
+```bash wordWrap
+gcloud projects add-iam-policy-binding <my-project> \
+  --member="serviceAccount:opik-sa@<my-project>.iam.gserviceaccount.com" \
+  --role="projects/<my-project>/roles/opik"
+```
+
+4. **Generate the Service Account Key File**
+
+```bash wordWrap
+gcloud iam service-accounts keys create opik-key.json \
+  --iam-account=opik-sa@<my-project>.iam.gserviceaccount.com
+```
+
+> The file `opik-key.json` contains your credentials. **Open it in a text editor and copy the entire contents.**
+
+---
+
+##### Option B: Setup via Google Cloud Console (UI)
+
+Step 1: Create the Custom Role
+
+1. Go to [IAM > Roles](https://console.cloud.google.com/iam-admin/roles)
+2. Click **Create Role**
+3. Fill in the form:
+
+* **Title**: `Opik`
+* **ID**: `opik`
+* **Description**: `Custom IAM role for Opik`
+* **Stage**: `Alpha`
+
+4. Click **Add Permissions**, then search for and add:
+
+* `aiplatform.endpoints.predict`
+* `resourcemanager.projects.get`
+
+5. Click **Create**
+
+Step 2: Create the Service Account
+
+1. Go to [IAM > Service Accounts](https://console.cloud.google.com/iam-admin/serviceaccounts)
+2. Click **Create Service Account**
+3. Fill in:
+
+* **Service account name**: `Opik Service Account`
+* **ID**: `opik-sa`
+* **Description**: `Service account for Opik role`
+
+4. Click **Done**
+
+Step 3: Assign the Role to the Service Account
+
+1. Go to [IAM](https://console.cloud.google.com/iam-admin/iam)
+2. Find the service account `opik-sa@<my-project>.iam.gserviceaccount.com`
+3. Click the **edit icon**
+4. Click **Add Another Role** > Select your custom role: **Opik**
+5. Click **Save**
+
+Step 4: Create and Download the Key
+
+1. Go to [Service Accounts](https://console.cloud.google.com/iam-admin/serviceaccounts)
+2. Click on the `opik-sa` account
+3. Open the **Keys** tab
+4. Click **Add Key > Create new key**
+5. Choose **JSON**, click **Create**, and download the file
+
+> **Open the downloaded JSON file**, and **copy its entire content** to be used in the next step.
+
+---
+
+##### Final Step: Connect Opik to Vertex AI
+
+1. In Opik, go to **Workspace Settings > AI Providers**
+2. Click **"Add Configuration"**
+3. Set:
+
+* **Provider**: `Vertex AI`
+* **Location**: Your model region (e.g., `us-central1`)
+* **Vertex AI API Key**: **Paste the full contents of the `opik-key.json` file here**
+
+4. Click **Add configuration**
+
+#### Amazon Bedrock
+
+Amazon Bedrock provides access to foundation models from leading AI companies like AI21 Labs, Anthropic, Cohere, Meta, Mistral AI, Stability AI, and Amazon through AWS. Each Bedrock provider in Opik sends its requests through one of three APIs, chosen with the **API** field:
+
+* **Chat Completions (OpenAI-compatible)**: the [OpenAI Chat Completions API](https://docs.aws.amazon.com/bedrock/latest/userguide/inference-chat-completions.html), for models such as gpt-oss, Mistral and Qwen. Check the [supported models documentation](https://docs.aws.amazon.com/bedrock/latest/userguide/inference-chat-completions.html#inference-chat-completions-supported-models) before configuring.
+* **Anthropic Messages (Claude)**: the [Anthropic Messages API](https://docs.aws.amazon.com/bedrock/latest/userguide/inference-messages-api.html), for Claude models. Bedrock does not serve Claude through Chat Completions, so Claude models need this option.
+* **Converse (Amazon Nova and others)**: the [Converse API](https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference.html), Bedrock's own API for text and chat models. Embedding and image generation models don't support it; each model's card in [Models at a glance](https://docs.aws.amazon.com/bedrock/latest/userguide/model-cards.html) lists the APIs it supports. Amazon Nova models need this option.
+
+To use several kinds of models, add one Bedrock provider for each API.
+
+Providers saved before the **API** field existed use Chat Completions. When you create a provider through the REST API, set `configuration.bedrock_api` to `chat_completions`, `anthropic_messages` or `converse`. A missing, empty or unknown value means Chat Completions.
+
+##### Prerequisites
+
+Before configuring Bedrock in Opik, ensure you have:
+
+1. An active AWS account with Bedrock access
+2. Model access enabled for the models you want to use (see [AWS documentation](https://docs.aws.amazon.com/bedrock/latest/userguide/model-access-modify.html))
+3. An API key or credentials configured for Bedrock access
+
+> **Tip**
+>
+> You can request access to models in the [AWS Bedrock console](https://us-east-1.console.aws.amazon.com/bedrock/home?region=us-east-1#/providers). Not all models are available in all regions — check the [model availability documentation](https://docs.aws.amazon.com/bedrock/latest/userguide/model-ids.html) to verify availability in your chosen region.
+
+##### Configuring Bedrock in Opik
+
+1. In Opik, go to **Workspace Settings > AI Providers**
+2. Click **"Add Configuration"**
+3. Select **"Bedrock"** from the provider dropdown
+4. Fill in the configuration:
+   * **Provider name**: A unique identifier for this provider instance (e.g., "Bedrock us-east-1")
+   * **API**: **Chat Completions**, **Anthropic Messages** or **Converse** (see above)
+   * **URL**: Your Bedrock endpoint URL for that API (see format below)
+   * **Authentication**: Your AWS Bedrock API key (see [AWS documentation](https://docs.aws.amazon.com/bedrock/latest/userguide/getting-started-api-keys.html) for setup instructions), or a fetched token if your gateway issues short-lived tokens (see [Fetched Token Authentication](#fetched-token-authentication) below)
+   * **Models list**: Comma-separated list of models you want to use (e.g., `openai.gpt-oss-20b-1:0,qwen.qwen3-32b-v1:0` for Chat Completions, `eu.anthropic.claude-haiku-5-5,global.anthropic.claude-sonnet-5` for Anthropic Messages, or `eu.amazon.nova-pro-v1:0,eu.amazon.nova-2-lite-v1:0` for Converse)
+   * **Custom headers** (optional): Add any additional HTTP headers required by your configuration
+5. Click **Add configuration** to save
+
+##### Bedrock URL Format by Region
+
+For **Chat Completions**, Bedrock endpoints follow this pattern: `https://bedrock-runtime.<region>.amazonaws.com/openai/v1`
+
+For **Anthropic Messages**, use `https://bedrock-runtime.<region>.amazonaws.com/anthropic`, or `https://bedrock-mantle.<region>.api.aws/anthropic` for the bedrock-mantle endpoint. Opik also accepts these URLs ending in `/v1` or `/v1/messages`.
+
+For **Converse**, use the endpoint without a path: `https://bedrock-runtime.<region>.amazonaws.com`. Opik adds `/model/<model>/converse` itself.
+
+Model IDs can carry a cross-Region inference profile prefix, such as `eu.`, `us.` or `global.`. Older Claude models keep their dated IDs, such as `us.anthropic.claude-haiku-4-5-20251001-v1:0`.
+
+**Chat Completions examples by Region:**
+
+* **US East 1**: `https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1`
+* **US West 2**: `https://bedrock-runtime.us-west-2.amazonaws.com/openai/v1`
+* **Europe West 1 (Ireland)**: `https://bedrock-runtime.eu-west-1.amazonaws.com/openai/v1`
+* **Europe Central 1 (Frankfurt)**: `https://bedrock-runtime.eu-central-1.amazonaws.com/openai/v1`
+* **Asia Pacific (Tokyo)**: `https://bedrock-runtime.ap-northeast-1.amazonaws.com/openai/v1`
+* **Asia Pacific (Singapore)**: `https://bedrock-runtime.ap-southeast-1.amazonaws.com/openai/v1`
+
+##### Multiple Bedrock Instances
+
+You can configure multiple Bedrock providers for different AWS regions or accounts. Each instance appears separately in the provider dropdown, making it easy to switch between configurations in the Playground and Online Evaluation.
+
+#### Ollama
+
+Opik connects to [Ollama](https://ollama.com/) using the OpenAI-compatible API, so you can use Ollama models for all LLM operations.
+
+> **Note**
+>
+> **URL must end with `/v1`.** The base URL you enter in Opik must end with `/v1` (e.g., `http://localhost:11434/v1`). Opik uses this to call the OpenAI-compatible chat completions endpoint on your Ollama instance.
+
+> **Tip**
+>
+> **Self-hosted deployments:** The Ollama provider is enabled by default. To disable it, set the environment variable `TOGGLE_OLLAMA_PROVIDER_ENABLED=false` on the Opik backend service.
+
+##### Configuring Ollama in Opik
+
+1. In Opik, go to **Workspace Settings > AI Providers**
+2. Click **"Add configuration"**
+3. Select **"Ollama"** from the provider dropdown
+4. Fill in:
+   * **Provider name**: A name for this instance (e.g., "Ollama local")
+   * **URL**: Base URL of your Ollama instance, ending with `/v1` (e.g., `http://localhost:11434/v1`)
+   * **API Key** (optional): Leave blank unless your Ollama instance requires authentication
+   * Click **Connect**: Opik checks that it can reach the instance and loads its model list
+5. Click **Save** to store the configuration
+
+You can configure multiple Ollama instances with different provider names and URLs.
+
+#### vLLM / Custom Provider
+
+Use this option to add any other OpenAI API-compliant provider such as vLLM, etc. **You can configure multiple custom providers**, each with their own unique name, URL, and models.
+
+![New Custom AI Provider Modal](../../_assets/images/0ad2620a0bfb-vllm_configuration.png)
+
+##### Configuration Steps
+
+1. **Provider Name**: Enter a unique name to identify this custom provider (e.g., "vLLM Production", "Ollama Local", "Azure OpenAI Dev")
+2. **URL**: Enter your server URL, for example: `http://host.docker.internal:8000/v1`
+3. **Authentication** (optional): If your model access requires authentication, either enter a static API key or use a fetched token (see [Fetched Token Authentication](#fetched-token-authentication) below). Otherwise, leave it blank.
+4. **Models**: List all models available on your server. You'll be able to select one of them for use later.
+5. **Custom Headers** (optional): Add any additional HTTP headers required by your custom endpoint as key-value pairs.
+
+> **Tip**
+>
+> If you're running Opik locally, you would need to use `http://host.docker.internal:<PORT>/v1` for Mac and Windows or `http://172.17.0.1:<PORT>/v1` for Linux, and not `http://localhost`. These are private addresses, so also start Opik with `LLM_PROVIDER_DESTINATION_GUARD=relaxed ./opik.sh` (see below).
+
+> **Tip**
+>
+> **Self-hosted deployments:** Every launch path defaults to `strict`, which allows only public `http`/`https` provider URLs. Set `LLM_PROVIDER_DESTINATION_GUARD=relaxed` if your provider runs on a private network, for example a local Ollama or vLLM server. Note that `relaxed` disables the SSRF protection on provider URLs, so it is only appropriate where provider configuration is restricted to trusted administrators. On Opik Cloud, the provider URL must be publicly reachable.
+
+| Launch path                                      | Default  | How to change it                                                                               |
+| ------------------------------------------------ | -------- | ---------------------------------------------------------------------------------------------- |
+| Docker Compose (`./opik.sh` or `docker compose`) | `strict` | Export it before starting, e.g. `LLM_PROVIDER_DESTINATION_GUARD=relaxed ./opik.sh`             |
+| Helm chart                                       | `strict` | Set `component.backend.env.LLM_PROVIDER_DESTINATION_GUARD` in your values file (example below) |
+| Backend started any other way                    | `strict` | Set the `LLM_PROVIDER_DESTINATION_GUARD` environment variable on the backend                   |
+
+```yaml
+# Helm values: allow a provider on a private network, e.g. an internal vLLM server
+component:
+  backend:
+    env:
+      LLM_PROVIDER_DESTINATION_GUARD: "relaxed"
+```
+
+Accepted values are `strict` and `relaxed` (case-insensitive). When the variable is unset, the default for your launch path applies. Any other value, including an empty one, stops the backend at startup with a configuration error, so a typo never silently turns the check off. Docker Compose is the one exception for an empty value: it treats it as unset and uses its `strict` default.
+
+The check applies to every LLM provider call except Vertex AI, including the built-in providers' default endpoints and the free model. Vertex AI calls go to Google's endpoint for the configured location through the Google client library, which this check doesn't cover. With `strict`, a provider host that your DNS resolves to a private address, for example through a private endpoint or an egress proxy, is refused; use `relaxed` for such networks.
+
+`LLM_PROVIDER_DESTINATION_SCHEME` sets which schemes `strict` mode accepts: `plaintext_or_tls` (the default on every launch path) allows `http` and `https`, as self-hosted model servers commonly run without TLS, and `https_only` allows `https` only. Values are case-insensitive, and any other value stops the backend at startup. `relaxed` mode doesn't check the scheme.
+
+Video URLs without a file extension get a `HEAD` request to detect their type. `LLM_PROVIDER_VIDEO_URL_DESTINATION_GUARD` applies the same destination check to that request (default `strict` on every launch path); a refused URL is still sent to the model, just without the detected type. Set it to `relaxed` to detect the type of videos served from private networks.
+
+Gemini and Vertex AI receive media as inline data, so Opik downloads the image, audio, video and PDF URLs in a message itself; only `gs://` and `data:` URLs are passed through as they are. The same variable applies the destination check to each download. A media URL with another scheme, or one that is refused, redirects, or exceeds `LLM_PROVIDER_MEDIA_DOWNLOAD_TIMEOUT` (default `30s`, at most `2m`), fails the request with a `400`, as do downloads that together exceed `LLM_PROVIDER_MEDIA_DOWNLOAD_MAX_SIZE` (default `20MB`, at most `100MB`, the limit for all media in one request). With `relaxed`, these downloads can reach any address the backend can, including your internal network, so use it only when everyone who can send messages or log traces is trusted with that access.
+
+`LLM_PROVIDER_MEDIA_URL_DESTINATION_SCHEME` sets which schemes `strict` mode accepts for these downloads: `plaintext_or_tls` (the default on every launch path) allows `http` and `https`, and `https_only` allows `https` only. Values are case-insensitive, and any other value stops the backend at startup. `relaxed` mode doesn't check it, but only `http` and `https` media URLs are ever downloaded.
+
+Opik reads at most `LLM_PROVIDER_ERROR_BODY_MAX_SIZE` (default `64KB`, at most `1MiB`) of a custom provider's error response and discards the rest; only a short message parsed from it is returned.
+
+Provider calls are bounded on the backend by the settings below. The stream read timeout applies to every provider except Vertex AI. The thread and request limits apply to the streamed calls of the shared HTTP client, which every provider uses except Vertex AI and the OpenAI Responses API; a call that isn't streamed runs on the thread that made it, outside these limits.
+
+| Variable                                    | Default | Range                                                      | What it bounds                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ------------------------------------------- | ------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `LLM_PROVIDER_STREAM_READ_TIMEOUT`          | `120s`  | `1s` to `10m`                                              | How long a provider's stream may stay silent, before its response headers or between reads of its body: a stream waits for its headers up to the longer of this and `LLM_PROVIDER_CLIENT_READ_TIMEOUT`, as a provider can hold them while the model reasons. A call that isn't streamed waits for its headers up to `LLM_PROVIDER_CLIENT_READ_TIMEOUT` only. A proxy in front of the backend ends a silent stream at its own idle timeout, so a stream may stay silent for the lower of the two: the frontend nginx's `proxy_read_timeout` is `90s` on Docker Compose and nginx's `60s` default on Helm, set with `component.frontend.upstreamConfig`. To allow longer silences, as models that reason before answering can need, raise that timeout and any ingress or load balancer idle timeout too. |
+| `LLM_PROVIDER_CLIENT_MAX_THREADS`           | `1024`  | `1` to `2048`, at least `LLM_PROVIDER_CLIENT_MAX_REQUESTS` | Threads that run the shared client's streamed calls. A streamed call holds one from start to end.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `LLM_PROVIDER_CLIENT_THREAD_KEEP_ALIVE`     | `60s`   | `1s` to `5m`                                               | How long an idle thread lives, so the pool shrinks back after a burst.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `LLM_PROVIDER_CLIENT_MAX_REQUESTS`          | `1024`  | `1` to `2048`                                              | Streamed calls that run at once; further calls wait in order, and their timeouts start once they run.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `LLM_PROVIDER_CLIENT_MAX_REQUESTS_PER_HOST` | `1024`  | `1` to `2048`, at most `LLM_PROVIDER_CLIENT_MAX_REQUESTS`  | Streamed calls that run at once to one host, such as one provider's API.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+
+A value outside its range, or limits that contradict each other, stops the backend at startup with a configuration error.
+
+Changing a provider's **URL** requires re-entering its API key (or token credentials), since stored secrets are only ever sent to the endpoint they were saved for.
+
+##### Custom Headers
+
+Some custom providers may require additional HTTP headers beyond the API key for authentication or routing purposes. You can configure these headers using the "Custom headers" section:
+
+* Click **"+ Add header"** to add a new header
+* Enter the header name (e.g., `X-Custom-Auth`, `X-Request-ID`)
+* Enter the header value
+* Add multiple headers as needed
+* Use the trash icon to remove headers
+
+Each header needs a name, and names are compared ignoring case, so two headers can't differ only in case (`X-Team` and `x-team`); saving such headers fails with a `400`.
+
+**Common use cases for custom headers:**
+
+* **Custom authentication**: Additional authentication tokens or headers required by your infrastructure
+* **Request routing**: Headers for routing requests to specific model versions or deployments
+* **Metadata tracking**: Custom headers for tracking or logging purposes
+* **Enterprise features**: Headers required for enterprise proxy configurations
+
+> **Note**
+>
+> Custom headers are sent with every request to your custom provider endpoint. Ensure header values are kept secure and not exposed in logs or error messages.
+
+##### Managing Multiple Custom Providers
+
+Once you've configured multiple custom providers, you can:
+
+* **Edit** any custom provider by selecting it from the provider dropdown in the configuration dialog
+* **Delete** custom providers that are no longer needed
+* **Switch between** different custom providers in the Playground and Automation Rules
+
+Each custom provider appears as a separate option in the provider dropdown, making it easy to work with multiple self-hosted or custom LLM deployments.
+
+### Fetched Token Authentication
+
+Some LLM gateways require a short-lived token from an auth service instead of a static API key. For these setups, custom providers (as well as Bedrock) can use the **Fetched token** authentication mode.
+
+When configured, Opik requests a token from your auth service, attaches it as a `Bearer` token to every model call, and caches and refreshes it automatically before it expires. If the provider rejects a token as invalid or expired (for example, after a revocation), Opik fetches a fresh token and retries the call.
+
+![Custom Provider Fetched Token Configuration with the OAuth2 Client Credentials Type](../../_assets/images/7a376078a911-custom_provider_oauth2.png)
+
+To configure it, switch the **Authentication** mode in the provider configuration dialog from **Static API key** to **Fetched token**, then pick the **Type** that matches your auth service:
+
+| Type                          | Use it when your auth service              | Sends                                                                                                               |
+| ----------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| **OAuth2 client credentials** | is an OAuth2 authorization server          | `client_id`/`client_secret` as HTTP Basic, plus `grant_type=client_credentials` and any extra fields as a form body |
+| **Service account**           | issues a token for a username and password | the username and password as HTTP Basic, with no body                                                               |
+| **Custom**                    | needs any other request shape              | any fields, as a form body, a JSON body, or HTTP Basic plus a form body                                             |
+
+In every type, click **Test connection** to verify the setup before saving: Opik performs the token fetch on the backend and reports the token lifetime.
+
+#### OAuth2 Client Credentials Authentication
+
+1. Select the **OAuth2 client credentials** type
+2. Fill in:
+   * **Token URL**: The token endpoint of your authorization server (e.g., `https://auth.example.com/oauth/token`)
+   * **Credentials**: Enter your `client_id` and `client_secret` in the pre-filled rows. Add more rows if your auth service requires them (e.g., `scope`, `audience`). `grant_type=client_credentials` is added automatically by the dialog, so you don't need to add it (REST API callers must include it themselves).
+3. Click **Test connection**, then **Save**
+
+Opik uses the [client credentials grant](https://datatracker.ietf.org/doc/html/rfc6749#section-4.4) and reads the token and its lifetime from the standard `access_token` and `expires_in` reply fields.
+
+#### Service Account Authentication
+
+Enterprise AI gateways often issue tokens to a dedicated service account: you send the account's username and password to a token endpoint, and it replies with a token (often a JWT) that is valid for a fixed period.
+
+![Custom Provider Fetched Token Configuration with the Service Account Type](../../_assets/images/0fc2c784882b-custom_provider_service_account.png)
+
+1. Select the **Service account** type
+2. Fill in the **Token URL**, **Username** and **Password**
+3. Check the **Fallback lifetime** under **Advanced**. It defaults to 86400 seconds (24 hours), which Opik uses when the reply doesn't state a lifetime. Set it to your auth service's token lifetime, or shorter.
+4. Click **Test connection**, then **Save**
+
+The auth service can reply with JSON (Opik reads the `access_token` field by default; see [Token Reply Options](#token-reply-options)) or with the bare token as the whole response body.
+
+> **Tip**
+>
+> If your gateway has separate environments (for example, development, test and production), each with its own token endpoint and service account, add one provider per environment.
+
+#### Custom Token Requests
+
+The **Custom** type exposes the full token request: choose how the credentials are sent with **Send as** (form body, JSON body, or Basic auth plus form body) and add any fields your auth service requires. In Basic auth mode, `client_id` and `client_secret` (or `username` and `password`) are sent in the HTTP Basic header and every other field in the form body.
+
+Providers configured through the [REST API](https://www.comet.com/docs/opik/reference/rest-api/llm-provider-key/store-llm-provider-api-key) with a request shape that matches neither the OAuth2 nor the service account type open as **Custom** in the dialog.
+
+#### Token Reply Options
+
+The **Advanced** section, shared by all types, controls how Opik reads the auth service's reply:
+
+* **Token field in reply**: Where the token is in a JSON reply (default `access_token`). Use a dot-path for nested fields, e.g. `result.jwt`. A reply that is the bare token itself, as plain text or a JSON string, is used as-is.
+* **Lifetime field in reply**: Where the token lifetime, in seconds, is in a JSON reply (default `expires_in`)
+* **Fallback lifetime**: The lifetime in seconds Opik assumes when the reply doesn't state one, including bare-token replies. A lifetime stated in the reply always takes precedence.
+
+Opik refreshes a token when 25% of its lifetime remains.
+
+> **Note**
+>
+> Locked credential values are encrypted at rest and write-only: after saving, they can be replaced but not read back, either in the UI or through the API. A service account's password is always locked. In the OAuth2 and Custom types, use the lock button on each row to control which values are treated this way; the dialog locks values with secret-like names automatically (`client_secret`, and any key containing "secret", "password", or "token"). Through the REST API, set the credential's `secret` flag explicitly. A value that was saved as locked cannot be unlocked, only replaced. Re-saving the configuration without changing a locked value keeps the stored secret.
+>
+> Workspace members can use a provider in the Playground and in online evaluation rules without seeing its secret values.
+
+A provider uses either a static API key or a fetched token, never both. Saving a fetched-token configuration clears any stored static key, and switching back to a static key clears the stored token configuration. Changing the **Token URL** requires re-entering the credentials, since stored secrets are only ever sent to the endpoint they were saved for.
+
+> **Tip**
+>
+> **Self-hosted deployments:** Every launch path defaults to `strict`, which allows only public `https` token URLs. Set `LLM_PROVIDER_TOKEN_AUTH_DESTINATION_GUARD=relaxed` if you need a private or plain-`http` token URL (in the Helm chart under `component.backend.env`, or exported before `./opik.sh` for Docker Compose). Note that `relaxed` disables the SSRF protection on token URLs, so it is only appropriate where provider configuration is restricted to trusted administrators. On Opik Cloud, the token URL must be publicly reachable.
+
+The same token configuration can also be managed through the [REST API](https://www.comet.com/docs/opik/reference/rest-api/llm-provider-key/store-llm-provider-api-key) in the `auth_config` field.
+
+## Credential Security
+
+All provider credentials are encrypted at rest, whether a static API key or token credentials. Static API keys are shown masked after saving, and locked token credential values are write-only.
+
+## Troubleshooting
+
+* **Authentication Errors**: Ensure your API key is valid and hasn't expired
+* **Access Denied**: Check that your API key has the required permissions for the models you're trying to use
+* **Rate Limiting**: Adjust your request frequency or contact your provider to increase limits
+* **Token fetch failures**: Use **Test connection** in the provider dialog; the error message includes the auth server's response
+* **Missing token lifetime**: When the token reply doesn't state a lifetime (`expires_in` by default), set a **Fallback lifetime** under **Advanced** (`fallback_ttl_seconds` in the REST API)
+* **Non-JSON token reply**: A plain-text reply is accepted only when it is the bare token itself; anything else, such as an HTML login page, usually means the **Token URL** is wrong
