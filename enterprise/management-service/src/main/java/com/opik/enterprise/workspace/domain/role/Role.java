@@ -59,7 +59,41 @@ public final class Role {
         return permissions;
     }
 
+    /** Every role so far is built in; custom roles arrive with US-ROLE-02. */
+    public Kind kind() {
+        return Kind.BUILT_IN;
+    }
+
+    /**
+     * Changing the role. The built-in roles refuse; revising a custom role arrives with US-ROLE-02.
+     *
+     * @throws BuiltInRoleImmutableException for a built-in role
+     */
+    public void revise() {
+        refuseIfBuiltIn();
+    }
+
+    /**
+     * Deleting the role. The built-in roles refuse; retiring a custom role arrives with US-ROLE-03.
+     *
+     * @throws BuiltInRoleImmutableException for a built-in role
+     */
+    public void retire() {
+        refuseIfBuiltIn();
+    }
+
+    private void refuseIfBuiltIn() {
+        if (kind() == Kind.BUILT_IN) {
+            throw new BuiltInRoleImmutableException(id);
+        }
+    }
+
     private static Role builtIn(String id, String name, Predicate<Permission> holds) {
         return new Role(id, name, PermissionSet.of(Arrays.stream(Permission.values()).filter(holds).toList()));
+    }
+
+    /** Built in by the system (Manage, Write, Annotate, Read) or defined by a platform admin. */
+    public enum Kind {
+        BUILT_IN, CUSTOM
     }
 }

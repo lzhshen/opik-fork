@@ -54,4 +54,7 @@ public interface WorkspaceRepository {
 
     /** In how many non-archived workspaces each of these accounts is a member; accounts in none are left out. */
     Map<String, Integer> countUsableWorkspacesOf(Collection<String> accounts);
+
+    /** How many use each role, by role id; roles nobody holds are left out. */
+    Map<String, RoleUsage> countRoleUsage();
 }

@@ -11,6 +11,7 @@ import com.opik.enterprise.workspace.domain.workspace.Membership;
 import com.opik.enterprise.workspace.domain.workspace.Workspace;
 import com.opik.enterprise.workspace.domain.workspace.WorkspaceName;
 import com.opik.enterprise.workspace.domain.workspace.WorkspaceStatus;
+import com.opik.enterprise.workspace.south.port.RoleRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -22,6 +23,19 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 /** Rule 1 (roles and permissions) answered by the one access decision, with the fixtures.md people. */
 class AccessDecisionTest {
+
+    /** The roles store holding only the four built-in roles. */
+    private static final RoleRepository BUILT_IN_ROLES = new RoleRepository() {
+        @Override
+        public Optional<Role> findById(String roleId) {
+            return Role.builtIn(roleId);
+        }
+
+        @Override
+        public List<Role> findAll() {
+            return Role.builtIns();
+        }
+    };
 
     private static final Instant JOINED = Instant.parse("2026-11-03T09:00:00Z");
 
@@ -35,7 +49,7 @@ class AccessDecisionTest {
                     new Membership("chen.jing", Role.ANNOTATE_ID, JOINED)),
             "risk-llm-eval", workspace("risk-llm-eval", WorkspaceStatus.ACTIVE));
 
-    private final AccessDecision accessDecision = new AccessDecision(Role::builtIn);
+    private final AccessDecision accessDecision = new AccessDecision(BUILT_IN_ROLES);
 
     @ParameterizedTest(name = "AC-1: {0} in {1} asking for {2} -> {3}")
     @CsvSource({

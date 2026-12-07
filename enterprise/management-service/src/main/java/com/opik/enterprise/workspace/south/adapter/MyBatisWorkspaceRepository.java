@@ -4,6 +4,7 @@ import com.opik.enterprise.workspace.domain.workspace.Membership;
 import com.opik.enterprise.workspace.domain.workspace.Workspace;
 import com.opik.enterprise.workspace.domain.workspace.WorkspaceName;
 import com.opik.enterprise.workspace.domain.workspace.WorkspaceStatus;
+import com.opik.enterprise.workspace.south.port.RoleUsage;
 import com.opik.enterprise.workspace.south.port.UsableWorkspace;
 import com.opik.enterprise.workspace.south.port.WorkspaceNameTakenException;
 import com.opik.enterprise.workspace.south.port.WorkspaceRepository;
@@ -100,6 +101,12 @@ class MyBatisWorkspaceRepository implements WorkspaceRepository {
         return mapper.countActiveWorkspacesOf(accounts).stream()
                 .collect(Collectors.toMap(WorkspaceMapper.WorkspaceCountRow::account,
                         WorkspaceMapper.WorkspaceCountRow::workspaces));
+    }
+
+    @Override
+    public Map<String, RoleUsage> countRoleUsage() {
+        return mapper.countRoleUsage().stream().collect(Collectors.toMap(WorkspaceMapper.RoleUsageRow::roleId,
+                row -> new RoleUsage(row.members(), row.workspaces())));
     }
 
     private Workspace rebuild(WorkspaceMapper.WorkspaceRow row) {

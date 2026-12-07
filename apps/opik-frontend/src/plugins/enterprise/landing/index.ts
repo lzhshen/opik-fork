@@ -17,6 +17,7 @@ export type LandingInput = {
 
 export const ADMIN_OVERVIEW_PATH = "/admin/overview";
 export const ADMIN_WORKSPACES_PATH = "/admin/workspaces";
+export const ADMIN_ROLES_PATH = "/admin/roles";
 export const ADMIN_SERVICE_ACCOUNTS_PATH = "/admin/service-accounts";
 export const ADMIN_USERS_PATH = "/admin/users";
 export const ADMIN_SETTINGS_PATH = "/admin/settings";
@@ -49,6 +50,7 @@ const ADMIN_CONSOLE_PAGES = [
   ADMIN_OVERVIEW_PATH,
   ADMIN_WORKSPACES_PATH,
   ADMIN_USERS_PATH,
+  ADMIN_ROLES_PATH,
   ADMIN_SERVICE_ACCOUNTS_PATH,
   ADMIN_SETTINGS_PATH,
 ];

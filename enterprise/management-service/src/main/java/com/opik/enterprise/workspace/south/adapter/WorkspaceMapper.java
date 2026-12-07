@@ -53,6 +53,10 @@ interface WorkspaceMapper {
             + " ORDER BY joined_at, FIELD(role_id, 'manage', 'write', 'annotate', 'read'), account")
     List<MemberRow> findMembers(@Param("workspaceId") String workspaceId);
 
+    @Select("SELECT role_id, COUNT(*) AS members, COUNT(DISTINCT workspace_id) AS workspaces"
+            + " FROM workspace_member GROUP BY role_id")
+    List<RoleUsageRow> countRoleUsage();
+
     @Select("SELECT id FROM workspace_role WHERE id = #{id}")
     Optional<String> findRoleId(@Param("id") String id);
 
@@ -84,5 +88,8 @@ interface WorkspaceMapper {
     }
 
     record WorkspaceCountRow(String account, int workspaces) {
+    }
+
+    record RoleUsageRow(String roleId, int members, int workspaces) {
     }
 }
