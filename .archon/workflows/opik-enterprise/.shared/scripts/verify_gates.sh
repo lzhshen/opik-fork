@@ -50,7 +50,7 @@ fi
 changed_files=""
 if [ -z "$merge_base" ]; then
   boundary_ok=false
-  echo "BOUNDARY CHECK FAILED: 无法解析基线分支 ($BASE / origin/$BASE) 的 merge-base，拒绝放行。" > "$boundary_log"
+  echo "BOUNDARY CHECK FAILED: 无法解析基线分支 (${BASE} / origin/${BASE}) 的 merge-base，拒绝放行。" > "$boundary_log"
   record_fail "open-source-boundary" "$boundary_log"
 else
   printf '%s\n' "$merge_base" > "$ARTIFACTS/merge-base"
@@ -86,7 +86,7 @@ else
     } > "$boundary_log"
     record_fail "open-source-boundary" "$boundary_log"
   else
-    echo "OK: 所有改动均在自建允许目录内（基准 $merge_base）。" > "$boundary_log"
+    echo "OK: 所有改动均在自建允许目录内（基准 ${merge_base}）。" > "$boundary_log"
   fi
 fi
 
@@ -143,7 +143,21 @@ if [ -n "$fe_changed" ]; then
 
     total=$((total + 1))
     fe_lint_log="$dir/4-frontend-lint.log"
-    if ! (cd apps/opik-frontend && npm run lint) > "$fe_lint_log" 2>&1; then
+    # Note: apps/opik-frontend/src/plugins/.gitignore ignores enterprise/ (upstream read-only file),
+    # which causes `npm run lint` (oxlint/oxfmt) to skip src/plugins/enterprise AND fail on unrelated
+    # upstream files. Copy enterprise plugin to a temp dir outside .git to lint & format-check it strictly.
+    if ! (
+      set -e
+      cd apps/opik-frontend
+      tmp_lint=$(mktemp -d)
+      trap 'rm -rf "$tmp_lint"' EXIT
+      cp -R src/plugins/enterprise/. "$tmp_lint/"
+      ./node_modules/.bin/oxlint -c .oxlintrc.json --max-warnings=0 "$tmp_lint"
+      ./node_modules/.bin/oxfmt -c .oxfmtrc.json --check "$tmp_lint"
+      if find "$tmp_lint" -type f \( -name '*.css' -o -name '*.scss' -o -name '*.sass' \) | grep -q .; then
+        ./node_modules/.bin/stylelint "$tmp_lint/**/*.{css,scss,sass}"
+      fi
+    ) > "$fe_lint_log" 2>&1; then
       record_fail "frontend-lint" "$fe_lint_log"
     fi
 
