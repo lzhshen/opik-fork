@@ -14,6 +14,7 @@ import com.opik.enterprise.identity.pl.SessionTicket;
 import com.opik.enterprise.identity.pl.SignInFailed;
 import com.opik.enterprise.identity.pl.SignedIn;
 import com.opik.enterprise.identity.pl.SignedOut;
+import com.opik.enterprise.identity.pl.UserCounts;
 import com.opik.enterprise.identity.pl.VerifiedEmployee;
 import com.opik.enterprise.identity.south.port.Authentication;
 import com.opik.enterprise.identity.south.port.BuiltInAdminAuthenticator;
@@ -24,6 +25,7 @@ import com.opik.enterprise.identity.south.port.IdentityProviderPort;
 import com.opik.enterprise.identity.south.port.UserRepository;
 import java.net.URI;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
@@ -41,6 +43,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @EnableConfigurationProperties(IdentityProperties.class)
 public class IdentityAppService {
+
+    private static final Duration RECENTLY_ACTIVE = Duration.ofDays(7);
 
     private final IdentityProviderPort identityProvider;
     private final BuiltInAdminAuthenticator builtInAdmin;
@@ -187,7 +191,7 @@ public class IdentityAppService {
         return users.findEmployees().stream()
                 .filter(user -> user.profile().matches(keyword))
                 .map(user -> new UserSummary(user.account(), user.name(), user.department(),
-                        user.platformRole().name(), user.status().name(), user.lastSignInAt().orElse(null)))
+                        user.platformRole().name(), user.status().name(), user.lastLoginAt().orElse(null)))
                 .toList();
     }
 
@@ -254,6 +258,16 @@ public class IdentityAppService {
                     employee.map(EmployeeProfile::name).or(() -> user.map(User::name)).orElse(account),
                     employee.map(EmployeeProfile::department).or(() -> user.map(User::department)).orElse(null));
         }).toList();
+    }
+
+    /**
+     * {@code getUserSummary}: for the admin console overview, the enrolled employees and those who signed in within the
+     * last 7 days; the built-in admin account is in neither (rule 5).
+     */
+    @Transactional(readOnly = true)
+    public UserCounts getUserSummary() {
+        return new UserCounts(users.countEmployees(),
+                users.countEmployeesSignedInSince(clock.instant().minus(RECENTLY_ACTIVE)));
     }
 
     private boolean isPlatformAdmin(String account, Optional<User> user) {

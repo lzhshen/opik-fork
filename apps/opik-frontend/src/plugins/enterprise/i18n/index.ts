@@ -4,6 +4,7 @@ import enAccess from "./en/access";
 import enApiKeys from "./en/apiKeys";
 import enAddMembers from "./en/addMembers";
 import enAdminConsole from "./en/adminConsole";
+import enAdminOverview from "./en/adminOverview";
 import enAdminServiceAccounts from "./en/adminServiceAccounts";
 import enAdminUsers from "./en/adminUsers";
 import enLanguage from "./en/language";
@@ -12,15 +13,18 @@ import enMemberChanges from "./en/memberChanges";
 import enNavigation from "./en/navigation";
 import enNoWorkspace from "./en/noWorkspace";
 import enOverview from "./en/overview";
+import enPlatformAdmin from "./en/platformAdmin";
 import enRoles from "./en/roles";
 import enServiceAccounts from "./en/serviceAccounts";
 import enUserMenu from "./en/userMenu";
+import enWorkspaceDetail from "./en/workspaceDetail";
 import enWorkspaceSelector from "./en/workspaceSelector";
 import enWorkspaces from "./en/workspaces";
 import zhAccess from "./zh/access";
 import zhApiKeys from "./zh/apiKeys";
 import zhAddMembers from "./zh/addMembers";
 import zhAdminConsole from "./zh/adminConsole";
+import zhAdminOverview from "./zh/adminOverview";
 import zhAdminServiceAccounts from "./zh/adminServiceAccounts";
 import zhAdminUsers from "./zh/adminUsers";
 import zhLanguage from "./zh/language";
@@ -29,9 +33,11 @@ import zhMemberChanges from "./zh/memberChanges";
 import zhNavigation from "./zh/navigation";
 import zhNoWorkspace from "./zh/noWorkspace";
 import zhOverview from "./zh/overview";
+import zhPlatformAdmin from "./zh/platformAdmin";
 import zhRoles from "./zh/roles";
 import zhServiceAccounts from "./zh/serviceAccounts";
 import zhUserMenu from "./zh/userMenu";
+import zhWorkspaceDetail from "./zh/workspaceDetail";
 import zhWorkspaceSelector from "./zh/workspaceSelector";
 import zhWorkspaces from "./zh/workspaces";
 
@@ -41,6 +47,7 @@ const messages = {
     addMembers: zhAddMembers,
     apiKeys: zhApiKeys,
     adminConsole: zhAdminConsole,
+    adminOverview: zhAdminOverview,
     adminServiceAccounts: zhAdminServiceAccounts,
     adminUsers: zhAdminUsers,
     language: zhLanguage,
@@ -49,9 +56,11 @@ const messages = {
     navigation: zhNavigation,
     noWorkspace: zhNoWorkspace,
     overview: zhOverview,
+    platformAdmin: zhPlatformAdmin,
     roles: zhRoles,
     serviceAccounts: zhServiceAccounts,
     userMenu: zhUserMenu,
+    workspaceDetail: zhWorkspaceDetail,
     workspaceSelector: zhWorkspaceSelector,
     workspaces: zhWorkspaces,
   },
@@ -60,6 +69,7 @@ const messages = {
     addMembers: enAddMembers,
     apiKeys: enApiKeys,
     adminConsole: enAdminConsole,
+    adminOverview: enAdminOverview,
     adminServiceAccounts: enAdminServiceAccounts,
     adminUsers: enAdminUsers,
     language: enLanguage,
@@ -68,9 +78,11 @@ const messages = {
     navigation: enNavigation,
     noWorkspace: enNoWorkspace,
     overview: enOverview,
+    platformAdmin: enPlatformAdmin,
     roles: enRoles,
     serviceAccounts: enServiceAccounts,
     userMenu: enUserMenu,
+    workspaceDetail: enWorkspaceDetail,
     workspaceSelector: enWorkspaceSelector,
     workspaces: enWorkspaces,
   },

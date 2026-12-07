@@ -20,16 +20,16 @@ public final class User {
     private final UserStatus status;
     private final boolean builtIn;
     private final List<Session> sessions;
-    private Instant lastSignInAt;
+    private Instant lastLoginAt;
 
     private User(EmployeeProfile profile, PlatformRole platformRole, UserStatus status, boolean builtIn,
-            List<Session> sessions, Instant lastSignInAt) {
+            List<Session> sessions, Instant lastLoginAt) {
         this.profile = profile;
         this.platformRole = platformRole;
         this.status = status;
         this.builtIn = builtIn;
         this.sessions = new ArrayList<>(sessions);
-        this.lastSignInAt = lastSignInAt;
+        this.lastLoginAt = lastLoginAt;
     }
 
     /** First successful sign-in of an employee; people on the initial admin list start as platform admins (Q5). */
@@ -62,10 +62,10 @@ public final class User {
         return of(profile, platformRole, status, builtIn, sessions, null);
     }
 
-    /** Rebuilds a stored user with when they last signed in (empty for someone enrolled before it was recorded). */
+    /** Rebuilds a stored user with when they last signed in ({@code null} when never). */
     public static User of(EmployeeProfile profile, PlatformRole platformRole, UserStatus status, boolean builtIn,
-            List<Session> sessions, Instant lastSignInAt) {
-        return new User(profile, platformRole, status, builtIn, sessions, lastSignInAt);
+            List<Session> sessions, Instant lastLoginAt) {
+        return new User(profile, platformRole, status, builtIn, sessions, lastLoginAt);
     }
 
     public static User restore(String account, String name, String department, PlatformRole platformRole,
@@ -74,12 +74,15 @@ public final class User {
     }
 
     public static User restore(String account, String name, String department, PlatformRole platformRole,
-            UserStatus status, boolean builtIn, List<Session> sessions, Instant lastSignInAt) {
+            UserStatus status, boolean builtIn, List<Session> sessions, Instant lastLoginAt) {
         return of(new EmployeeProfile(account, name, department), platformRole, status, builtIn, sessions,
-                lastSignInAt);
+                lastLoginAt);
     }
 
-    /** Opens a session with the given lifetime and records the sign-in time; an inactive account cannot sign in. */
+    /**
+     * Opens a session with the given lifetime and records {@code now} as the last sign-in; an inactive account cannot
+     * sign in.
+     */
     public Session openSession(String sessionId, Instant now, Duration ttl) {
         if (status != UserStatus.ACTIVE) {
             throw new UserDisabledException(account());
@@ -87,7 +90,7 @@ public final class User {
         sessions.removeIf(session -> !session.isAlive(now));
         Session session = new Session(sessionId, now.plus(ttl));
         sessions.add(session);
-        lastSignInAt = now;
+        lastLoginAt = now;
         return session;
     }
 
@@ -140,9 +143,9 @@ public final class User {
         return builtIn;
     }
 
-    /** When this person last signed in successfully; empty if never recorded. */
-    public Optional<Instant> lastSignInAt() {
-        return Optional.ofNullable(lastSignInAt);
+    /** When the person last signed in; signing out keeps it. Empty when they never have. */
+    public Optional<Instant> lastLoginAt() {
+        return Optional.ofNullable(lastLoginAt);
     }
 
     public List<Session> sessions() {

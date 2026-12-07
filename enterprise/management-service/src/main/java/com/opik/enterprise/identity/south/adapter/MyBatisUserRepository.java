@@ -6,6 +6,7 @@ import com.opik.enterprise.identity.domain.user.Session;
 import com.opik.enterprise.identity.domain.user.User;
 import com.opik.enterprise.identity.domain.user.UserStatus;
 import com.opik.enterprise.identity.south.port.UserRepository;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Repository;
@@ -39,7 +40,7 @@ class MyBatisUserRepository implements UserRepository {
         EmployeeProfile profile = user.profile();
         mapper.upsertUser(new UserMapper.UserRow(profile.account(), profile.displayName(), profile.department(),
                 user.platformRole().name(), user.status().name(), user.builtIn(),
-                user.lastSignInAt().orElse(null)));
+                user.lastLoginAt().orElse(null)));
         mapper.deleteSessions(user.account());
         user.sessions().forEach(session -> mapper.insertSession(session.id(), user.account(), session.expiresAt()));
     }
@@ -50,6 +51,16 @@ class MyBatisUserRepository implements UserRepository {
                 mapper.findSessions(row.account()).stream()
                         .map(session -> new Session(session.id(), session.expiresAt()))
                         .toList(),
-                row.lastSignInAt());
+                row.lastLoginAt());
+    }
+
+    @Override
+    public int countEmployees() {
+        return mapper.countEmployees();
+    }
+
+    @Override
+    public int countEmployeesSignedInSince(Instant since) {
+        return mapper.countEmployeesSignedInSince(since);
     }
 }

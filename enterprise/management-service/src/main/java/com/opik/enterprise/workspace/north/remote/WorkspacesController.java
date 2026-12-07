@@ -5,9 +5,12 @@ import com.opik.enterprise.shared.PlatformAdminOnly;
 import com.opik.enterprise.workspace.domain.workspace.AlreadyManagerException;
 import com.opik.enterprise.workspace.domain.workspace.CandidateNotAdmissibleException;
 import com.opik.enterprise.workspace.domain.workspace.InvalidWorkspaceNameException;
+import com.opik.enterprise.workspace.domain.workspace.NotAManagerException;
 import com.opik.enterprise.workspace.domain.workspace.WorkspaceArchivedException;
 import com.opik.enterprise.workspace.north.local.WorkspaceAppService;
 import com.opik.enterprise.workspace.north.local.WorkspaceNotFoundException;
+import com.opik.enterprise.workspace.pl.WorkspaceCounts;
+import com.opik.enterprise.workspace.pl.WorkspaceDetail;
 import com.opik.enterprise.workspace.pl.WorkspaceSummary;
 import com.opik.enterprise.workspace.south.port.PeopleUnavailableException;
 import com.opik.enterprise.workspace.south.port.WorkspaceNameTakenException;
@@ -15,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -26,8 +30,9 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * The admin console's workspaces: the list and creating one (US-WS-01), appointing a manager (US-WS-02), and how many
- * workspaces people are in for the user list (US-USR-01). Platform admins only.
+ * The admin console's workspaces: the list and creating one (US-WS-01), appointing a manager (US-WS-02), one
+ * workspace's detail and revoking a manager (US-WS-03), the overview's numbers (US-ADM-01), and how many workspaces
+ * people are in for the user list (US-USR-01). Platform admins only.
  */
 @RestController
 @PlatformAdminOnly
@@ -51,6 +56,17 @@ class WorkspacesController {
         return accounts == null ? Map.of() : workspaces.countWorkspacesOf(accounts);
     }
 
+    /** The admin console overview's workspace card and its "no manager" to-do (US-ADM-01). */
+    @GetMapping("/enterprise-api/workspaces/summary")
+    WorkspaceCounts summary() {
+        return workspaces.getWorkspaceSummary();
+    }
+
+    @GetMapping("/enterprise-api/workspaces/{workspaceName}")
+    WorkspaceDetail detail(@PathVariable String workspaceName) {
+        return workspaces.getWorkspace(workspaceName);
+    }
+
     @PostMapping("/enterprise-api/workspaces")
     @ResponseStatus(HttpStatus.CREATED)
     WorkspaceSummary create(@RequestAttribute(Operator.REQUEST_ATTRIBUTE) Operator operator,
@@ -70,6 +86,12 @@ class WorkspacesController {
             return refuse(HttpStatus.BAD_REQUEST, "MANAGER_NOT_ADMISSIBLE",
                     "A manager must be an employee who is not a platform admin");
         }
+    }
+
+    @DeleteMapping("/enterprise-api/workspaces/{workspaceName}/managers/{account}")
+    WorkspaceDetail revokeManager(@RequestAttribute(Operator.REQUEST_ATTRIBUTE) Operator operator,
+            @PathVariable String workspaceName, @PathVariable String account) {
+        return workspaces.revokeManager(operator.account(), workspaceName, account);
     }
 
     @ExceptionHandler(InvalidWorkspaceNameException.class)
@@ -102,6 +124,11 @@ class WorkspacesController {
     @ExceptionHandler(AlreadyManagerException.class)
     ResponseEntity<ErrorResponse> alreadyManager() {
         return refuse(HttpStatus.CONFLICT, "ALREADY_MANAGER", "Already a manager of this workspace");
+    }
+
+    @ExceptionHandler(NotAManagerException.class)
+    ResponseEntity<ErrorResponse> notAManager() {
+        return refuse(HttpStatus.CONFLICT, "NOT_A_MANAGER", "Not a manager of this workspace");
     }
 
     /** Who the first manager or the manager to appoint is cannot be checked, so nothing changes. */

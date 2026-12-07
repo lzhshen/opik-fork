@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useSearch } from "@tanstack/react-router";
 import dayjs from "dayjs";
 
 import { useActiveWorkspaceName } from "@/store/AppStore";
@@ -34,6 +35,7 @@ const matches = (member: WorkspaceMember, roleLabel: string, query: string) =>
  * Access management (US-MEM-01, US-MEM-02, US-SA-01): who can reach this workspace's data and with which role, and the
  * service accounts applications use. Platform admins are not listed. Adding members opens a dialog; each row's role
  * can be changed in place and the member removed after confirming (US-MEM-03), except on the person's own row.
+ * `?tab=serviceAccounts` opens it on the service accounts tab (the overview's links, US-OVW-02); members otherwise.
  */
 const AccessManagementPage: React.FC = () => {
   const workspaceName = useActiveWorkspaceName();
@@ -46,7 +48,12 @@ const AccessManagementPage: React.FC = () => {
     serviceAccounts: serviceAccountMessages,
   } = useMessages();
   const [query, setQuery] = useState("");
-  const [tab, setTab] = useState<Tab>("members");
+  const { tab: requestedTab } = useSearch({ strict: false }) as {
+    tab?: unknown;
+  };
+  const [tab, setTab] = useState<Tab>(
+    requestedTab === "serviceAccounts" ? "serviceAccounts" : "members",
+  );
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<WorkspaceMember | null>(null);
   const membersQueryKey = ["enterprise", "members", workspaceName] as const;

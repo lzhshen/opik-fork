@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 
 import api, { PROJECTS_REST_ENDPOINT } from "@/api/api";
 import { Button } from "@/ui/button";
@@ -13,6 +14,7 @@ import {
 } from "@/ui/table";
 import { WorkspaceSummary, fetchWorkspaces } from "../api";
 import { useMessages } from "../i18n";
+import { adminWorkspacePath } from "../landing";
 import AdminConsolePage from "./AdminConsolePage";
 import AppointManagerDialog from "./AppointManagerDialog";
 import CreateWorkspaceDialog from "./CreateWorkspaceDialog";
@@ -22,7 +24,7 @@ export const WORKSPACES_QUERY_KEY = ["enterprise", "admin-workspaces"];
 const NOT_AVAILABLE = "—";
 
 /** `YYYY-MM-DD` in the browser's time zone. */
-const formatDate = (iso: string) => {
+export const formatDate = (iso: string) => {
   const date = new Date(iso);
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
@@ -32,9 +34,9 @@ const formatDate = (iso: string) => {
  * The number of projects lives in Opik (CAP-OPIK-API): asked of Opik in that workspace. An archived workspace is closed
  * to everyone, so it is not asked and shows "—", as does a workspace Opik cannot answer for.
  */
-const ProjectCount: React.FC<{ workspace: WorkspaceSummary }> = ({
-  workspace,
-}) => {
+export const ProjectCount: React.FC<{
+  workspace: Pick<WorkspaceSummary, "name" | "status">;
+}> = ({ workspace }) => {
   const usable = workspace.status === "ACTIVE";
   const { data } = useQuery({
     queryKey: ["enterprise", "workspace-projects", workspace.name],
@@ -61,7 +63,12 @@ const WorkspaceRow: React.FC<{
   return (
     <TableRow>
       <TableCell>
-        <span className="font-medium">{workspace.name}</span>
+        <Link
+          to={adminWorkspacePath(workspace.name)}
+          className="font-medium text-primary hover:underline"
+        >
+          {workspace.name}
+        </Link>
         {workspace.status === "ARCHIVED" && (
           <span className="comet-body-xs ml-2 rounded bg-muted px-1.5 py-0.5 text-muted-slate">
             {workspaces.archived}
