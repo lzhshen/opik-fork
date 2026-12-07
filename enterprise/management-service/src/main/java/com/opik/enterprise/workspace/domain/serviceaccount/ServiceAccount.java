@@ -152,6 +152,18 @@ public final class ServiceAccount {
                 remaining), revoked);
     }
 
+    /**
+     * {@code owns}: which of its keys this secret is, matched by digest; empty when it is not one of them (made up or
+     * deleted), or when the account is not in effect.
+     */
+    public Optional<ApiKey> keyFor(String secret) {
+        if (status != ServiceAccountStatus.ACTIVE || secret == null) {
+            return Optional.empty();
+        }
+        String digest = KeySecret.digestOf(secret);
+        return keys.stream().filter(key -> key.secretHash().equals(digest)).findFirst();
+    }
+
     public String id() {
         return id;
     }

@@ -236,6 +236,42 @@ class ServiceAccountTest {
                         refused -> assertThat(refused.rule()).isEqualTo(rule));
     }
 
+    @Test
+    void sa04AnAccountInEffectOwnsEachOfItsKeysByTheSecretsDigest() {
+        IssuedKey first = ServiceAccount.createActive("sa-9", "ws-rd", true, "ci-regression-eval",
+                ServiceAccountRole.WRITE, "CI", "zhang.wei", NOW, "k-first");
+        IssuedKey second = first.serviceAccount().issueKey(true, "k-second", NOW);
+        ServiceAccount holder = second.serviceAccount();
+
+        assertThat(holder.keyFor(first.secret())).map(ApiKey::id).contains("k-first");
+        assertThat(holder.keyFor(second.secret())).map(ApiKey::id).contains("k-second");
+        assertThat(ApiKey.digestOf(first.secret())).isEqualTo(sha256(first.secret()));
+    }
+
+    @Test
+    void sa04AMadeUpOrDeletedSecretIsNotOwned() {
+        IssuedKey first = ServiceAccount.createActive("sa-9", "ws-rd", true, "ci-regression-eval",
+                ServiceAccountRole.WRITE, "CI", "zhang.wei", NOW, "k-first");
+        IssuedKey second = first.serviceAccount().issueKey(true, "k-second", NOW);
+        ServiceAccount afterRevoke = second.serviceAccount().revokeKey("k-first").serviceAccount();
+
+        assertThat(afterRevoke.keyFor(first.secret())).as("deleted key").isEmpty();
+        assertThat(afterRevoke.keyFor(second.secret())).as("its other key").isPresent();
+        assertThat(afterRevoke.keyFor("opik_sa_" + "0".repeat(32))).as("made up").isEmpty();
+        assertThat(afterRevoke.keyFor(null)).isEmpty();
+    }
+
+    @Test
+    void sa04AnAccountNotInEffectOwnsNoKey() {
+        IssuedKey issued = ServiceAccount.createActive("sa-9", "ws-rd", true, "rag-search-prompts",
+                ServiceAccountRole.READ, "search", "zhang.wei", NOW, "k-first");
+        ServiceAccount notInEffect = ServiceAccount.of("sa-9", "ws-rd", "rag-search-prompts",
+                ServiceAccountRole.READ, "search", ServiceAccountStatus.PENDING_APPROVAL, "li.na", NOW,
+                issued.serviceAccount().keys());
+
+        assertThat(notInEffect.keyFor(issued.secret())).isEmpty();
+    }
+
     private static String sha256(String text) {
         try {
             return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
