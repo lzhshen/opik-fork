@@ -158,7 +158,14 @@ const zhangWeiWith = ({ archived = [] as string[] } = {}) => {
     };
   });
   fakeEnterpriseApi(routes);
-  return { posted };
+  /** Another platform admin archives these meanwhile; the page only learns of it from its next request. */
+  const archiveElsewhere = (...names: string[]) =>
+    workspaces
+      .filter(({ name }) => names.includes(name))
+      .forEach((workspace) => {
+        workspace.archivedAt = "2026-12-02T10:00:00Z";
+      });
+  return { posted, archiveElsewhere };
 };
 
 /** The table row of this workspace, once the list has loaded. */
@@ -328,5 +335,85 @@ describe("US-WS-04 AC-4: an archived workspace in the list and in its detail", (
     expect(
       screen.getByRole("button", { name: "Restore workspace" }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("US-WS-04 AC-5: restoring brings it back as it was", () => {
+  it("张伟 clicks 恢复 in the list and sees 工作区已恢复; cs-chatbot is back in place", async () => {
+    const { posted } = zhangWeiWith({ archived: [CS] });
+    await openInBrowser("/admin/workspaces");
+
+    fireEvent.click(
+      within(await rowOf(CS)).getByRole("button", { name: "恢复" }),
+    );
+
+    expect(await screen.findByText("工作区已恢复")).toBeInTheDocument();
+    expect(posted).toEqual([`restore ${CS}`]);
+    await waitFor(() => expect(listedNames()).toEqual([RD, CS, RISK]));
+    const cs = await rowOf(CS);
+    expect(within(cs).queryByText("已归档")).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(within(cs).getAllByRole("cell")[3]).toHaveTextContent("2"),
+    );
+  });
+
+  it("恢复工作区 on the detail page restores it and the notice goes away", async () => {
+    const { posted } = zhangWeiWith({ archived: [CS] });
+    await openInBrowser(`/admin/workspaces/${CS}`);
+
+    fireEvent.click(await screen.findByRole("button", { name: "恢复工作区" }));
+
+    expect(await screen.findByText("工作区已恢复")).toBeInTheDocument();
+    expect(posted).toEqual([`restore ${CS}`]);
+    expect(await screen.findByRole("button", { name: "归档" })).toBeEnabled();
+    expect(screen.queryByText(/该工作区已于/)).not.toBeInTheDocument();
+  });
+});
+
+describe("US-WS-04 AC-6: the last workspace in use cannot be archived", () => {
+  it("with only rd-agent-platform in use, its 归档 is disabled in the list and on its detail page", async () => {
+    zhangWeiWith({ archived: [CS, RISK] });
+    await openInBrowser("/admin/workspaces");
+
+    expect(
+      within(await rowOf(RD)).getByRole("button", { name: "归档" }),
+    ).toBeDisabled();
+
+    cleanup();
+    await openInBrowser(`/admin/workspaces/${RD}`);
+    await screen.findByRole("heading", { name: RD });
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "归档" })).toBeDisabled(),
+    );
+  });
+
+  it("with two in use, 归档 stays available", async () => {
+    zhangWeiWith({ archived: [RISK] });
+    await openInBrowser("/admin/workspaces");
+
+    expect(
+      within(await rowOf(RD)).getByRole("button", { name: "归档" }),
+    ).toBeEnabled();
+  });
+
+  it("when the service refuses because it became the last one in use, the dialog says so and nothing is archived", async () => {
+    const { posted, archiveElsewhere } = zhangWeiWith();
+    await openInBrowser("/admin/workspaces");
+    fireEvent.click(
+      within(await rowOf(CS)).getByRole("button", { name: "归档" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    // Meanwhile another platform admin archived the other two.
+    archiveElsewhere(RD, RISK);
+
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "归档工作区" }),
+    );
+
+    expect(
+      await within(dialog).findByText("至少要保留一个未归档的工作区"),
+    ).toBeInTheDocument();
+    expect(posted).toEqual([`archive ${CS}`]);
+    expect(screen.queryByText("工作区已归档")).not.toBeInTheDocument();
   });
 });

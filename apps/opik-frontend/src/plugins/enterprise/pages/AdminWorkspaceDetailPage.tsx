@@ -9,6 +9,7 @@ import {
   WorkspaceDetail,
   WorkspaceMember,
   fetchWorkspaceDetail,
+  fetchWorkspaces,
   revokeManager,
 } from "../api";
 import { formatRoleLabel, useMessages } from "../i18n";
@@ -17,6 +18,7 @@ import AdminConsolePage from "./AdminConsolePage";
 import {
   ProjectCount,
   WORKSPACES_QUERY_KEY,
+  canArchiveAny,
   formatDate,
 } from "./AdminWorkspacesPage";
 import AppointManagerDialog from "./AppointManagerDialog";
@@ -209,6 +211,10 @@ const AdminWorkspaceDetailPage: React.FC = () => {
     queryKey: detailQueryKey(workspaceName),
     queryFn: () => fetchWorkspaceDetail(workspaceName),
   });
+  const { data: allWorkspaces } = useQuery({
+    queryKey: WORKSPACES_QUERY_KEY,
+    queryFn: fetchWorkspaces,
+  });
 
   const tiles = detail && [
     { label: messages.members, value: detail.memberCount },
@@ -249,6 +255,7 @@ const AdminWorkspaceDetailPage: React.FC = () => {
             <Button
               variant="ghost"
               size="sm"
+              disabled={!canArchiveAny(allWorkspaces)}
               onClick={() => setArchiving(true)}
             >
               {archiveMessages.archive}

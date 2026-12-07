@@ -59,12 +59,18 @@ export const ProjectCount: React.FC<{
   return <>{usable && data !== undefined ? data : NOT_AVAILABLE}</>;
 };
 
+/** At least one workspace must stay in use: archiving is offered only while two or more are (prototype `liveWs()`). */
+export const canArchiveAny = (workspaces: WorkspaceSummary[] | null | undefined) =>
+  (workspaces ?? []).filter(({ status }) => status === "ACTIVE").length > 1;
+
 const WorkspaceRow: React.FC<{
   workspace: WorkspaceSummary;
   onAppointManager: (workspace: string) => void;
   onArchive: (workspace: string) => void;
   onRestored: () => Promise<unknown>;
-}> = ({ workspace, onAppointManager, onArchive, onRestored }) => {
+  /** Archiving is refused while this is the last workspace in use (rule 2). */
+  archivable: boolean;
+}> = ({ workspace, onAppointManager, onArchive, onRestored, archivable }) => {
   const { workspaces, archiveWorkspace } = useMessages();
   return (
     <TableRow>
@@ -117,6 +123,7 @@ const WorkspaceRow: React.FC<{
             <Button
               variant="ghost"
               size="sm"
+              disabled={!archivable}
               onClick={() => onArchive(workspace.name)}
             >
               {archiveWorkspace.archive}
@@ -182,6 +189,7 @@ const AdminWorkspacesPage: React.FC = () => {
                 onAppointManager={setAppointingIn}
                 onArchive={setArchiving}
                 onRestored={refresh}
+                archivable={canArchiveAny(data)}
               />
             ))}
           </TableBody>
