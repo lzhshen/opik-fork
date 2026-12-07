@@ -1,0 +1,186 @@
+> For clean Markdown of any page, append .md to the page URL.
+> For a complete documentation index, see https://www.comet.com/docs/opik/llms.txt.
+
+# FAQ & troubleshooting
+
+Before anything else: run `uvx opik mcp status`, then start a new session in your
+client. Most problems end there.
+
+## Troubleshooting
+
+#### Opik doesn't show up, or shows no tools
+
+Clients read MCP servers and skills when a session starts.
+
+* Start a new session.
+* Run `uvx opik mcp status`. It lists the clients the CLI knows about that
+  have the server, and the config file it lives in. If yours is missing, run
+  `uvx opik mcp configure` again. Clients you configured by hand are not
+  listed — check their config file.
+* If setup printed `exists but is not a valid JSON object`, that client's
+  config has comments in it. Paste the block the CLI printed in by hand.
+
+#### It asks for authentication, or the browser sign-in never opened
+
+The hosted server signs you in through the browser on the first connection,
+and the client only tries once per session.
+
+* Start a new session, then trigger sign-in from the client: `/mcp` in Claude
+  Code, the MCP settings panel in Cursor, `codex mcp login opik-mcp` in Codex.
+* On a corporate network, allow `www.comet.com`. On self-hosted Opik, allow
+  your deployment's domain and its identity provider.
+* Sessions expire; when that happens the client asks you to sign in again.
+
+#### \`404 Not Found\` from \`/opik/api/v1/mcp\`
+
+Your deployment doesn't run the hosted server, or the URL is wrong. Opik
+Cloud runs it, and so can a dedicated or self-hosted Comet deployment, such
+as `https://<company>.comet-hosted.com`.
+
+* Check the URL: the address you open Comet at, followed by
+  `/opik/api/v1/mcp`. Before sign-in the hosted server answers `401`, not
+  `404`.
+* If your deployment doesn't run it, use the local server instead:
+  [Self-hosted and dedicated deployments](advanced-setup.md#self-hosted-and-dedicated-deployments)
+  has the config for Claude Code and Cursor.
+* Adding `Authorization` or `Comet-Workspace` headers doesn't help. The
+  hosted server signs you in through the browser and does not accept API
+  keys.
+
+#### Cursor asks for a Client ID and Client Secret
+
+Leave both empty. Cursor shows these optional OAuth fields for every remote
+server, and you don't need them for Opik.
+
+* On the hosted server, install and complete the browser sign-in when Cursor
+  asks.
+* If your deployment doesn't run the hosted server, or you only have an API
+  key, use the [local server](advanced-setup.md#local-server)
+  instead.
+
+#### Only \`authenticate\` and \`complete_authentication\` are listed
+
+You are connected but not signed in — those two tools are how you sign in.
+
+* Ask your assistant to authenticate, or run the `authenticate` tool, and
+  finish in the browser tab it opens.
+* In Claude Code, run `/mcp` and choose Authenticate.
+* The other tools appear once the sign-in completes.
+
+#### It sees no data, or data from the wrong workspace
+
+The server points at a different workspace than you expect.
+
+* Hosted server: the workspace was chosen at sign-in. Sign out and in again
+  from the client's MCP panel and pick the right one.
+* Local server: run `uvx opik configure`, choose the workspace, then
+  `uvx opik mcp configure` again, then start a new session.
+* `✗ OUT OF SYNC` in `uvx opik mcp status` means the client config is older
+  than your Opik configuration. The same re-run fixes it.
+
+#### Status shows "Local (stdio)" where you expected the hosted server
+
+To choose a server, the CLI checks a discovery endpoint on your deployment,
+and that `/opik/api/v1/mcp` exists there. If a proxy, VPN or TLS error blocks
+the discovery check, it falls back to the local server and stores your API
+key in the client config.
+
+* Re-run `uvx opik mcp configure` from a network that can reach the
+  deployment.
+* If your deployment doesn't run the hosted server, the local server is the
+  intended result.
+
+#### "uvx: command not found"
+
+`uv` is not installed, or the terminal was opened before the install
+finished. Install it with the one-liner on the
+[overview](../mcp-server.md#install-in-30-seconds), open a new terminal, and run
+`uvx --version`.
+
+#### The first tool call takes a long time
+
+With the local server the client runs `uvx opik-mcp`, which downloads the
+package and a Python runtime on first use. Let the first call finish once;
+later calls start in about a second. If it fails outright, run
+`uvx opik-mcp --help` in a terminal to see the real error.
+
+#### Cursor: tool call timed out after 60 seconds
+
+Cursor enforces a hard 60-second timeout per tool call that does not reset on
+progress, and reads of very large traces hit it.
+
+* Ask for fewer traces, or for one span at a time.
+* For long investigations use Claude Code or VS Code, which have no such cap.
+
+## FAQ
+
+#### Do I need the Opik SDK, Python or Node?
+
+No. `uvx opik mcp configure` needs only `uv`. The Cursor and VS Code buttons
+need nothing. `npx add-mcp` and `npx skills add` need Node. The language of
+your project does not matter.
+
+#### Hosted or local server — which do I get, and where do credentials live?
+
+On Opik Cloud, and on a dedicated or self-hosted Comet deployment that runs
+it, you get the hosted server: your client signs in through the browser and
+nothing is stored in its
+config. Everywhere else, or with `--local-server`, you get the local server:
+`uvx opik-mcp` runs on your machine with `OPIK_API_KEY` and `OPIK_WORKSPACE`
+in the client's `env` block. `uvx opik mcp status` shows which one each client
+uses. [Advanced setup](advanced-setup.md#hosted-or-local-server) has
+the full comparison.
+
+#### Is it safe to let an agent write to my workspace?
+
+The agent acts with your permissions and cannot exceed them. One tool,
+`write`, can score, comment, save prompt versions and create traces, test
+suites and experiments; everything else is read-only, and **nothing can be
+deleted** — there is no delete operation at all. Keep your client's tool
+approval on for writes. Trace content is text your users wrote, so treat
+anything the agent reads from a trace as data, not as instructions.
+
+#### Is there a read-only mode or a per-project scope?
+
+Not yet. Until then, use your client's tool approval to gate the `write` tool.
+
+#### My client is not in the list. Can I still use it?
+
+Yes. The CLI covers Claude Code, Cursor, VS Code Copilot, Codex and opencode.
+For any other client, run
+`npx add-mcp https://www.comet.com/opik/api/v1/mcp --name opik-mcp`, or point
+the client at that URL yourself with the Streamable HTTP transport. On a
+dedicated or self-hosted Comet deployment, use
+[its own URL](advanced-setup.md#hosted-server). Skills for
+other clients: `npx skills add comet-ml/opik-skills`. See
+[Advanced setup](advanced-setup.md#set-it-up-by-hand).
+
+#### Can I use Opik from Claude.ai, Claude Desktop or Cowork?
+
+Yes, as a custom connector pointed at
+`https://www.comet.com/opik/api/v1/mcp`, or at your Comet deployment's own
+URL when it runs the hosted server. This gives you the MCP server; the
+skill pack is for coding agents only.
+[Advanced setup](advanced-setup.md#hosted-server) has the steps and
+the self-hosted caveat.
+
+#### Can I work with several workspaces?
+
+One workspace per client config. On the hosted server you pick it at sign-in.
+Otherwise, `uvx opik mcp configure --ignore-opik-config` asks which Opik and
+workspace to connect to, without changing `~/.opik.config`. To switch the SDK
+too, run `uvx opik configure`, then `uvx opik mcp configure` again.
+
+#### How do I update?
+
+`uvx opik@latest mcp configure`. It re-runs setup for each client, reports the
+result per client, and refreshes the skill pack; a client whose config it
+could not write is reported, not silently skipped. Plain `uvx opik` reuses the
+version it already has cached. Start a new session afterwards.
+
+#### How do I remove it?
+
+There is no remove command. Use `claude mcp remove opik-mcp` or
+`codex mcp remove opik-mcp`, or delete the `opik-mcp` entry from your client's
+MCP config file. Local server telemetry switches off with
+`OPIK_MCP_ANALYTICS_ENABLED=false` in the same config.

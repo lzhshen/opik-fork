@@ -1,0 +1,42 @@
+> For clean Markdown of any page, append .md to the page URL.
+> For a complete documentation index, see https://www.comet.com/docs/opik/llms.txt.
+
+# Prompt Library Overview
+
+The Prompt Library is the central place to manage every prompt your agent depends on. Version
+them, iterate on new versions from the Opik UI or the SDK, and link the exact version that
+produced a trace.
+
+## Why use the Prompt Library
+
+When prompts are hardcoded, every change requires a code change to update. There is no history
+of what changed, no way to roll back quickly, and no clean way to compare alternative versions.
+
+The Prompt Library gives you version control for the prompts that drive your agent. Push them to
+Opik once, and from there you can compare versions, fetch a specific one, or always follow the
+latest.
+
+## Key features
+
+* **Project-scoped prompts:** Every prompt lives inside a project, so different agents can have prompts with the same name without colliding.
+* **Versioning by `v1`, `v2`, `v3`, …:** Each change creates a new immutable, sequentially numbered version. Fetch a specific one with the `version` selector (e.g. `"v3"`), or omit it to fetch the most recent.
+* **Environments:** Deploy a version to `production`, `staging`, or any environment you define, and fetch the prompt by environment. Roll out or roll back from the UI without changing code.
+* **Text and chat prompts:** Version simple string templates as well as multi-message chat templates with `{{variable}}` substitution.
+* **Agent configuration in one place:** Prompts live alongside the rest of an agent configuration (model, parameters, tools) so a trace links back to the exact bundle that produced it.
+* **Python and TypeScript SDKs:** Create, fetch, and render prompts from either language.
+
+## How it works
+
+1. **Define your prompts:** Use `create_prompt` / `create_chat_prompt` to send your prompts to Opik. This becomes `v1`.
+2. **Fetch at runtime:** Call `get_prompt` / `get_chat_prompt` from inside a tracked function. The SDK returns the requested version and links it to the trace automatically.
+3. **Iterate from the UI:** Edit the prompt and save a new version. If your code doesn't pin a `version`, the agent picks up the new version on its next fetch.
+4. **Deploy with environments:** Fetch the prompt by `environment` instead of `version`, then deploy a version to that environment when it's ready. The agent loads it on its next fetch.
+
+## Next steps
+
+* [Getting started](getting-started.md): Add the Prompt Library to your code in minutes
+* [Text and chat prompts](prompt-types.md): When to use each, multimodal content, template engines, and searching
+* [Version control](version-control.md): Create and compare versions
+* [Environments](environments.md): Deploy versions to production, staging, and other environments
+* [Prompt playground](playground.md): Test prompt variants side-by-side across models, without writing code
+* [MCP server](mcp-server.md): Let your AI coding assistant version prompts here as it edits them, and measure which version wins
