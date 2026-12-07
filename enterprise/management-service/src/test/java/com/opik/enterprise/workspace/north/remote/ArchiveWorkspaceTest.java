@@ -177,6 +177,34 @@ class ArchiveWorkspaceTest {
     }
 
     @Test
+    void ac3OnceArchivedItsServiceAccountKeysAreRefusedAndShownAsArchived() throws Exception {
+        String key = onlineAssistantFeedbackKey();
+        keyCallback(key, CS, "/v1/private/traces/feedback-scores", "trace_span_thread_annotate")
+                .andExpect(status().isOk());
+
+        archive(zhangWei, CS).andExpect(status().isOk());
+
+        keyCallback(key, CS, "/v1/private/traces/feedback-scores", "trace_span_thread_annotate")
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.user").doesNotExist());
+        mockMvc.perform(as(zhangWei, get("/enterprise-api/service-accounts")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].name").value("online-assistant-feedback"))
+                .andExpect(jsonPath("$[0].workspaceName").value(CS))
+                .andExpect(jsonPath("$[0].workspaceArchived").value(true));
+        mockMvc.perform(as(zhangWei, get(WORKSPACES + "/{name}", CS)))
+                .andExpect(jsonPath("$.serviceAccounts[0].workspaceArchived").value(true));
+    }
+
+    @Test
+    void ac3AServiceAccountInAWorkspaceInUseIsNotShownAsArchived() throws Exception {
+        onlineAssistantFeedbackKey();
+
+        mockMvc.perform(as(zhangWei, get("/enterprise-api/service-accounts")))
+                .andExpect(jsonPath("$[0].workspaceArchived").value(false));
+    }
+
+    @Test
     void ac5RestoredEverythingIsAsBefore() throws Exception {
         String key = onlineAssistantFeedbackKey();
         archive(zhangWei, CS).andExpect(status().isOk());

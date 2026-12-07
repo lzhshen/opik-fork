@@ -68,7 +68,7 @@ public class ServiceAccountAppService {
     public Guarded<List<ServiceAccountItem>> listServiceAccounts(String sessionToken, String workspaceName) {
         return gate.inWorkspace(sessionToken, workspaceName, MANAGE_SERVICE_ACCOUNTS,
                 (subject, workspace) -> itemsOf(serviceAccounts.findByWorkspace(workspace.id()),
-                        Map.of(workspace.id(), workspace.name().value())));
+                        Map.of(workspace.id(), workspace)));
     }
 
     /**
@@ -119,7 +119,7 @@ public class ServiceAccountAppService {
     }
 
     private ServiceAccountItem itemOf(ServiceAccount account, Workspace workspace) {
-        return itemsOf(List.of(account), Map.of(workspace.id(), workspace.name().value())).get(0);
+        return itemsOf(List.of(account), Map.of(workspace.id(), workspace)).get(0);
     }
 
     /**
@@ -262,7 +262,7 @@ public class ServiceAccountAppService {
         events.publishEvent(new ServiceAccountApproved(approved.id(), approved.name(), workspace.id(),
                 workspace.name().value(), approved.role().roleName(), approved.requestedBy(), comment,
                 operatorAccount, clock.instant()));
-        return itemsOf(List.of(approved), Map.of(workspace.id(), workspace.name().value())).get(0);
+        return itemsOf(List.of(approved), Map.of(workspace.id(), workspace)).get(0);
     }
 
     /**
@@ -294,9 +294,9 @@ public class ServiceAccountAppService {
     /** {@code listServiceAccounts} for the admin console: every workspace's, those waiting for approval first. */
     @Transactional(readOnly = true)
     public List<ServiceAccountItem> listAllServiceAccounts() {
-        Map<String, String> workspaceNames = workspaces.findAll().stream()
-                .collect(Collectors.toMap(workspace -> workspace.id(), workspace -> workspace.name().value()));
-        return itemsOf(serviceAccounts.findAll(), workspaceNames);
+        Map<String, Workspace> workspacesById = workspaces.findAll().stream()
+                .collect(Collectors.toMap(Workspace::id, workspace -> workspace));
+        return itemsOf(serviceAccounts.findAll(), workspacesById);
     }
 
     /**
@@ -309,7 +309,7 @@ public class ServiceAccountAppService {
                 serviceAccounts.countPendingApproval());
     }
 
-    private List<ServiceAccountItem> itemsOf(List<ServiceAccount> accounts, Map<String, String> workspaceNames) {
-        return listings.serviceAccounts(accounts, workspaceNames);
+    private List<ServiceAccountItem> itemsOf(List<ServiceAccount> accounts, Map<String, Workspace> workspacesById) {
+        return listings.serviceAccounts(accounts, workspacesById);
     }
 }

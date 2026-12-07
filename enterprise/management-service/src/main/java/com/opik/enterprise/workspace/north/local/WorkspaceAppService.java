@@ -98,7 +98,7 @@ public class WorkspaceAppService {
     private WorkspaceDetail detailOf(Workspace workspace) {
         List<WorkspaceMember> members = listings.members(workspace.members());
         List<ServiceAccountItem> accounts = listings.serviceAccounts(serviceAccounts.findByWorkspace(workspace.id()),
-                Map.of(workspace.id(), workspace.name().value()));
+                Map.of(workspace.id(), workspace));
         return new WorkspaceDetail(workspace.name().value(), workspace.status().name(), workspace.createdAt(),
                 workspace.archivedAt().orElse(null), members.size(), accounts.size(),
                 members.stream().filter(member -> workspace.managers().contains(member.account())).toList(),
