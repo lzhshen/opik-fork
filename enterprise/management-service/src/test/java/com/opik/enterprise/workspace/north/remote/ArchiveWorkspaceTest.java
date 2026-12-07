@@ -6,16 +6,21 @@ import static com.opik.enterprise.workspace.north.remote.AccessFixtures.RISK;
 import static com.opik.enterprise.workspace.north.remote.WorkspacesTest.WORKSPACES;
 import static com.opik.enterprise.workspace.north.remote.WorkspacesTest.as;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.opik.enterprise.MySqlTestcontainer;
 import com.opik.enterprise.identity.north.local.IdentityAppService;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opik.enterprise.workspace.pl.WorkspaceArchived;
+import com.opik.enterprise.workspace.pl.WorkspaceRestored;
+import jakarta.servlet.http.Cookie;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,6 +34,8 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
@@ -49,6 +56,8 @@ import org.springframework.test.web.servlet.ResultActions;
 class ArchiveWorkspaceTest {
 
     static final Instant TODAY = Instant.parse("2026-12-02T10:00:00Z");
+
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     @Autowired
     MockMvc mockMvc;
@@ -80,6 +89,16 @@ class ArchiveWorkspaceTest {
         zhangWei = fixtures.signIn("zhang.wei", "张伟", "AI 平台部");
         zhouTing = fixtures.signIn("zhou.ting", "周婷", "客服技术部");
         liNa = fixtures.signIn("li.na", "李娜", "研发 · Agent 组");
+    }
+
+    /** online-assistant-feedback in cs-chatbot, Write, in effect, made through the real endpoint; its key. */
+    String onlineAssistantFeedbackKey() throws Exception {
+        String json = JSON.writeValueAsString(Map.of("name", "online-assistant-feedback", "role", "Write",
+                "purpose", "线上客服助手回写用户反馈分数"));
+        String created = mockMvc.perform(as(zhangWei, post(WORKSPACES + "/{name}/service-accounts", CS))
+                        .contentType(MediaType.APPLICATION_JSON).content(json))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return JSON.readTree(created).get("initialKey").get("secret").asText();
     }
 
     @Test
@@ -140,6 +159,84 @@ class ArchiveWorkspaceTest {
         assertThat(workspaceTable()).isEqualTo(before);
     }
 
+    @Test
+    void ac2OnceArchivedItsMembersCannotEnterIt() throws Exception {
+        archive(zhangWei, CS).andExpect(status().isOk());
+
+        mockMvc.perform(as(zhouTing, get(WORKSPACES + "/mine")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+        mockMvc.perform(as(liNa, get(WORKSPACES + "/mine")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].name").value(org.hamcrest.Matchers.contains(RD)));
+        sessionCallback(zhouTing, CS, "/v1/private/projects", "project_data_view")
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.user").doesNotExist());
+        mockMvc.perform(as(zhouTing, get(WORKSPACES + "/{name}/my-permissions", CS)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void ac5RestoredEverythingIsAsBefore() throws Exception {
+        String key = onlineAssistantFeedbackKey();
+        archive(zhangWei, CS).andExpect(status().isOk());
+
+        restore(zhangWei, CS)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value(CS))
+                .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.archivedAt").doesNotExist())
+                .andExpect(jsonPath("$.members[*].account").value(
+                        org.hamcrest.Matchers.contains("zhou.ting", "li.na", "chen.jing")))
+                .andExpect(jsonPath("$.serviceAccounts[*].name").value(
+                        org.hamcrest.Matchers.contains("online-assistant-feedback")));
+
+        assertThat(stored(CS)).containsEntry("status", "ACTIVE").containsEntry("archived_at", null);
+        assertThat(events.stream(WorkspaceRestored.class)).singleElement().satisfies(restored -> {
+            assertThat(restored.workspaceName()).isEqualTo(CS);
+            assertThat(restored.workspaceId()).isEqualTo(fixtures.workspaceId(CS));
+            assertThat(restored.operatorAccount()).isEqualTo("zhang.wei");
+            assertThat(restored.occurredAt()).isEqualTo(TODAY);
+        });
+        mockMvc.perform(as(zhouTing, get(WORKSPACES + "/mine")))
+                .andExpect(jsonPath("$[*].name").value(org.hamcrest.Matchers.contains(CS)))
+                .andExpect(jsonPath("$[0].role").value("Manage"));
+        mockMvc.perform(as(zhouTing, get(WORKSPACES + "/{name}/my-permissions", CS)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.role").value("Manage"));
+        sessionCallback(zhouTing, CS, "/v1/private/projects", "project_data_view")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user").value("zhou.ting"))
+                .andExpect(jsonPath("$.workspaceName").value(CS));
+        keyCallback(key, CS, "/v1/private/traces/feedback-scores", "trace_span_thread_annotate")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user").value("online-assistant-feedback"));
+    }
+
+    @ParameterizedTest(name = "DoD: restoring as {0} is refused with {1} and nothing changes")
+    @CsvSource({"nobody, 401", "a made-up session, 401", "zhou.ting, 403", "li.na, 403"})
+    void dodOnlyAPlatformAdminMayRestore(String who, int expected) throws Exception {
+        archive(zhangWei, CS).andExpect(status().isOk());
+        List<Map<String, Object>> before = workspaceTable();
+
+        restore(sessionOf(who), CS).andExpect(status().is(expected));
+
+        assertThat(workspaceTable()).isEqualTo(before);
+        assertThat(events.stream(WorkspaceRestored.class)).isEmpty();
+    }
+
+    @Test
+    void aWorkspaceInUseCannotBeRestored() throws Exception {
+        List<Map<String, Object>> before = workspaceTable();
+
+        restore(zhangWei, CS)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("WORKSPACE_NOT_ARCHIVED"));
+        restore(zhangWei, "no-such-workspace").andExpect(status().isNotFound());
+
+        assertThat(workspaceTable()).isEqualTo(before);
+    }
+
     String sessionOf(String who) {
         return switch (who) {
             case "nobody" -> null;
@@ -158,6 +255,29 @@ class ArchiveWorkspaceTest {
     ResultActions restore(String session, String workspace) throws Exception {
         var request = post(WORKSPACES + "/{name}/restore", workspace);
         return mockMvc.perform(session == null ? request : as(session, request));
+    }
+
+    /** Opik's session callback ({@code authorizeSession}) with the {@code sessionToken} cookie it forwards. */
+    ResultActions sessionCallback(String session, String workspace, String path, String permission)
+            throws Exception {
+        return mockMvc.perform(post("/opik/auth-session").cookie(new Cookie("sessionToken", session))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(JSON.writeValueAsString(callbackBody(workspace, path, permission))));
+    }
+
+    /** Opik's API-key callback ({@code authorizeApiKey}) with the key as is in {@code Authorization}. */
+    ResultActions keyCallback(String key, String workspace, String path, String permission) throws Exception {
+        return mockMvc.perform(post("/opik/auth").header(HttpHeaders.AUTHORIZATION, key)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(JSON.writeValueAsString(callbackBody(workspace, path, permission))));
+    }
+
+    private static Map<String, Object> callbackBody(String workspace, String path, String permission) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("workspaceName", workspace);
+        body.put("path", path);
+        body.put("requiredPermissions", List.of(permission));
+        return body;
     }
 
     Map<String, Object> stored(String workspace) {

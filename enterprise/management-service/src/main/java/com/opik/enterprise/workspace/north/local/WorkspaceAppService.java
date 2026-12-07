@@ -232,6 +232,25 @@ public class WorkspaceAppService {
         }
     }
 
+    /**
+     * {@code restoreWorkspace} (rule 2): the workspace is in use again with the members, roles, service accounts and
+     * keys it had. {@link WorkspaceRestored} is published in the same transaction. Returns the workspace as its detail
+     * shows it now.
+     *
+     * @throws WorkspaceNotFoundException when there is no workspace with the name
+     * @throws com.opik.enterprise.workspace.domain.workspace.WorkspaceNotArchivedException when it is not archived
+     */
+    @Transactional
+    public WorkspaceDetail restoreWorkspace(String operatorAccount, String workspaceName) {
+        Workspace restored = workspaces.findByName(workspaceName)
+                .orElseThrow(() -> new WorkspaceNotFoundException(workspaceName))
+                .restore();
+        workspaces.saveStatus(restored);
+        events.publishEvent(new WorkspaceRestored(restored.id(), restored.name().value(), operatorAccount,
+                clock.instant()));
+        return detailOf(restored);
+    }
+
     private Map<String, String> namesOf(List<String> accounts) {
         if (accounts.isEmpty()) {
             return Map.of();

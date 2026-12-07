@@ -8,6 +8,7 @@ import com.opik.enterprise.workspace.domain.workspace.InvalidWorkspaceNameExcept
 import com.opik.enterprise.workspace.domain.workspace.LastActiveWorkspaceException;
 import com.opik.enterprise.workspace.domain.workspace.NotAManagerException;
 import com.opik.enterprise.workspace.domain.workspace.WorkspaceArchivedException;
+import com.opik.enterprise.workspace.domain.workspace.WorkspaceNotArchivedException;
 import com.opik.enterprise.workspace.north.local.WorkspaceAppService;
 import com.opik.enterprise.workspace.north.local.WorkspaceNotFoundException;
 import com.opik.enterprise.workspace.pl.WorkspaceCounts;
@@ -101,6 +102,12 @@ class WorkspacesController {
         return workspaces.archiveWorkspace(operator.account(), workspaceName);
     }
 
+    @PostMapping("/enterprise-api/workspaces/{workspaceName}/restore")
+    WorkspaceDetail restore(@RequestAttribute(Operator.REQUEST_ATTRIBUTE) Operator operator,
+            @PathVariable String workspaceName) {
+        return workspaces.restoreWorkspace(operator.account(), workspaceName);
+    }
+
     @ExceptionHandler(InvalidWorkspaceNameException.class)
     ResponseEntity<ErrorResponse> invalidName() {
         return refuse(HttpStatus.BAD_REQUEST, "INVALID_WORKSPACE_NAME",
@@ -131,6 +138,11 @@ class WorkspacesController {
     @ExceptionHandler(LastActiveWorkspaceException.class)
     ResponseEntity<ErrorResponse> lastActiveWorkspace() {
         return refuse(HttpStatus.CONFLICT, "LAST_ACTIVE_WORKSPACE", "At least one workspace must stay unarchived");
+    }
+
+    @ExceptionHandler(WorkspaceNotArchivedException.class)
+    ResponseEntity<ErrorResponse> workspaceNotArchived() {
+        return refuse(HttpStatus.CONFLICT, "WORKSPACE_NOT_ARCHIVED", "The workspace is not archived");
     }
 
     @ExceptionHandler(AlreadyManagerException.class)
