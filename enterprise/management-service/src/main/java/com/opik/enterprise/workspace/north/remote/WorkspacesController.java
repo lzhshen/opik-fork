@@ -32,7 +32,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * The admin console's workspaces: the list and creating one (US-WS-01), appointing a manager (US-WS-02), one
  * workspace's detail and revoking a manager (US-WS-03), the overview's numbers (US-ADM-01), and how many workspaces
- * people are in for the user list (US-USR-01). Platform admins only.
+ * people are in for the user list (US-USR-01), archiving and restoring (US-WS-04). Platform admins only.
  */
 @RestController
 @PlatformAdminOnly
@@ -92,6 +92,12 @@ class WorkspacesController {
     WorkspaceDetail revokeManager(@RequestAttribute(Operator.REQUEST_ATTRIBUTE) Operator operator,
             @PathVariable String workspaceName, @PathVariable String account) {
         return workspaces.revokeManager(operator.account(), workspaceName, account);
+    }
+
+    @PostMapping("/enterprise-api/workspaces/{workspaceName}/archive")
+    WorkspaceDetail archive(@RequestAttribute(Operator.REQUEST_ATTRIBUTE) Operator operator,
+            @PathVariable String workspaceName) {
+        return workspaces.archiveWorkspace(operator.account(), workspaceName);
     }
 
     @ExceptionHandler(InvalidWorkspaceNameException.class)

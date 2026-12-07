@@ -25,6 +25,12 @@ public interface WorkspaceRepository {
      */
     void add(Workspace workspace);
 
+    /** Stores whether the workspace is archived and since when; its members are left as they are. */
+    void saveStatus(Workspace workspace);
+
+    /** How many workspaces other than this one are not archived. */
+    long countOtherUsable(String id);
+
     /** Stores memberships just added to an existing workspace, each with the moment it began. */
     void addMembers(Workspace workspace, List<Membership> added);
 

@@ -9,9 +9,11 @@ import com.opik.enterprise.workspace.pl.ManagerAssigned;
 import com.opik.enterprise.workspace.pl.ManagerRevoked;
 import com.opik.enterprise.workspace.pl.ServiceAccountItem;
 import com.opik.enterprise.workspace.pl.WorkspaceCounts;
+import com.opik.enterprise.workspace.pl.WorkspaceArchived;
 import com.opik.enterprise.workspace.pl.WorkspaceCreated;
 import com.opik.enterprise.workspace.pl.WorkspaceDetail;
 import com.opik.enterprise.workspace.pl.WorkspaceMember;
+import com.opik.enterprise.workspace.pl.WorkspaceRestored;
 import com.opik.enterprise.workspace.pl.WorkspaceSummary;
 import com.opik.enterprise.workspace.south.port.People;
 import com.opik.enterprise.workspace.south.port.PeopleUnavailableException;
@@ -34,10 +36,17 @@ import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** The admin console's workspace use cases (US-WS-*). */
 @Service
 public class WorkspaceAppService {
+
+    /**
+     * Archiving runs one at a time, from loading the workspace to committing, so two platform admins archiving the
+     * last two workspaces in use at the same moment cannot leave none (single-instance deployment).
+     */
+    private final Object archiving = new Object();
 
     private final WorkspaceRepository workspaces;
     private final ServiceAccountRepository serviceAccounts;
@@ -45,15 +54,18 @@ public class WorkspaceAppService {
     private final People people;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final TransactionTemplate transactions;
 
     WorkspaceAppService(WorkspaceRepository workspaces, ServiceAccountRepository serviceAccounts,
-            WorkspaceListings listings, People people, ApplicationEventPublisher events, Clock clock) {
+            WorkspaceListings listings, People people, ApplicationEventPublisher events, Clock clock,
+            TransactionTemplate transactions) {
         this.workspaces = workspaces;
         this.serviceAccounts = serviceAccounts;
         this.listings = listings;
         this.people = people;
         this.events = events;
         this.clock = clock;
+        this.transactions = transactions;
     }
 
     /**
@@ -88,7 +100,7 @@ public class WorkspaceAppService {
         List<ServiceAccountItem> accounts = listings.serviceAccounts(serviceAccounts.findByWorkspace(workspace.id()),
                 Map.of(workspace.id(), workspace.name().value()));
         return new WorkspaceDetail(workspace.name().value(), workspace.status().name(), workspace.createdAt(),
-                members.size(), accounts.size(),
+                workspace.archivedAt().orElse(null), members.size(), accounts.size(),
                 members.stream().filter(member -> workspace.managers().contains(member.account())).toList(),
                 members, accounts);
     }
@@ -195,6 +207,31 @@ public class WorkspaceAppService {
         return detailOf(workspace);
     }
 
+    /**
+     * {@code archiveWorkspace} (rule 2): members can no longer enter it and its service account keys stop working at
+     * once; members, service accounts and data are kept. {@link WorkspaceArchived} is published in the same
+     * transaction. Returns the workspace as its detail shows it now.
+     *
+     * @throws WorkspaceNotFoundException when there is no workspace with the name
+     * @throws com.opik.enterprise.workspace.domain.workspace.WorkspaceArchivedException when it is already archived
+     * @throws com.opik.enterprise.workspace.domain.workspace.LastActiveWorkspaceException when it is the last one in
+     *         use
+     */
+    public WorkspaceDetail archiveWorkspace(String operatorAccount, String workspaceName) {
+        synchronized (archiving) {
+            return transactions.execute(status -> {
+                Instant now = clock.instant();
+                Workspace workspace = workspaces.findByName(workspaceName)
+                        .orElseThrow(() -> new WorkspaceNotFoundException(workspaceName));
+                Workspace archived = workspace.archive(workspaces.countOtherUsable(workspace.id()), now);
+                workspaces.saveStatus(archived);
+                events.publishEvent(new WorkspaceArchived(archived.id(), archived.name().value(), operatorAccount,
+                        now));
+                return detailOf(archived);
+            });
+        }
+    }
+
     private Map<String, String> namesOf(List<String> accounts) {
         if (accounts.isEmpty()) {
             return Map.of();
@@ -217,6 +254,7 @@ public class WorkspaceAppService {
                 workspace.managers().stream()
                         .map(account -> new WorkspaceSummary.Manager(account, names.getOrDefault(account, account)))
                         .toList(),
-                workspace.members().size(), serviceAccountCount, workspace.createdAt());
+                workspace.members().size(), serviceAccountCount, workspace.createdAt(),
+                workspace.archivedAt().orElse(null));
     }
 }
