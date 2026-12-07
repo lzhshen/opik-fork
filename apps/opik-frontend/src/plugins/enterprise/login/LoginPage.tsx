@@ -23,6 +23,24 @@ const goHome = () => window.location.assign("/");
 const accountHintFromUrl = () =>
   new URLSearchParams(window.location.search).get("account") ?? "";
 
+/** The failure the sign-in callback sent the browser back with (`/login?signInError=...`), if any. */
+const signInErrorFromUrl = () =>
+  new URLSearchParams(window.location.search).get("signInError");
+
+const signInErrorNotice = (
+  code: string,
+  login: ReturnType<typeof useMessages>["login"],
+) => {
+  switch (code) {
+    case "rejected":
+      return login.signInRejected;
+    case "timed_out":
+      return login.signInTimedOut;
+    default:
+      return login.signInFailed;
+  }
+};
+
 /**
  * Where to come back to after signing in (US-AUTH-01 AC-6): the address the person opened, or the `returnTo` the
  * `/login` route was given. The management service accepts only paths on this site, never the login page.
@@ -49,6 +67,7 @@ const LoginPage: React.FC<LoginPageProps> = ({
   const [builtInAdminEnabled, setBuiltInAdminEnabled] = useState(false);
   const accountHint = accountHintFromUrl();
   const returnTo = returnToFromUrl();
+  const signInError = signInErrorFromUrl();
 
   useEffect(() => {
     let active = true;
@@ -80,6 +99,14 @@ const LoginPage: React.FC<LoginPageProps> = ({
         <p className="comet-body-s text-center text-muted-slate">
           {login.subtitle}
         </p>
+        {signInError && (
+          <p
+            role="alert"
+            className="comet-body-s rounded-md bg-destructive/10 p-3 text-center text-destructive"
+          >
+            {signInErrorNotice(signInError, login)}
+          </p>
+        )}
         <form
           method="get"
           action={SIGN_IN_ENTRY}

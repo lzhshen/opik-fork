@@ -9,6 +9,9 @@ const login = {
   signIn: "登录",
   badCredentials: "用户名或密码不正确",
   signInUnavailable: "暂时无法登录，请稍后重试",
+  signInRejected: "身份源拒绝了本次登录",
+  signInTimedOut: "登录超时，请稍后重试",
+  signInFailed: "登录失败，请重试",
 };
 
 export default login;

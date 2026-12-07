@@ -188,6 +188,44 @@ describe("enterprise login page", () => {
     );
   });
 
+  describe("US-AUTH-01 AC-4: coming back from a refused sign-in", () => {
+    afterEach(() => {
+      window.history.replaceState(null, "", "/");
+    });
+
+    it.each([
+      ["rejected", "zh", zh.signInRejected],
+      ["timed_out", "zh", zh.signInTimedOut],
+      ["state", "zh", zh.signInFailed],
+      ["disabled", "zh", zh.signInFailed],
+      ["rejected", "en", en.signInRejected],
+      ["timed_out", "en", en.signInTimedOut],
+      ["something_else", "en", en.signInFailed],
+    ] as const)(
+      "?signInError=%s shows a sign-in failure notice (%s)",
+      async (code, locale, notice) => {
+        window.history.replaceState(null, "", `/login?signInError=${code}`);
+        fakeEnterpriseApi(builtInAdmin(false));
+        render(<LoginPage locale={locale} />);
+
+        expect(screen.getByRole("alert")).toHaveTextContent(notice);
+        expect(
+          screen.getByRole("button", {
+            name: (locale === "zh" ? zh : en).signInWithCompanyAccount,
+          }),
+        ).toBeInTheDocument();
+      },
+    );
+
+    it("shows no failure notice on a plain visit", () => {
+      window.history.replaceState(null, "", "/login");
+      fakeEnterpriseApi(builtInAdmin(false));
+      render(<LoginPage />);
+
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+  });
+
   it("has an English entry for every Chinese entry and vice versa", () => {
     expect(Object.keys(en).sort()).toEqual(Object.keys(zh).sort());
     Object.values(en).forEach((text) => expect(text.trim()).not.toBe(""));

@@ -11,6 +11,9 @@ const login: Record<keyof typeof zh, string> = {
   signIn: "Sign in",
   badCredentials: "Incorrect username or password",
   signInUnavailable: "Sign-in is unavailable right now, please try again later",
+  signInRejected: "Sign-in was rejected by the identity provider",
+  signInTimedOut: "Sign-in timed out, please try again",
+  signInFailed: "Sign-in failed, please try again",
 };
 
 export default login;

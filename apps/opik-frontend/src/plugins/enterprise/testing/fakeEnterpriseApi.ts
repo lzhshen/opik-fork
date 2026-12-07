@@ -40,3 +40,10 @@ export const LI_NA = {
   department: "研发 · Agent 组",
   platformRole: "MEMBER",
 };
+
+export const GAO_PENG = {
+  account: "gao.peng",
+  name: "高鹏",
+  department: "研发 · Agent 组",
+  platformRole: "MEMBER",
+};

@@ -1,11 +1,16 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import enLanguage from "./i18n/en/language";
 import enUserMenu from "./i18n/en/userMenu";
 import zhLanguage from "./i18n/zh/language";
 import zhUserMenu from "./i18n/zh/userMenu";
-import { ADMIN, LI_NA, fakeEnterpriseApi } from "./testing/fakeEnterpriseApi";
+import {
+  ADMIN,
+  GAO_PENG,
+  LI_NA,
+  fakeEnterpriseApi,
+} from "./testing/fakeEnterpriseApi";
 import UserMenu from "./UserMenu";
 
 // Re-evaluating the plugin modules is what refreshing the page (or signing in again) does.
@@ -70,6 +75,27 @@ describe("enterprise user menu", () => {
       screen.queryByText(zhUserMenu.platformAdmin),
     ).not.toBeInTheDocument();
   });
+
+  it.each([
+    ["AC-2", LI_NA, "李娜", "li.na · 研发 · Agent 组", "普通成员"],
+    ["AC-3", GAO_PENG, "高鹏", "gao.peng · 研发 · Agent 组", "普通成员"],
+    ["AC-3 (en)", GAO_PENG, "高鹏", "gao.peng · 研发 · Agent 组", "Member"],
+  ] as const)(
+    "US-AUTH-01 %s: the avatar menu shows who signed in",
+    async (scenario, principal, name, details, role) => {
+      fakeEnterpriseApi({
+        "/enterprise-api/auth/me": { status: 200, body: principal },
+      });
+      render(<UserMenu locale={scenario.endsWith("(en)") ? "en" : "zh"} />);
+
+      await openMenu();
+
+      const menu = await screen.findByRole("menu");
+      expect(within(menu).getByText(name)).toBeInTheDocument();
+      expect(within(menu).getByText(details)).toBeInTheDocument();
+      expect(within(menu).getByText(role)).toBeInTheDocument();
+    },
+  );
 
   it("renders nothing without a session", async () => {
     const fetchSpy = fakeEnterpriseApi({
