@@ -79,7 +79,7 @@ describe("enterprise WorkspacePreloader", () => {
     ).toBe("/rd-agent-platform/projects");
   });
 
-  it("US-AUTH-01 AC-1: the login page title reads \"Sign in to your company's Opik\" in English", async () => {
+  it('US-AUTH-01 AC-1: the login page title reads "Sign in to your company\'s Opik" in English', async () => {
     window.localStorage.setItem("opik.enterprise.locale", "en");
     fakeEnterpriseApi(signedOut);
 
