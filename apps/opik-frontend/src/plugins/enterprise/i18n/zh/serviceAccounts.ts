@@ -16,6 +16,18 @@ const serviceAccounts = {
   pending: "待审批",
   active: "已生效",
   withdraw: "撤回申请",
+  dialogTitle: "申请服务账号",
+  name: "名称",
+  namePlaceholder: "例如 support-agent-prod",
+  workspace: "工作区",
+  role: "角色",
+  purpose: "用途说明",
+  purposePlaceholder: "例如：客服机器人运行时读取提示词",
+  roleHelp:
+    "只读：应用只从 Opik 读取，例如拉取提示词。读写：应用还要写入，例如链路数据、评测结果、反馈分数。",
+  reviewNotice: "提交后由平台管理员审批。通过后你可以在这里生成 Key。",
+  cancel: "取消",
+  submit: "提交申请",
   noAccess: "你没有管理本工作区服务账号的权限。",
 };
 

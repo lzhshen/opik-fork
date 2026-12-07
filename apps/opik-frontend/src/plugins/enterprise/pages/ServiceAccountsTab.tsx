@@ -1,14 +1,17 @@
-import React from "react";
+import React, { useState } from "react";
 import dayjs from "dayjs";
 
+import { Button } from "@/ui/button";
 import { Tag } from "@/ui/tag";
 import { ServiceAccount } from "../api";
 import { formatRoleLabel, useLocale, useMessages } from "../i18n";
+import RequestServiceAccountDialog from "./RequestServiceAccountDialog";
 
 const formatLastUsed = (value: string | null) =>
   value ? dayjs(value).format("YYYY-MM-DD HH:mm") : "—";
 
 type ServiceAccountsTabProps = {
+  workspaceName: string;
   /** The workspace's service accounts; null when the person may not manage them. */
   serviceAccounts: ServiceAccount[] | null | undefined;
   isPending: boolean;
@@ -19,11 +22,13 @@ type ServiceAccountsTabProps = {
  * new one needs a platform admin's approval, and the workspace's list.
  */
 const ServiceAccountsTab: React.FC<ServiceAccountsTabProps> = ({
+  workspaceName,
   serviceAccounts,
   isPending,
 }) => {
   const { locale } = useLocale();
   const { serviceAccounts: messages } = useMessages();
+  const [requesting, setRequesting] = useState(false);
 
   if (!isPending && serviceAccounts === null) {
     return (
@@ -57,6 +62,17 @@ const ServiceAccountsTab: React.FC<ServiceAccountsTabProps> = ({
       >
         {messages.approvalNotice}
       </div>
+
+      <div className="mb-3 flex justify-end">
+        <Button type="button" onClick={() => setRequesting(true)}>
+          {messages.request}
+        </Button>
+      </div>
+      <RequestServiceAccountDialog
+        open={requesting}
+        onOpenChange={setRequesting}
+        workspaceName={workspaceName}
+      />
 
       <table className="comet-body-s w-full rounded-md border bg-background">
         <thead>

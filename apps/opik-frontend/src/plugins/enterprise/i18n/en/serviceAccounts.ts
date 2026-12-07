@@ -18,6 +18,19 @@ const serviceAccounts: Record<keyof typeof zh, string> = {
   pending: "Pending approval",
   active: "Active",
   withdraw: "Withdraw",
+  dialogTitle: "Request service account",
+  name: "Name",
+  namePlaceholder: "e.g. support-agent-prod",
+  workspace: "Workspace",
+  role: "Role",
+  purpose: "Purpose",
+  purposePlaceholder: "e.g. the support bot reads prompts at runtime",
+  roleHelp:
+    "Read: the application only reads from Opik, e.g. fetching prompts. Write: it also writes, e.g. traces, evaluation results or feedback scores.",
+  reviewNotice:
+    "A platform admin reviews the request. After approval you can create keys here.",
+  cancel: "Cancel",
+  submit: "Submit request",
   noAccess:
     "You do not have permission to manage this workspace's service accounts.",
 };

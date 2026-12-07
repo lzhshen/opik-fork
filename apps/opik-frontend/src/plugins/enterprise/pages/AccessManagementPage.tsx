@@ -110,6 +110,7 @@ const AccessManagementPage: React.FC = () => {
 
           {tab === "serviceAccounts" ? (
             <ServiceAccountsTab
+              workspaceName={workspaceName}
               serviceAccounts={serviceAccounts}
               isPending={serviceAccountsPending}
             />

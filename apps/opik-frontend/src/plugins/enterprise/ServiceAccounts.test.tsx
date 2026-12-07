@@ -169,3 +169,48 @@ describe("US-SA-01 AC-1: the service accounts tab explains approval and lists th
     );
   });
 });
+
+const openRequestDialog = async () => {
+  await waitFor(() => expect(serviceAccountRows().length).toBeGreaterThan(0));
+  fireEvent.click(screen.getByRole("button", { name: "申请服务账号" }));
+  return screen.findByRole("dialog");
+};
+
+describe("US-SA-01 AC-4: the role is Read or Write only", () => {
+  it("the dialog fixes the workspace and offers 读写 and 只读, 只读 by default", async () => {
+    liNaManagesRd();
+    await openServiceAccounts();
+
+    const dialog = await openRequestDialog();
+
+    expect(
+      within(dialog).getByRole("heading", { name: "申请服务账号" }),
+    ).toBeInTheDocument();
+    const workspace = within(dialog).getByLabelText("工作区");
+    expect(workspace).toHaveValue(RD);
+    expect(workspace).toBeDisabled();
+    const role = within(dialog).getByLabelText("角色");
+    expect(
+      within(role)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["读写", "只读"]);
+    expect(role).toHaveDisplayValue("只读");
+    expect(
+      within(dialog).getByText(
+        "只读：应用只从 Opik 读取，例如拉取提示词。读写：应用还要写入，例如链路数据、评测结果、反馈分数。",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        "提交后由平台管理员审批。通过后你可以在这里生成 Key。",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByPlaceholderText("例如 support-agent-prod"),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByPlaceholderText("例如：客服机器人运行时读取提示词"),
+    ).toBeInTheDocument();
+  });
+});
