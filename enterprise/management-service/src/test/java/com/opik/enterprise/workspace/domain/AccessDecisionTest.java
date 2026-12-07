@@ -125,6 +125,16 @@ class AccessDecisionTest {
                 .outcome()).as("AC-9/AC-10: platform admin").isEqualTo(Decision.Outcome.FORBIDDEN);
     }
 
+    @Test
+    void membershipOnlyRequirementAllowsAnyMemberAndPlatformAdmin() {
+        assertThat(decide(Subject.employee("chen.jing"), Requirement.member(), "cs-chatbot").outcome())
+                .as("AC-8: Annotate member reads traces").isEqualTo(Decision.Outcome.ALLOWED);
+        assertThat(decide(Subject.platformAdmin("zhang.wei"), Requirement.member(), "cs-chatbot").outcome())
+                .isEqualTo(Decision.Outcome.ALLOWED);
+        assertThat(decide(Subject.employee("liu.yang"), Requirement.member(), "cs-chatbot").outcome())
+                .as("not a member").isEqualTo(Decision.Outcome.FORBIDDEN);
+    }
+
     private Decision decide(Subject subject, Requirement requirement, String workspace) {
         return accessDecision.decide(subject, requirement, Optional.of(WORKSPACES.get(workspace)));
     }

@@ -157,6 +157,22 @@ class OpikSessionCallbackTest {
                 .andExpect(status().isForbidden());
     }
 
+    @Test
+    void writeAddressWithoutNamesIsJudgedByTheAddressTable() throws Exception {
+        callback(fixtures.signIn("liu.yang"), RD, "/v1/private/otel/v1/traces", null)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(403))
+                .andExpect(jsonPath("$.workspaceId").doesNotExist());
+        allowedAs(callback(fixtures.signIn("wang.lei"), RD, "/v1/private/otel/v1/traces", null), "wang.lei", RD);
+    }
+
+    @Test
+    void readAddressWithoutNamesIsAllowedToAnyMember() throws Exception {
+        allowedAs(callback(fixtures.signIn("chen.jing"), CS, "/v1/private/traces", null), "chen.jing", CS);
+        callback(fixtures.signIn("liu.yang"), CS, "/v1/private/traces", null)
+                .andExpect(status().isForbidden());
+    }
+
     ResultActions callback(String sessionToken, String workspaceName, String path, List<String> permissions)
             throws Exception {
         Map<String, Object> body = new LinkedHashMap<>();

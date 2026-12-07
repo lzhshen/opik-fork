@@ -34,4 +34,23 @@ class OpikCallbackTranslatorTest {
                 .as("AC-10").isEqualTo(Requirement.unrecognized());
         assertThat(translator.translate(null, List.of())).isEqualTo(Requirement.unrecognized());
     }
+
+    @Test
+    void withoutNamesAWriteAddressNeedsTheNameTheAddressTableMapsItTo() {
+        assertThat(translator.translate("/v1/private/otel/v1/traces", List.of()))
+                .as("AC-7: OTLP ingestion").isEqualTo(Requirement.permissions(Set.of(Permission.TRACE_SPAN_THREAD_LOG)));
+        assertThat(translator.translate("/v1/private/traces/threads/delete", List.of()))
+                .as("a literal segment wins over a path variable")
+                .isEqualTo(Requirement.permissions(Set.of(Permission.TRACE_DELETE)));
+    }
+
+    @Test
+    void withoutNamesAReadAddressNeedsMembershipOnly() {
+        assertThat(translator.translate("/v1/private/traces", List.of()))
+                .as("AC-8: trace list").isEqualTo(Requirement.member());
+        assertThat(translator.translate("/v1/private/traces/0190a1b2-0000-7000-8000-000000000001", List.of()))
+                .as("path variables match any one segment").isEqualTo(Requirement.member());
+        assertThat(translator.translate("/v1/private/traces/", List.of()))
+                .as("a trailing slash is the same address").isEqualTo(Requirement.member());
+    }
 }

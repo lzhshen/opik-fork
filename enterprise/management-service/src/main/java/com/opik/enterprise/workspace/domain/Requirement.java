@@ -10,6 +10,10 @@ public sealed interface Requirement {
         return new Permissions(Set.copyOf(permissions));
     }
 
+    static Requirement member() {
+        return Member.INSTANCE;
+    }
+
     static Requirement unrecognized() {
         return Unrecognized.INSTANCE;
     }
@@ -20,6 +24,11 @@ public sealed interface Requirement {
 
     /** The request could not be recognised (a name outside the catalog, an address outside the address table). */
     enum Unrecognized implements Requirement {
+        INSTANCE
+    }
+
+    /** Being a member of the workspace is enough (Opik's reads that declare no name). */
+    enum Member implements Requirement {
         INSTANCE
     }
 }

@@ -22,13 +22,17 @@ public final class AccessDecision {
         if (!subject.isAuthenticated()) {
             return Decision.unauthenticated();
         }
-        if (!(requirement instanceof Requirement.Permissions needed)) {
+        if (requirement instanceof Requirement.Unrecognized) {
             return Decision.forbidden("Unrecognised request");
         }
         Optional<PermissionSet> granted = workspace.flatMap(target -> permissionsOf(subject, target));
         if (granted.isEmpty()) {
             return Decision.forbidden("No access to this workspace");
         }
+        if (requirement instanceof Requirement.Member) {
+            return Decision.allowed();
+        }
+        Requirement.Permissions needed = (Requirement.Permissions) requirement;
         return granted.get().covers(needed.permissions())
                 ? Decision.allowed()
                 : Decision.forbidden("Missing permission");
