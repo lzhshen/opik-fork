@@ -8,6 +8,12 @@ const adminOverview: Record<keyof typeof zh, string> = {
   attentionTag: "Attention",
   workspacesWithoutManager: "{count} workspace(s) without a manager: {names}",
   nameSeparator: ", ",
+  workspacesCard: "Workspaces",
+  archivedWorkspaces: "{count} archived",
+  usersCard: "Users",
+  activeUsers: "{count} active in last 7 days",
+  serviceAccountsCard: "Service accounts",
+  pendingServiceAccounts: "{count} pending",
   review: "Review",
 };
 

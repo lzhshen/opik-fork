@@ -4,7 +4,11 @@ import { useNavigate } from "@tanstack/react-router";
 
 import { Button } from "@/ui/button";
 import { Tag, TagProps } from "@/ui/tag";
-import { fetchServiceAccountSummary, fetchWorkspaceSummary } from "../api";
+import {
+  fetchServiceAccountSummary,
+  fetchUserSummary,
+  fetchWorkspaceSummary,
+} from "../api";
 import { useMessages } from "../i18n";
 import { ADMIN_SERVICE_ACCOUNTS_PATH, ADMIN_WORKSPACES_PATH } from "../landing";
 import AdminConsolePage from "./AdminConsolePage";
@@ -16,6 +20,27 @@ type ToDo = {
   text: string;
   path: string;
 };
+
+type NumberCardProps = {
+  label: string;
+  value: number | undefined;
+  /** The line under the number, when there is something to add. */
+  note?: string;
+};
+
+const NumberCard: React.FC<NumberCardProps> = ({ label, value, note }) => (
+  <section
+    aria-label={label}
+    className="min-w-40 grow rounded border px-4 py-3"
+  >
+    <div className="comet-body-xs text-muted-slate">{label}</div>
+    <div className="comet-title-l">{value ?? "—"}</div>
+    {note && <div className="comet-body-xs text-muted-slate">{note}</div>}
+  </section>
+);
+
+const count = (template: string, n: number) =>
+  template.replace("{count}", String(n));
 
 /** The admin console's overview (prototype `aOverview()`, US-ADM-01): where a platform admin lands. */
 const AdminOverviewPage: React.FC = () => {
@@ -31,6 +56,11 @@ const AdminOverviewPage: React.FC = () => {
     queryFn: fetchServiceAccountSummary,
     });
 
+  const { data: users } = useQuery({
+    queryKey: ["enterprise", "admin-overview", "users"],
+    queryFn: fetchUserSummary,
+  });
+
   const pending = serviceAccounts?.pendingApprovalCount ?? 0;
   const withoutManager = workspaces?.workspacesWithoutManager ?? [];
   const toDos: ToDo[] = [];
@@ -39,7 +69,7 @@ const AdminOverviewPage: React.FC = () => {
       key: "pending",
       tag: messages.pendingTag,
       tagVariant: "yellow",
-      text: messages.pendingRequests.replace("{count}", String(pending)),
+      text: count(messages.pendingRequests, pending),
       path: ADMIN_SERVICE_ACCOUNTS_PATH,
     });
   }
@@ -48,9 +78,10 @@ const AdminOverviewPage: React.FC = () => {
       key: "without-manager",
       tag: messages.attentionTag,
       tagVariant: "red",
-      text: messages.workspacesWithoutManager
-        .replace("{count}", String(withoutManager.length))
-        .replace("{names}", withoutManager.join(messages.nameSeparator)),
+      text: count(
+        messages.workspacesWithoutManager,
+        withoutManager.length,
+      ).replace("{names}", withoutManager.join(messages.nameSeparator)),
       path: ADMIN_WORKSPACES_PATH,
     });
   }
@@ -87,6 +118,26 @@ const AdminOverviewPage: React.FC = () => {
           ))}
         </ul>
       </section>
+      <div className="flex flex-wrap gap-3">
+        <NumberCard
+          label={messages.workspacesCard}
+          value={workspaces?.activeCount}
+        />
+        <NumberCard
+          label={messages.usersCard}
+          value={users?.totalCount}
+          note={
+            users ? count(messages.activeUsers, users.activeLast7DaysCount) : ""
+          }
+        />
+        <NumberCard
+          label={messages.serviceAccountsCard}
+          value={serviceAccounts?.activeCount}
+          note={
+            pending > 0 ? count(messages.pendingServiceAccounts, pending) : ""
+          }
+        />
+      </div>
     </AdminConsolePage>
   );
 };
