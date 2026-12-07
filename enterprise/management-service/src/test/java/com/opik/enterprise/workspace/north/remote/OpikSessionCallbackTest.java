@@ -2,6 +2,7 @@ package com.opik.enterprise.workspace.north.remote;
 
 import static com.opik.enterprise.workspace.north.remote.AccessFixtures.CS;
 import static com.opik.enterprise.workspace.north.remote.AccessFixtures.RD;
+import static com.opik.enterprise.workspace.north.remote.AccessFixtures.RISK;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -101,6 +102,15 @@ class OpikSessionCallbackTest {
         callback(liNa, CS, "/v1/private/llm-provider-key", List.of("ai_provider_update"))
                 .andExpect(status().isForbidden());
         allowedAs(callback(liNa, RD, "/v1/private/llm-provider-key", List.of("ai_provider_update")), "li.na", RD);
+    }
+
+    @Test
+    void platformAdminCountsAsManageInAnyUnarchivedWorkspace() throws Exception {
+        allowedAs(callback(fixtures.signIn("zhang.wei"), RISK, "/v1/private/workspaces/configurations",
+                List.of("workspace_settings_configure")), "zhang.wei", RISK);
+        callback(fixtures.signIn("zhao.min"), RISK, "/v1/private/workspaces/configurations",
+                List.of("workspace_settings_configure"))
+                .andExpect(status().isForbidden());
     }
 
     ResultActions callback(String sessionToken, String workspaceName, String path, List<String> permissions)

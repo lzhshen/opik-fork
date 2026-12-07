@@ -24,7 +24,7 @@ public final class AccessDecision {
         }
         Optional<PermissionSet> granted = workspace.flatMap(target -> permissionsOf(subject, target));
         if (granted.isEmpty()) {
-            return Decision.forbidden("Not a member of this workspace");
+            return Decision.forbidden("No access to this workspace");
         }
         Requirement.Permissions needed = (Requirement.Permissions) requirement;
         return granted.get().covers(needed.permissions())
@@ -32,8 +32,18 @@ public final class AccessDecision {
                 : Decision.forbidden("Missing permission");
     }
 
-    /** What this subject may do in this workspace; empty when they have no access to it at all. */
+    /**
+     * What this subject may do in this workspace; empty when they have no access to it at all. A platform admin
+     * borrows Manage's permissions in every unarchived workspace without being a member; an archived workspace is
+     * closed to everyone.
+     */
     public Optional<PermissionSet> permissionsOf(Subject subject, Workspace workspace) {
+        if (!workspace.isUsable()) {
+            return Optional.empty();
+        }
+        if (subject.countsAsManager()) {
+            return roles.findById(Role.MANAGE_ID).map(Role::permissions);
+        }
         return workspace.roleOf(subject.account())
                 .flatMap(roles::findById)
                 .map(Role::permissions);

@@ -85,6 +85,38 @@ class AccessDecisionTest {
                 .isEqualTo(Decision.Outcome.ALLOWED);
     }
 
+    @Test
+    void platformAdminCountsAsManageInAnyUnarchivedWorkspace() {
+        Requirement configureWorkspace = Requirement.permissions(Set.of(Permission.WORKSPACE_SETTINGS_CONFIGURE));
+
+        assertThat(decide(Subject.platformAdmin("zhang.wei"), configureWorkspace, "risk-llm-eval").outcome())
+                .as("AC-5: zhang.wei is not a member of risk-llm-eval")
+                .isEqualTo(Decision.Outcome.ALLOWED);
+        assertThat(decide(Subject.employee("zhao.min"), configureWorkspace, "risk-llm-eval").outcome())
+                .as("an employee who is not a member")
+                .isEqualTo(Decision.Outcome.FORBIDDEN);
+    }
+
+    @Test
+    void archivedWorkspaceIsRefusedToEveryone() {
+        Workspace archived = workspace("rd-agent-platform", WorkspaceStatus.ARCHIVED,
+                new Membership("li.na", Role.MANAGE_ID));
+        Requirement viewProjects = Requirement.permissions(Set.of(Permission.PROJECT_DATA_VIEW));
+
+        assertThat(accessDecision.decide(Subject.platformAdmin("zhang.wei"), viewProjects, Optional.of(archived))
+                .outcome()).isEqualTo(Decision.Outcome.FORBIDDEN);
+        assertThat(accessDecision.decide(Subject.employee("li.na"), viewProjects, Optional.of(archived))
+                .outcome()).isEqualTo(Decision.Outcome.FORBIDDEN);
+    }
+
+    @Test
+    void workspaceThatDoesNotExistIsRefused() {
+        Requirement viewProjects = Requirement.permissions(Set.of(Permission.PROJECT_DATA_VIEW));
+
+        assertThat(accessDecision.decide(Subject.platformAdmin("zhang.wei"), viewProjects, Optional.empty())
+                .outcome()).isEqualTo(Decision.Outcome.FORBIDDEN);
+    }
+
     private Decision decide(Subject subject, Requirement requirement, String workspace) {
         return accessDecision.decide(subject, requirement, Optional.of(WORKSPACES.get(workspace)));
     }
