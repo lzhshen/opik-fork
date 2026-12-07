@@ -97,6 +97,32 @@ describe("enterprise user menu", () => {
     },
   );
 
+  it.each([
+    ["zh", "退出登录", 204],
+    ["en", "Log out", 204],
+    ["zh", "退出登录", 401],
+  ] as const)(
+    "US-AUTH-01 AC-5: %s menu item %s signs out and goes back to the login page (server answers %i)",
+    async (locale, label, status) => {
+      const fetchSpy = fakeEnterpriseApi({
+        "/enterprise-api/auth/me": { status: 200, body: LI_NA },
+        "/enterprise-api/auth/sign-out": { status },
+      });
+      const onSignedOut = vi.fn();
+      render(<UserMenu locale={locale} onSignedOut={onSignedOut} />);
+
+      await openMenu();
+      fireEvent.click(await screen.findByRole("menuitem", { name: label }));
+
+      await vi.waitFor(() => expect(onSignedOut).toHaveBeenCalledTimes(1));
+      const signOut = fetchSpy.mock.calls.find(([input]) =>
+        String(input).endsWith("/sign-out"),
+      );
+      expect(signOut?.[0]).toBe("/enterprise-api/auth/sign-out");
+      expect(signOut?.[1]?.method).toBe("POST");
+    },
+  );
+
   it("renders nothing without a session", async () => {
     const fetchSpy = fakeEnterpriseApi({
       "/enterprise-api/auth/me": { status: 401 },

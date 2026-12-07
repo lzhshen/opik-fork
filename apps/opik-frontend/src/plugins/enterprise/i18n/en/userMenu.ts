@@ -6,6 +6,7 @@ const userMenu: Record<keyof typeof zh, string> = {
   product: "Opik",
   platformAdmin: "Platform Admin",
   member: "Member",
+  signOut: "Log out",
 };
 
 export default userMenu;

@@ -44,3 +44,8 @@ export const signInAsBuiltInAdmin = async (
   if (response.ok) return "signed-in";
   return response.status === 401 ? "bad-credentials" : "unavailable";
 };
+
+/** Ends the session server-side; a session that already ended answers 401, which leaves the person signed out too. */
+export const signOut = async (): Promise<void> => {
+  await send("/enterprise-api/auth/sign-out", { method: "POST" });
+};
