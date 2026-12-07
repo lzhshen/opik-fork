@@ -14,7 +14,13 @@ import java.util.Set;
  */
 final class OpikCallbackTranslator {
 
+    private final OpikAddressTable addressTable = OpikAddressTable.baseline();
+
     Requirement translate(String path, List<String> requiredPermissions) {
+        if (requiredPermissions.isEmpty()) {
+            return path == null ? Requirement.unrecognized()
+                    : addressTable.requirementFor(path).orElse(Requirement.unrecognized());
+        }
         Set<Permission> needed = EnumSet.noneOf(Permission.class);
         for (String name : requiredPermissions) {
             Optional<Permission> permission = Permission.named(name);

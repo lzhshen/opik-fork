@@ -27,4 +27,11 @@ class OpikCallbackTranslatorTest {
         assertThat(translator.translate("/v1/private/projects", List.of("project_data_view", "made_up_permission")))
                 .as("one unknown name among known ones").isEqualTo(Requirement.unrecognized());
     }
+
+    @Test
+    void withoutNamesAnAddressOutsideTheAddressTableIsUnrecognised() {
+        assertThat(translator.translate("/v1/private/not-an-opik-endpoint", List.of()))
+                .as("AC-10").isEqualTo(Requirement.unrecognized());
+        assertThat(translator.translate(null, List.of())).isEqualTo(Requirement.unrecognized());
+    }
 }

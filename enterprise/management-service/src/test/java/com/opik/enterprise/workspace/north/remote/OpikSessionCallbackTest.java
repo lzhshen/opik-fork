@@ -144,6 +144,19 @@ class OpikSessionCallbackTest {
         allowedAs(callback(session, RD, "/v1/private/projects", List.of("project_data_view")), account, RD);
     }
 
+    @ParameterizedTest(name = "AC-10: address outside the address table refused to {0}")
+    @CsvSource({"li.na", "zhang.wei"})
+    void addressOutsideTheAddressTableIsRefusedEvenToManageAndPlatformAdmin(String account) throws Exception {
+        String session = fixtures.signIn(account);
+
+        callback(session, RD, "/v1/private/not-an-opik-endpoint", null)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(403))
+                .andExpect(jsonPath("$.user").doesNotExist());
+        callback(session, RD, "/v1/private/not-an-opik-endpoint", List.of())
+                .andExpect(status().isForbidden());
+    }
+
     ResultActions callback(String sessionToken, String workspaceName, String path, List<String> permissions)
             throws Exception {
         Map<String, Object> body = new LinkedHashMap<>();
