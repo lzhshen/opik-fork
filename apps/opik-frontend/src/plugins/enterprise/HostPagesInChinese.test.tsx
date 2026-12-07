@@ -84,3 +84,22 @@ describe("EN-06 AC-1: Opik's own menu and titles are Chinese in the Chinese UI",
     ).toBeInTheDocument();
   });
 });
+
+describe("EN-06 AC-2: buttons and column headers on Opik's own pages are Chinese", () => {
+  it("王磊 opening 项目 sees the button 新建项目 and the headers 名称 and 最近更新", async () => {
+    await openInBrowser(`/${RD}/projects`);
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "项目" }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: "新建项目" }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole("columnheader", { name: /名称/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("columnheader", { name: /最近更新/ }),
+    ).toBeInTheDocument();
+  });
+});
