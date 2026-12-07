@@ -9,9 +9,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -23,9 +23,9 @@ import org.springframework.test.context.DynamicPropertySource;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ExtendWith(OutputCaptureExtension.class)
 class NoReportingTest {
-    static final OtlpReceiver OPIK = TraceReportingTest.start();
-
     @LocalServerPort int port;
+
+    @Autowired Telemetry telemetry;
 
     /** Key、工作区和项目都配了，唯独没有接收地址。 */
     @DynamicPropertySource
@@ -38,20 +38,15 @@ class NoReportingTest {
         registry.add("chat.opik.project-name", () -> "agent-chat");
     }
 
-    @AfterAll
-    static void stop() {
-        OPIK.close();
-    }
-
     @Test
     void withoutAnEndpointTheChatAnswersAndNothingIsReported(CapturedOutput log) throws Exception {
         String session = "s" + UUID.randomUUID().toString().substring(0, 8);
 
         String reply = new ChatClient(port).send(session, "退货政策是什么？");
-        Thread.sleep(2_000); // 比批量上报的间隔（1 秒）长，确认确实没有上报
 
         assertThat(reply).contains("退货");
-        assertThat(OPIK.exports()).isEmpty();
+        assertThat(telemetry.enabled()).as("没有接收地址就不建导出器").isFalse();
+        assertThat(telemetry.middlewares()).as("对话不挂追踪中间件").isEmpty();
         assertThat(log.getAll()).contains("未配置 Opik 的 OTLP 接收地址，不上报链路数据");
         assertThat(log.getAll()).doesNotContain("上报被拒").doesNotContain("上报失败").doesNotContain(TraceReportingTest.KEY);
     }
