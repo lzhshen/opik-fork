@@ -2,6 +2,7 @@ package com.opik.enterprise.workspace.north.remote;
 
 import static com.opik.enterprise.workspace.north.remote.AccessFixtures.CS;
 import static com.opik.enterprise.workspace.north.remote.AccessFixtures.RD;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -17,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -122,6 +124,41 @@ class OpikApiKeyCallbackTest {
                 : callback(ciRegressionKey, RD, "/v1/private/any", permission);
 
         refused(result, 403);
+    }
+
+    @Test
+    void ac2AReadOnlyKeyThatJustReadIsStillRefusedTheWriteRightAfter() throws Exception {
+        allowedAs(callback(supportAgentKey, RD, "/v1/private/projects", "project_data_view"), "support-agent-prod", RD);
+
+        refused(callback(supportAgentKey, RD, OTLP_TRACES), 403);
+    }
+
+    @Test
+    void ac3ADeletedKeyIsRefusedAtOnceWhileTheAccountsOtherKeyStillWorks() throws Exception {
+        allowedAs(callback(ciRegressionKey, RD, "/v1/private/any", "experiment_create"), "ci-regression-eval", RD);
+        String keyId = jdbc.queryForObject("SELECT id FROM service_account_api_key WHERE secret_hash = SHA2(?, 256)",
+                String.class, ciRegressionKey);
+
+        mockMvc.perform(delete("/enterprise-api/workspaces/{name}/service-accounts/{id}/keys/{keyId}", RD,
+                ciRegressionId, keyId).cookie(new Cookie("sessionToken", liNa)))
+                .andExpect(status().is2xxSuccessful());
+
+        refused(callback(ciRegressionKey, RD, "/v1/private/any", "experiment_create"), 401);
+        allowedAs(callback(ciRegressionOtherKey, RD, "/v1/private/any", "experiment_create"), "ci-regression-eval",
+                RD);
+    }
+
+    @ParameterizedTest(name = "AC-4: {0} is answered 401")
+    @CsvSource(value = {"a made-up key, opik_sa_0123456789abcdef0123456789abcdef", "a blank key, '   '",
+            "no key at all, NULL"}, nullValues = "NULL")
+    void ac4AKeyThatIsNotOneIsUnauthenticated(String situation, String key) throws Exception {
+        refused(callback(key, RD, "/v1/private/projects", "project_data_view"), 401);
+    }
+
+    @Test
+    void ac6WhatTheKeyWritesIsRecordedUnderTheServiceAccountsName() throws Exception {
+        allowedAs(callback(ciRegressionKey, RD, "/v1/private/experiments", "experiment_create"), "ci-regression-eval",
+                RD);
     }
 
     void allowedAs(ResultActions result, String account, String workspaceName) throws Exception {
