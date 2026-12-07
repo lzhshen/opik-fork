@@ -32,6 +32,9 @@ public interface WorkspaceRepository {
      */
     void saveMember(String workspaceId, Membership member);
 
+    /** Ends one person's membership of a workspace; nothing they created and nothing about them is deleted. */
+    void removeMember(String workspaceId, String account);
+
     /** Every workspace that is not archived, oldest first (ties by name). */
     List<WorkspaceName> findUsableNames();
 

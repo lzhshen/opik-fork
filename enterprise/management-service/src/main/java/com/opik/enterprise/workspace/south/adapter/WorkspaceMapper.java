@@ -3,6 +3,7 @@ package com.opik.enterprise.workspace.south.adapter;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -51,6 +52,9 @@ interface WorkspaceMapper {
             + " ON DUPLICATE KEY UPDATE role_id = VALUES(role_id)")
     void upsertMember(@Param("workspaceId") String workspaceId, @Param("account") String account,
             @Param("roleId") String roleId, @Param("joinedAt") Instant joinedAt);
+
+    @Delete("DELETE FROM workspace_member WHERE workspace_id = #{workspaceId} AND account = #{account}")
+    void deleteMember(@Param("workspaceId") String workspaceId, @Param("account") String account);
 
     record WorkspaceRow(String id, String name, String status, Instant createdAt) {
     }

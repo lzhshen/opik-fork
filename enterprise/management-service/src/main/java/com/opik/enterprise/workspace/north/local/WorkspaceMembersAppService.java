@@ -8,6 +8,8 @@ import com.opik.enterprise.workspace.domain.role.UnknownRoleException;
 import com.opik.enterprise.workspace.domain.workspace.Candidate;
 import com.opik.enterprise.workspace.domain.workspace.Membership;
 import com.opik.enterprise.workspace.domain.workspace.Workspace;
+import com.opik.enterprise.workspace.pl.MemberRemoved;
+import com.opik.enterprise.workspace.pl.MemberRoleChanged;
 import com.opik.enterprise.workspace.pl.MembersAdded;
 import com.opik.enterprise.workspace.pl.MyPermissions;
 import com.opik.enterprise.workspace.pl.WorkspaceMember;
@@ -31,7 +33,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * {@code listMembers} and {@code getMyPermissions} (US-MEM-01): who can reach a workspace, and what I may do there;
  * {@code addMembers} (US-MEM-02): putting people from the employee directory into it; {@code getWorkspaceSummary}
- * (US-OVW-01): what any member sees about it on the overview.
+ * (US-OVW-01): what any member sees about it on the overview; {@code changeMemberRole} and {@code removeMember}
+ * (US-MEM-03): changing what a member may do here, or taking them out.
  */
 @Service
 public class WorkspaceMembersAppService {
@@ -99,6 +102,48 @@ public class WorkspaceMembersAppService {
                     subject.account(), now));
             Map<String, MemberProfile> known = profiles.of(addedAccounts);
             return added.stream().map(membership -> toMember(membership, known.get(membership.account()))).toList();
+        });
+    }
+
+    /**
+     * {@code changeMemberRole}: whoever holds {@code member_manage} here gives the member another role, effective on
+     * their next request. {@link MemberRoleChanged} is published in the same transaction. Returns the changed member.
+     *
+     * @throws UnknownRoleException when no role has this id
+     * @throws com.opik.enterprise.workspace.domain.workspace.MemberNotFoundException and the other refusals of
+     *         {@link Workspace#changeMemberRole}; a refusal changes nothing
+     */
+    @Transactional
+    public Guarded<WorkspaceMember> changeMemberRole(String sessionToken, String workspaceName, String account,
+            String roleId) {
+        return gate.inWorkspace(sessionToken, workspaceName, MANAGE_MEMBERS, (subject, workspace) -> {
+            Role role = Optional.ofNullable(roleId).flatMap(roles::findById)
+                    .orElseThrow(() -> new UnknownRoleException(roleId));
+            Optional<String> previousRoleId = workspace.roleOf(account);
+            Membership changed = workspace.changeMemberRole(subject.account(), subject.countsAsManager(), account,
+                    role.id());
+            workspaces.saveMember(workspace.id(), changed);
+            events.publishEvent(new MemberRoleChanged(workspace.id(), workspace.name().value(), account,
+                    previousRoleId.orElseThrow(), role.id(), subject.account(), clock.instant()));
+            return toMember(changed, profiles.of(List.of(account)).get(account));
+        });
+    }
+
+    /**
+     * {@code removeMember}: whoever holds {@code member_manage} here takes the member out; they lose access on their
+     * next request, and what they created stays. {@link MemberRemoved} is published in the same transaction.
+     *
+     * @throws com.opik.enterprise.workspace.domain.workspace.MemberNotFoundException and the other refusals of
+     *         {@link Workspace#removeMember}; a refusal changes nothing
+     */
+    @Transactional
+    public Guarded<Void> removeMember(String sessionToken, String workspaceName, String account) {
+        return gate.inWorkspace(sessionToken, workspaceName, MANAGE_MEMBERS, (subject, workspace) -> {
+            workspace.removeMember(subject.account(), subject.countsAsManager(), account);
+            workspaces.removeMember(workspace.id(), account);
+            events.publishEvent(new MemberRemoved(workspace.id(), workspace.name().value(), account,
+                    subject.account(), clock.instant()));
+            return null;
         });
     }
 

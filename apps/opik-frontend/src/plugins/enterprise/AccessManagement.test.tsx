@@ -122,7 +122,7 @@ describe("US-MEM-01 AC-1: a manager sees access management and the member list",
     expect(within(liuYang).getByText("2026-11-12")).toBeInTheDocument();
     expect(
       screen.getAllByRole("columnheader").map((cell) => cell.textContent),
-    ).toEqual(["姓名 / 账号", "部门", "加入时间", "工作区角色"]);
+    ).toEqual(["姓名 / 账号", "部门", "加入时间", "工作区角色", ""]);
   });
 });
 
@@ -261,7 +261,13 @@ describe("US-MEM-01: access management in English (rule 8)", () => {
     await waitFor(() => expect(memberRows()).toHaveLength(4));
     expect(
       screen.getAllByRole("columnheader").map((cell) => cell.textContent),
-    ).toEqual(["Name / Username", "Department", "Joined", "Workspace role"]);
+    ).toEqual([
+      "Name / Username",
+      "Department",
+      "Joined",
+      "Workspace role",
+      "",
+    ]);
     const rows = screen.getAllByRole("row").slice(1);
     expect(within(rows[0]).getByText("You")).toBeInTheDocument();
     expect(within(rows[0]).getByText("Manage")).toBeInTheDocument();
