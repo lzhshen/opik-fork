@@ -217,19 +217,14 @@ describe("US-OVW-01 AC-2: project list", () => {
 
 describe("US-OVW-01 AC-3: only the first 5 of more projects", () => {
   it("a workspace with 7 projects is titled 项目 (7) and lists 5 rows", async () => {
-    // Opik answers a page of at most `size` projects and the total: the page asks for 5.
+    // Opik answers all 7 projects here: only 5 rows may still be shown.
     const seven = Array.from({ length: 7 }, (_, index) => ({
       id: `p-${index + 1}`,
       name: `project-${index + 1}`,
       last_updated_at: "2026-12-01T08:00:00Z",
       traces: index,
     }));
-    restoreOpik();
-    restoreOpik = fakeOpikBackend(opikRequests, undefined, (url) =>
-      url.endsWith("/projects/")
-        ? { content: seven.slice(0, 5), total: 7, page: 1, size: 5 }
-        : undefined,
-    );
+    opikHas(seven);
     signedIn(LIU_YANG, RD, "Read", RD_SUMMARY);
     await openInBrowser(`/${RD}/overview`);
 
@@ -237,6 +232,9 @@ describe("US-OVW-01 AC-3: only the first 5 of more projects", () => {
     await waitFor(() =>
       expect(within(section).getAllByRole("row").slice(1)).toHaveLength(5),
     );
+    expect(within(section).getByText("project-5")).toBeInTheDocument();
+    expect(within(section).queryByText("project-6")).not.toBeInTheDocument();
+    expect(within(section).queryByText("project-7")).not.toBeInTheDocument();
     expect(card("项目数")).toBe("7");
   });
 });
