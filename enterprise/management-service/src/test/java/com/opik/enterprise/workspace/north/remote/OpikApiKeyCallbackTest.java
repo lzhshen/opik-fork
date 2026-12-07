@@ -2,7 +2,9 @@ package com.opik.enterprise.workspace.north.remote;
 
 import static com.opik.enterprise.workspace.north.remote.AccessFixtures.CS;
 import static com.opik.enterprise.workspace.north.remote.AccessFixtures.RD;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -13,6 +15,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opik.enterprise.MySqlTestcontainer;
 import com.opik.enterprise.identity.north.local.IdentityAppService;
 import jakarta.servlet.http.Cookie;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -159,6 +163,66 @@ class OpikApiKeyCallbackTest {
     void ac6WhatTheKeyWritesIsRecordedUnderTheServiceAccountsName() throws Exception {
         allowedAs(callback(ciRegressionKey, RD, "/v1/private/experiments", "experiment_create"), "ci-regression-eval",
                 RD);
+    }
+
+    @Test
+    void ac7AnAllowedCallShowsAsTheServiceAccountsLastUseInTheList() throws Exception {
+        assertThat(lastUsedAt("support-agent-prod")).as("never used yet").isNull();
+        Instant before = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+
+        allowedAs(callback(supportAgentKey, RD, "/v1/private/prompts", "prompt_view"), "support-agent-prod", RD);
+
+        assertThat(lastUsedAt("support-agent-prod")).isNotNull()
+                .isBetween(before, Instant.now().plusSeconds(1));
+        assertThat(lastUsedAt("ci-regression-eval")).as("another account's keys are untouched").isNull();
+    }
+
+    @Test
+    void ac7TheLastUseIsRewrittenAtMostOnceAMinute() throws Exception {
+        callback(supportAgentKey, RD, "/v1/private/prompts", "prompt_view").andExpect(status().isOk());
+        Instant first = lastUsedAt("support-agent-prod");
+
+        callback(supportAgentKey, RD, "/v1/private/prompts", "prompt_view").andExpect(status().isOk());
+        assertThat(lastUsedAt("support-agent-prod")).as("again within the minute").isEqualTo(first);
+
+        jdbc.update("UPDATE service_account_api_key SET last_used_at = last_used_at - INTERVAL 2 MINUTE"
+                + " WHERE service_account_id = ?", supportAgentId);
+        Instant twoMinutesAgo = lastUsedAt("support-agent-prod");
+        callback(supportAgentKey, RD, "/v1/private/prompts", "prompt_view").andExpect(status().isOk());
+        assertThat(lastUsedAt("support-agent-prod")).as("more than a minute later").isAfter(twoMinutesAgo);
+    }
+
+    @Test
+    void ac5RefusedCallsChangeNothingNotEvenTheLastUse() throws Exception {
+        List<Map<String, Object>> before = keysTable();
+
+        refused(callback(supportAgentKey, RD, OTLP_TRACES), 403);
+        refused(callback(supportAgentKey, RD, "/v1/private/prompts", "prompt_create"), 403);
+        refused(callback(ciRegressionKey, CS, "/v1/private/projects", "project_data_view"), 403);
+        refused(callback("opik_sa_0123456789abcdef0123456789abcdef", RD, OTLP_TRACES), 401);
+
+        assertThat(keysTable()).isEqualTo(before);
+        assertThat(lastUsedAt("support-agent-prod")).isNull();
+        assertThat(lastUsedAt("ci-regression-eval")).isNull();
+    }
+
+    /** The "last used" column li.na sees in the workspace's service account list. */
+    private Instant lastUsedAt(String serviceAccount) throws Exception {
+        JsonNode listed = body(mockMvc.perform(get("/enterprise-api/workspaces/{name}/service-accounts", RD)
+                .cookie(new Cookie("sessionToken", liNa))).andExpect(status().isOk()));
+        for (JsonNode row : listed) {
+            if (row.get("name").asText().equals(serviceAccount)) {
+                JsonNode lastUsed = row.get("lastUsedAt");
+                return lastUsed == null || lastUsed.isNull() ? null : Instant.parse(lastUsed.asText());
+            }
+        }
+        throw new AssertionError(serviceAccount + " is not listed");
+    }
+
+    private List<Map<String, Object>> keysTable() {
+        return jdbc.queryForList("SELECT a.id, a.status, k.id AS key_id, k.secret_hash, k.last_used_at"
+                + " FROM service_account a LEFT JOIN service_account_api_key k ON k.service_account_id = a.id"
+                + " ORDER BY a.id, k.id");
     }
 
     void allowedAs(ResultActions result, String account, String workspaceName) throws Exception {

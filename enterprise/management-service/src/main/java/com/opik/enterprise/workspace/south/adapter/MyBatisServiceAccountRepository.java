@@ -7,6 +7,7 @@ import com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccountStatus;
 import com.opik.enterprise.workspace.south.port.ServiceAccountNameTakenException;
 import com.opik.enterprise.workspace.south.port.ServiceAccountNotFoundException;
 import com.opik.enterprise.workspace.south.port.ServiceAccountRepository;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.dao.DuplicateKeyException;
@@ -75,6 +76,11 @@ class MyBatisServiceAccountRepository implements ServiceAccountRepository {
     public void addKey(ServiceAccount serviceAccount, ApiKey key) {
         mapper.insertKey(serviceAccount.id(), new ServiceAccountMapper.ApiKeyRow(key.id(), key.prefix(),
                 key.secretHash(), key.createdAt(), key.lastUsedAt()));
+    }
+
+    @Override
+    public void recordKeyUsed(String keyId, Instant usedAt, Instant notAfter) {
+        mapper.updateKeyLastUsed(keyId, usedAt, notAfter);
     }
 
     @Override

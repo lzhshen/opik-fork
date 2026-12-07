@@ -13,7 +13,12 @@ import com.opik.enterprise.workspace.south.port.RoleRepository;
 import com.opik.enterprise.workspace.south.port.ServiceAccountRepository;
 import com.opik.enterprise.workspace.south.port.SessionResolver;
 import com.opik.enterprise.workspace.south.port.WorkspaceRepository;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,17 +26,23 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AccessAppService {
 
+    private static final Logger log = LoggerFactory.getLogger(AccessAppService.class);
+    /** "Last used" is kept to the minute (design §3.2.3), so a key's use is written at most once a minute. */
+    private static final Duration LAST_USED_PRECISION = Duration.ofMinutes(1);
+
     private final SessionResolver sessions;
     private final WorkspaceRepository workspaces;
     private final ServiceAccountRepository serviceAccounts;
     private final AccessDecision accessDecision;
+    private final Clock clock;
 
     AccessAppService(SessionResolver sessions, WorkspaceRepository workspaces, ServiceAccountRepository serviceAccounts,
-            RoleRepository roles) {
+            RoleRepository roles, Clock clock) {
         this.sessions = sessions;
         this.workspaces = workspaces;
         this.serviceAccounts = serviceAccounts;
         this.accessDecision = new AccessDecision(roles);
+        this.clock = clock;
     }
 
     /** Opik's session callback: may the holder of this session make a request needing this, in this workspace. */
@@ -47,10 +58,24 @@ public class AccessAppService {
     public CallbackAuthorization authorizeApiKey(String secret, String workspaceName, Requirement requirement) {
         Optional<ServiceAccount> holder = secret == null || secret.isBlank()
                 ? Optional.empty()
-                : serviceAccounts.findByKeyDigest(ApiKey.digestOf(secret))
-                        .filter(serviceAccount -> serviceAccount.keyFor(secret).isPresent());
-        return authorize(holder.map(Subject::serviceAccount).orElse(Subject.unauthenticated()), workspaceName,
-                requirement);
+                : serviceAccounts.findByKeyDigest(ApiKey.digestOf(secret));
+        Optional<ApiKey> key = holder.flatMap(serviceAccount -> serviceAccount.keyFor(secret));
+        Subject subject = key.isPresent() ? Subject.serviceAccount(holder.get()) : Subject.unauthenticated();
+        CallbackAuthorization authorization = authorize(subject, workspaceName, requirement);
+        if (authorization.outcome() == CallbackAuthorization.Outcome.ALLOWED) {
+            recordUse(key.get());
+        }
+        return authorization;
+    }
+
+    /** Only a statistic: failing to write it is logged and never holds up the application's call. */
+    private void recordUse(ApiKey key) {
+        Instant now = clock.instant();
+        try {
+            serviceAccounts.recordKeyUsed(key.id(), now, now.minus(LAST_USED_PRECISION));
+        } catch (RuntimeException e) {
+            log.warn("Could not record the last use of key {}", key.prefix(), e);
+        }
     }
 
     private CallbackAuthorization authorize(Subject subject, String workspaceName, Requirement requirement) {

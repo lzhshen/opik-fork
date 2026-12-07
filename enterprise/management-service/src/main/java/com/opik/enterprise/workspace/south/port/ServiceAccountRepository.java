@@ -2,6 +2,7 @@ package com.opik.enterprise.workspace.south.port;
 
 import com.opik.enterprise.workspace.domain.serviceaccount.ApiKey;
 import com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccount;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -42,6 +43,12 @@ public interface ServiceAccountRepository {
 
     /** Stores a key just issued to a service account already kept: its prefix and digest, never its secret. */
     void addKey(ServiceAccount serviceAccount, ApiKey key);
+
+    /**
+     * Records that a key was just used, only this one column and only when its last use is unknown or older than
+     * {@code notAfter}: rewritten at most once a minute even though Opik calls back on every request.
+     */
+    void recordKeyUsed(String keyId, Instant usedAt, Instant notAfter);
 
     /** Forgets one key of a service account. */
     void removeKey(ServiceAccount serviceAccount, ApiKey key);
