@@ -30,10 +30,13 @@ const readStoredLocale = (): Locale => {
 
 type LocaleState = {
   locale: Locale;
+  toggleLocale: () => void;
 };
 
-const useLocaleStore = create<LocaleState>(() => ({
+const useLocaleStore = create<LocaleState>((set) => ({
   locale: readStoredLocale(),
+  toggleLocale: () =>
+    set(({ locale }) => ({ locale: locale === "zh" ? "en" : "zh" })),
 }));
 
 export const useLocale = () => useLocaleStore();
