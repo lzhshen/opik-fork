@@ -25,6 +25,9 @@ public final class AccessDecision {
         if (requirement instanceof Requirement.Unrecognized) {
             return Decision.forbidden("Unrecognised request");
         }
+        if (requirement instanceof Requirement.PlatformAdmin) {
+            return subject.countsAsManager() ? Decision.allowed() : Decision.forbidden("Platform admins only");
+        }
         Optional<PermissionSet> granted = workspace.flatMap(target -> permissionsOf(subject, target));
         if (granted.isEmpty()) {
             return Decision.forbidden("No access to this workspace");

@@ -96,3 +96,75 @@ export const fetchMyPermissions = async (
   );
   return response.ok ? ((await response.json()) as WorkspaceAccess) : null;
 };
+
+export type WorkspaceStatus = "ACTIVE" | "ARCHIVED";
+
+/** One row of the admin console's workspace list (platform admins only). */
+export type WorkspaceSummary = {
+  name: string;
+  status: WorkspaceStatus;
+  managers: { account: string; name: string }[];
+  memberCount: number;
+  serviceAccountCount: number;
+  createdAt: string;
+};
+
+/** Every workspace, archived ones last; null when the list cannot be had. */
+export const fetchWorkspaces = async (): Promise<WorkspaceSummary[] | null> => {
+  const response = await send("/enterprise-api/workspaces");
+  return response.ok ? ((await response.json()) as WorkspaceSummary[]) : null;
+};
+
+export type CreateWorkspaceRefusal =
+  | "invalid-name"
+  | "name-taken"
+  | "first-manager-not-admissible"
+  | "directory-unavailable"
+  | "failed";
+
+export type CreateWorkspaceOutcome =
+  | { created: WorkspaceSummary }
+  | { refused: CreateWorkspaceRefusal };
+
+const REFUSALS: Record<string, CreateWorkspaceRefusal> = {
+  INVALID_WORKSPACE_NAME: "invalid-name",
+  WORKSPACE_NAME_TAKEN: "name-taken",
+  FIRST_MANAGER_NOT_ADMISSIBLE: "first-manager-not-admissible",
+  DIRECTORY_UNAVAILABLE: "directory-unavailable",
+};
+
+/** Creates a workspace, with its first manager when one is picked. */
+export const createWorkspace = async (
+  name: string,
+  firstManagerAccount?: string,
+): Promise<CreateWorkspaceOutcome> => {
+  const response = await send("/enterprise-api/workspaces", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name, firstManagerAccount }),
+  });
+  if (response.ok) {
+    return { created: (await response.json()) as WorkspaceSummary };
+  }
+  const error = (await response.json().catch(() => null)) as {
+    code?: string;
+  } | null;
+  return { refused: REFUSALS[error?.code ?? ""] ?? "failed" };
+};
+
+export type Employee = { account: string; name: string; department: string };
+
+/**
+ * Employees who can be put into a workspace (platform admins left out), by name, account or department; "unavailable"
+ * when the employee directory cannot be reached, which is not the same as nobody found.
+ */
+export const searchAdmissibleEmployees = async (
+  keyword: string,
+): Promise<Employee[] | "unavailable"> => {
+  const query = new URLSearchParams({
+    q: keyword,
+    excludePlatformAdmins: "true",
+  });
+  const response = await send(`/enterprise-api/directory/employees?${query}`);
+  return response.ok ? ((await response.json()) as Employee[]) : "unavailable";
+};

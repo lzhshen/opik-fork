@@ -19,6 +19,7 @@ import { PermissionsProvider } from "@/contexts/PermissionsContext";
 import useAppStore from "@/store/AppStore";
 import usePluginsStore from "@/store/PluginsStore";
 import { DEFAULT_PERMISSIONS } from "@/types/permissions";
+import { Toaster } from "@/ui/toaster";
 import { TooltipProvider } from "@/ui/tooltip";
 import TopBar from "@/v2/layout/TopBar/TopBar";
 import SideBar from "@/v2/layout/SideBar/SideBar";
@@ -35,30 +36,35 @@ export type OpikRequest = { url: string; workspace: string | undefined };
 
 /**
  * Opik's backend at its HTTP transport: every request through Opik's axios instance is recorded with the workspace
- * it was sent for and answered with `answer()`: for 200, what `bodyFor(url)` gives, else an empty page. Returns the
- * restore function.
+ * it was sent for and answered with `answer()`: for 200, what `bodyForOrTotals(url)` gives (when a function) or an
+ * empty page whose `total` is `bodyForOrTotals[workspace]` when given (e.g. a workspace's number of projects).
+ * Returns the restore function.
  */
 export const fakeOpikBackend = (
   requests: OpikRequest[],
   answer: () => number = () => 200,
-  bodyFor: (url: string) => unknown = () => undefined,
+  bodyForOrTotals: ((url: string) => unknown) | Record<string, number> = {},
 ) => {
   const original = api.defaults.adapter;
   const adapter: AxiosAdapter = async (config: InternalAxiosRequestConfig) => {
-    requests.push({
-      url: String(config.url),
-      workspace: config.headers?.["Comet-Workspace"] as string | undefined,
-    });
+    const workspace = config.headers?.["Comet-Workspace"] as string | undefined;
+    requests.push({ url: String(config.url), workspace });
     const status = answer();
+    const emptyPage = {
+      content: [],
+      total:
+        typeof bodyForOrTotals === "function"
+          ? 0
+          : (workspace && bodyForOrTotals[workspace]) || 0,
+      page: 1,
+      size: 10,
+    };
     const response = {
       data:
         status === 200
-          ? (bodyFor(String(config.url)) ?? {
-              content: [],
-              total: 0,
-              page: 1,
-              size: 10,
-            })
+          ? typeof bodyForOrTotals === "function"
+            ? (bodyForOrTotals(String(config.url)) ?? emptyPage)
+            : emptyPage
           : { code: status, message: "Not authenticated" },
       status,
       statusText: String(status),
@@ -85,7 +91,8 @@ export const fakeOpikBackend = (
 /**
  * Opens `path` in the browser the way Opik's router does: the enterprise WorkspacePreloader around Opik's real side
  * bar (with the plugin's sidebar section, as the host collects it), top bar and pages under the workspace guard,
- * Opik's Projects page and project routes plus every route the plugin manifest registers.
+ * Opik's Projects page and project routes plus every route the plugin manifest registers, and Opik's toaster beside
+ * the router as in `v2/App.tsx`.
  */
 export const openInBrowser = async (path: string) => {
   window.history.replaceState(null, "", path);
@@ -178,6 +185,7 @@ export const openInBrowser = async (path: string) => {
               <RouterProvider router={router} />
             </PermissionsProvider>
           </TooltipProvider>
+          <Toaster />
         </QueryParamProvider>
       </QueryClientProvider>,
     );

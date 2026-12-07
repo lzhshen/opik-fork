@@ -3,6 +3,7 @@ package com.opik.enterprise.identity.south.adapter;
 import com.opik.enterprise.identity.south.port.DirectoryUnavailableException;
 import com.opik.enterprise.identity.south.port.EmployeeDirectoryPort;
 import com.opik.enterprise.identity.south.port.EmployeeProfile;
+import java.util.Collection;
 import java.util.List;
 import org.springframework.dao.DataAccessException;
 
@@ -24,6 +25,18 @@ class LocalEmployeeDirectoryAdapter implements EmployeeDirectoryPort {
         }
         try {
             return mapper.search("%" + escapeLike(keyword.strip()) + "%", MAX_RESULTS);
+        } catch (DataAccessException e) {
+            throw new DirectoryUnavailableException("The local employee directory cannot be read", e);
+        }
+    }
+
+    @Override
+    public List<EmployeeProfile> findByAccounts(Collection<String> accounts) {
+        if (accounts.isEmpty()) {
+            return List.of();
+        }
+        try {
+            return mapper.findByAccounts(accounts);
         } catch (DataAccessException e) {
             throw new DirectoryUnavailableException("The local employee directory cannot be read", e);
         }

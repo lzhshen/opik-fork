@@ -1,5 +1,6 @@
 package com.opik.enterprise.workspace.domain.workspace;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -9,21 +10,43 @@ import java.util.Optional;
  */
 public final class Workspace {
 
+    private static final String MANAGE = "manage";
+
     private final String id;
     private final WorkspaceName name;
     private final WorkspaceStatus status;
+    private final Instant createdAt;
     private final List<Membership> members;
 
-    private Workspace(String id, WorkspaceName name, WorkspaceStatus status, List<Membership> members) {
+    private Workspace(String id, WorkspaceName name, WorkspaceStatus status, Instant createdAt,
+            List<Membership> members) {
         this.id = id;
         this.name = name;
         this.status = status;
+        this.createdAt = createdAt;
         this.members = List.copyOf(members);
     }
 
+    /**
+     * {@code createWorkspace}: a new, unarchived workspace; the first manager, if any, joins it as Manage.
+     *
+     * @throws CandidateNotAdmissibleException when the first manager is not an employee or is a platform admin; the
+     *         whole creation is refused
+     */
+    public static Workspace create(String id, WorkspaceName name, Optional<Candidate> firstManager,
+            Instant createdAt) {
+        firstManager.filter(manager -> !manager.admissible()).ifPresent(manager -> {
+            throw new CandidateNotAdmissibleException(manager.account());
+        });
+        return new Workspace(id, name, WorkspaceStatus.ACTIVE, createdAt, firstManager
+                .map(manager -> List.of(new Membership(manager.account(), MANAGE)))
+                .orElse(List.of()));
+    }
+
     /** Rebuilds a stored workspace. */
-    public static Workspace of(String id, WorkspaceName name, WorkspaceStatus status, List<Membership> members) {
-        return new Workspace(id, name, status, members);
+    public static Workspace of(String id, WorkspaceName name, WorkspaceStatus status, Instant createdAt,
+            List<Membership> members) {
+        return new Workspace(id, name, status, createdAt, members);
     }
 
     public String id() {
@@ -32,6 +55,23 @@ public final class Workspace {
 
     public WorkspaceName name() {
         return name;
+    }
+
+    public WorkspaceStatus status() {
+        return status;
+    }
+
+    public Instant createdAt() {
+        return createdAt;
+    }
+
+    public List<Membership> members() {
+        return members;
+    }
+
+    /** The accounts holding Manage here; a workspace may have none. */
+    public List<String> managers() {
+        return members.stream().filter(member -> MANAGE.equals(member.roleId())).map(Membership::account).toList();
     }
 
     /** Not archived: an archived workspace is closed to everyone, platform admins included. */

@@ -5,6 +5,7 @@ import com.opik.enterprise.workspace.domain.Decision;
 import com.opik.enterprise.workspace.domain.Requirement;
 import com.opik.enterprise.workspace.domain.Subject;
 import com.opik.enterprise.workspace.domain.workspace.Workspace;
+import com.opik.enterprise.workspace.pl.OperationAuthorization;
 import com.opik.enterprise.workspace.pl.SessionAuthorization;
 import com.opik.enterprise.workspace.south.port.RoleRepository;
 import com.opik.enterprise.workspace.south.port.SessionResolver;
@@ -42,6 +43,20 @@ public class AccessAppService {
                     null, decision.reason());
             case FORBIDDEN -> new SessionAuthorization(SessionAuthorization.Outcome.FORBIDDEN, null, null, null,
                     decision.reason());
+        };
+    }
+
+    /** {@code authorizeOperation}: may the holder of this session call an entry point declaring this requirement. */
+    @Transactional(readOnly = true)
+    public OperationAuthorization authorizeOperation(String sessionToken, Requirement requirement) {
+        Subject subject = sessions.resolve(sessionToken);
+        Decision decision = accessDecision.decide(subject, requirement, Optional.empty());
+        return switch (decision.outcome()) {
+            case ALLOWED -> new OperationAuthorization(OperationAuthorization.Outcome.ALLOWED, subject.account(),
+                    subject.countsAsManager());
+            case UNAUTHENTICATED -> new OperationAuthorization(OperationAuthorization.Outcome.UNAUTHENTICATED, null,
+                    false);
+            case FORBIDDEN -> new OperationAuthorization(OperationAuthorization.Outcome.FORBIDDEN, null, false);
         };
     }
 }

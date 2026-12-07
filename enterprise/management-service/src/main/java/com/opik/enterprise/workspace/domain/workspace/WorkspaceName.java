@@ -1,12 +1,20 @@
 package com.opik.enterprise.workspace.domain.workspace;
 
-import java.util.Objects;
+import java.util.regex.Pattern;
 
-/** A workspace name: unique across the platform and never renamed. Format checks arrive with US-WS-01. */
+/**
+ * A workspace name (rule 2): at least 3 characters, only lowercase letters, numbers and dashes, starting with a letter
+ * or number. It appears in addresses and SDK configuration, is unique across the platform (archived workspaces
+ * included) and is never renamed.
+ */
 public record WorkspaceName(String value) {
 
+    private static final Pattern RULE = Pattern.compile("^[a-z0-9][a-z0-9-]{2,}$");
+
     public WorkspaceName {
-        Objects.requireNonNull(value, "workspace name");
+        if (value == null || !RULE.matcher(value).matches()) {
+            throw new InvalidWorkspaceNameException(value);
+        }
     }
 
     public static WorkspaceName of(String value) {
