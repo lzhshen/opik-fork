@@ -5,6 +5,7 @@ import { Button } from "@/ui/button";
 import { ServiceAccount, fetchAllServiceAccounts } from "../api";
 import { useMessages } from "../i18n";
 import AdminConsolePage from "./AdminConsolePage";
+import DeleteServiceAccountButton from "./DeleteServiceAccountButton";
 import ManageKeysButton from "./ManageKeysButton";
 import ReviewServiceAccountDialog from "./ReviewServiceAccountDialog";
 import ServiceAccountsTable from "./ServiceAccountsTable";
@@ -15,8 +16,8 @@ export const ALL_SERVICE_ACCOUNTS_QUERY_KEY = [
 ];
 
 /**
- * The admin console's service accounts (prototype `aSa()`, US-SA-02): every workspace's, those waiting for approval
- * first, each reviewed here.
+ * The admin console's service accounts (prototype `aSa()`, US-SA-02, US-SA-05): every workspace's, those waiting for
+ * approval first, each reviewed here; those in effect can be deleted here.
  */
 const AdminServiceAccountsPage: React.FC = () => {
   const { adminConsole, adminServiceAccounts: messages } = useMessages();
@@ -51,10 +52,17 @@ const AdminServiceAccountsPage: React.FC = () => {
                 {messages.review}
               </Button>
             ) : (
-              <ManageKeysButton
-                serviceAccount={account}
-                listQueryKey={ALL_SERVICE_ACCOUNTS_QUERY_KEY}
-              />
+              <>
+                <ManageKeysButton
+                  serviceAccount={account}
+                  listQueryKey={ALL_SERVICE_ACCOUNTS_QUERY_KEY}
+                />{" "}
+                <DeleteServiceAccountButton
+                  serviceAccount={account}
+                  listQueryKey={ALL_SERVICE_ACCOUNTS_QUERY_KEY}
+                  anyWorkspace
+                />
+              </>
             )
           }
         />

@@ -182,3 +182,105 @@ describe("US-SA-05 AC-1: deleting says what happens first", () => {
     expect(deletions(fetchSpy)).toHaveLength(0);
   });
 });
+
+describe("US-SA-05 AC-2: once deleted it is gone", () => {
+  it("李娜 confirms; 「服务账号已删除」 and ci-regression-eval leaves the list", async () => {
+    const { fetchSpy } = managementService(LI_NA);
+    await openServiceAccounts(RD, /服务账号/);
+
+    fireEvent.click(
+      within(await rowOf("ci-regression-eval")).getByRole("button", {
+        name: "删除",
+      }),
+    );
+    fireEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: "删除",
+      }),
+    );
+
+    expect(await screen.findByText("服务账号已删除")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.queryByText("ci-regression-eval", { selector: "td" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(await rowOf("support-agent-prod")).toBeInTheDocument();
+    const sent = deletions(fetchSpy);
+    expect(sent).toHaveLength(1);
+    expect(String(sent[0][0])).toContain(
+      `/enterprise-api/workspaces/${RD}/service-accounts/${CI_REGRESSION}/delete`,
+    );
+    expect(sent[0][1]?.method).toBe("POST");
+  });
+});
+
+describe("US-SA-05 AC-4: an application waiting for approval has no 删除", () => {
+  it("李娜 sees only 撤回申请 on rag-search-prompts", async () => {
+    managementService(LI_NA);
+    await openServiceAccounts(RD, /服务账号/);
+
+    const rag = await rowOf("rag-search-prompts");
+    expect(
+      within(rag)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["撤回申请"]);
+  });
+
+  it("张伟 sees only 审批 on rag-search-prompts in the admin console", async () => {
+    managementService(ZHANG_WEI);
+    await openInBrowser("/admin/service-accounts");
+
+    const rag = await rowOf("rag-search-prompts");
+    expect(
+      within(rag)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["审批"]);
+  });
+});
+
+describe("US-SA-05 AC-5: the platform admin deletes from the admin console", () => {
+  it("张伟 deletes online-assistant-feedback and 周婷 no longer sees it in cs-chatbot", async () => {
+    const { fetchSpy, accounts } = managementService(ZHANG_WEI);
+    await openInBrowser("/admin/service-accounts");
+
+    fireEvent.click(
+      within(await rowOf("online-assistant-feedback")).getByRole("button", {
+        name: "删除",
+      }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByText(
+        (_, element) =>
+          element?.tagName === "P" &&
+          element.textContent ===
+            "确定删除 online-assistant-feedback 吗？它的 1 把 Key 会立即失效。",
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "删除" }));
+
+    expect(await screen.findByText("服务账号已删除")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.queryByText("online-assistant-feedback", { selector: "td" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(String(deletions(fetchSpy)[0][0])).toContain(
+      `${ALL_SERVICE_ACCOUNTS}/${ONLINE_ASSISTANT}/delete`,
+    );
+
+    cleanup();
+    toast({}).dismiss();
+    window.history.replaceState(null, "", "/");
+    managementService(ZHOU_TING, accounts);
+    await openServiceAccounts(CS, /服务账号/);
+
+    expect(await screen.findByText("还没有服务账号")).toBeInTheDocument();
+    expect(
+      screen.queryByText("online-assistant-feedback"),
+    ).not.toBeInTheDocument();
+  });
+});
