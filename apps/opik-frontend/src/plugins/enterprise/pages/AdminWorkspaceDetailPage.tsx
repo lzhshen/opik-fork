@@ -141,9 +141,7 @@ const Members: React.FC<{ members: WorkspaceMember[] }> = ({ members }) => {
                 {messages.columnDepartment}
               </th>
               <th className="px-4 py-2 font-medium">{messages.columnRole}</th>
-              <th className="px-4 py-2 font-medium">
-                {messages.columnJoined}
-              </th>
+              <th className="px-4 py-2 font-medium">{messages.columnJoined}</th>
             </tr>
           </thead>
           <tbody>

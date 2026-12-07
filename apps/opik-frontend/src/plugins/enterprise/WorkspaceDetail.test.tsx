@@ -140,8 +140,7 @@ const zhangWeiLookingInto = ({ wangLeiManages = false } = {}) => {
       createdAt: detail.createdAt,
     };
   };
-  const revoked: { workspace: string; account: string; method?: string }[] =
-    [];
+  const revoked: { workspace: string; account: string; method?: string }[] = [];
   const appointed: { workspace: string; account: string }[] = [];
   const routes: Parameters<typeof fakeEnterpriseApi>[0] = {
     "/enterprise-api/auth/me": { status: 200, body: ZHANG_WEI },
@@ -358,9 +357,9 @@ describe("US-WS-03 AC-4: revoking the last manager", () => {
         { name: "工作区" },
       ),
     );
-    const row = (
-      await screen.findByRole("link", { name: RISK })
-    ).closest("tr") as HTMLElement;
+    const row = (await screen.findByRole("link", { name: RISK })).closest(
+      "tr",
+    ) as HTMLElement;
     await waitFor(() =>
       expect(within(row).getAllByRole("cell")[1]).toHaveTextContent(
         /^无管理者$/,
@@ -449,9 +448,8 @@ describe("US-WS-03: only platform admins reach the detail page", () => {
     const fetchSpy = fakeEnterpriseApi({
       "/enterprise-api/auth/me": { status: 200, body: LI_NA },
       "/enterprise-api/workspaces/mine": myWorkspaces(RD),
-      [`/enterprise-api/workspaces/${RD}/my-permissions`]: myPermissions(
-        "Manage",
-      ),
+      [`/enterprise-api/workspaces/${RD}/my-permissions`]:
+        myPermissions("Manage"),
     });
     await openInBrowser(`/admin/workspaces/${RD}`);
 

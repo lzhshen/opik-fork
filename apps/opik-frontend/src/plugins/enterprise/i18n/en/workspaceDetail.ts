@@ -19,7 +19,8 @@ const workspaceDetail = {
   columnJoined: "Joined",
   noMembers: "No members yet",
   serviceAccountsTitle: "Service accounts",
-  unavailable: "This workspace cannot be loaded right now. Please try again later.",
+  unavailable:
+    "This workspace cannot be loaded right now. Please try again later.",
 };
 
 export default workspaceDetail;
