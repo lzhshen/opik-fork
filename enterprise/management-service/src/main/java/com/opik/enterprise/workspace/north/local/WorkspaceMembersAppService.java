@@ -49,9 +49,11 @@ public class WorkspaceMembersAppService {
     private final ApplicationEventPublisher events;
     private final Clock clock;
     private final AccessDecision accessDecision;
+    private final WorkspaceListings listings;
 
     WorkspaceMembersAppService(WorkspaceGate gate, WorkspaceRepository workspaces, RoleRepository roles,
-            MemberProfiles profiles, People people, ApplicationEventPublisher events, Clock clock) {
+            MemberProfiles profiles, People people, ApplicationEventPublisher events, Clock clock,
+            WorkspaceListings listings) {
         this.gate = gate;
         this.workspaces = workspaces;
         this.roles = roles;
@@ -60,17 +62,14 @@ public class WorkspaceMembersAppService {
         this.events = events;
         this.clock = clock;
         this.accessDecision = new AccessDecision(roles);
+        this.listings = listings;
     }
 
     /** The members of the workspace, in the order they joined; only for whoever holds {@code member_manage} there. */
     @Transactional(readOnly = true)
     public Guarded<List<WorkspaceMember>> listMembers(String sessionToken, String workspaceName) {
         return gate.inWorkspace(sessionToken, workspaceName, MANAGE_MEMBERS, (subject, workspace) -> {
-            Map<String, MemberProfile> known = profiles.of(
-                    workspace.members().stream().map(Membership::account).toList());
-            return workspace.members().stream()
-                    .map(membership -> toMember(membership, known.get(membership.account())))
-                    .toList();
+            return listings.members(workspace.members());
         });
     }
 
@@ -180,8 +179,6 @@ public class WorkspaceMembersAppService {
                 : new WorkspaceOverview.Manager(account, profile.name(), profile.department());
     }
     private WorkspaceMember toMember(Membership membership, MemberProfile profile) {
-        String roleName = roles.findById(membership.roleId()).map(Role::name).orElse(membership.roleId());
-        return new WorkspaceMember(membership.account(), profile.name(), profile.department(), membership.roleId(),
-                roleName, membership.joinedAt(), profile.neverSignedIn());
+        return listings.member(membership, profile);
     }
 }

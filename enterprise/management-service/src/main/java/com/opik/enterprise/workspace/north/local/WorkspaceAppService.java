@@ -1,15 +1,20 @@
 package com.opik.enterprise.workspace.north.local;
 
+import com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccount;
 import com.opik.enterprise.workspace.domain.workspace.Candidate;
 import com.opik.enterprise.workspace.domain.workspace.Membership;
 import com.opik.enterprise.workspace.domain.workspace.Workspace;
 import com.opik.enterprise.workspace.domain.workspace.WorkspaceName;
 import com.opik.enterprise.workspace.pl.ManagerAssigned;
+import com.opik.enterprise.workspace.pl.ServiceAccountItem;
 import com.opik.enterprise.workspace.pl.WorkspaceCreated;
+import com.opik.enterprise.workspace.pl.WorkspaceDetail;
+import com.opik.enterprise.workspace.pl.WorkspaceMember;
 import com.opik.enterprise.workspace.pl.WorkspaceSummary;
 import com.opik.enterprise.workspace.south.port.People;
 import com.opik.enterprise.workspace.south.port.PeopleUnavailableException;
 import com.opik.enterprise.workspace.south.port.Person;
+import com.opik.enterprise.workspace.south.port.ServiceAccountRepository;
 import com.opik.enterprise.workspace.south.port.WorkspaceNameTakenException;
 import com.opik.enterprise.workspace.south.port.WorkspaceRepository;
 import java.time.Clock;
@@ -29,13 +34,17 @@ import org.springframework.transaction.annotation.Transactional;
 public class WorkspaceAppService {
 
     private final WorkspaceRepository workspaces;
+    private final ServiceAccountRepository serviceAccounts;
+    private final WorkspaceListings listings;
     private final People people;
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
-    WorkspaceAppService(WorkspaceRepository workspaces, People people, ApplicationEventPublisher events,
-            Clock clock) {
+    WorkspaceAppService(WorkspaceRepository workspaces, ServiceAccountRepository serviceAccounts,
+            WorkspaceListings listings, People people, ApplicationEventPublisher events, Clock clock) {
         this.workspaces = workspaces;
+        this.serviceAccounts = serviceAccounts;
+        this.listings = listings;
         this.people = people;
         this.events = events;
         this.clock = clock;
@@ -50,7 +59,29 @@ public class WorkspaceAppService {
         List<Workspace> all = workspaces.findAll();
         Map<String, String> names = namesOf(all.stream().flatMap(workspace -> workspace.managers().stream())
                 .distinct().toList());
-        return all.stream().map(workspace -> summaryOf(workspace, names)).toList();
+        Map<String, Long> serviceAccountCounts = serviceAccounts.findAll().stream()
+                .collect(Collectors.groupingBy(ServiceAccount::workspaceId, Collectors.counting()));
+        return all.stream().map(workspace -> summaryOf(workspace, names,
+                serviceAccountCounts.getOrDefault(workspace.id(), 0L).intValue())).toList();
+    }
+
+    /**
+     * {@code getWorkspace}: one workspace, archived or not, with its managers, every member and every service
+     * account. Members are described like the member list.
+     *
+     * @throws WorkspaceNotFoundException when there is no workspace with the name
+     */
+    @Transactional(readOnly = true)
+    public WorkspaceDetail getWorkspace(String workspaceName) {
+        Workspace workspace = workspaces.findByName(workspaceName)
+                .orElseThrow(() -> new WorkspaceNotFoundException(workspaceName));
+        List<WorkspaceMember> members = listings.members(workspace.members());
+        List<ServiceAccountItem> accounts = listings.serviceAccounts(serviceAccounts.findByWorkspace(workspace.id()),
+                Map.of(workspace.id(), workspace.name().value()));
+        return new WorkspaceDetail(workspace.name().value(), workspace.status().name(), workspace.createdAt(),
+                members.size(), accounts.size(),
+                members.stream().filter(member -> workspace.managers().contains(member.account())).toList(),
+                members, accounts);
     }
 
     /**
@@ -124,10 +155,15 @@ public class WorkspaceAppService {
     }
 
     private static WorkspaceSummary summaryOf(Workspace workspace, Map<String, String> names) {
+        return summaryOf(workspace, names, 0);
+    }
+
+    private static WorkspaceSummary summaryOf(Workspace workspace, Map<String, String> names,
+            int serviceAccountCount) {
         return new WorkspaceSummary(workspace.name().value(), workspace.status().name(),
                 workspace.managers().stream()
                         .map(account -> new WorkspaceSummary.Manager(account, names.getOrDefault(account, account)))
                         .toList(),
-                workspace.members().size(), 0, workspace.createdAt());
+                workspace.members().size(), serviceAccountCount, workspace.createdAt());
     }
 }
