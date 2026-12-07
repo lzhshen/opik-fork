@@ -19,7 +19,8 @@ const addMembers = {
   cancel: "取消",
   addedToast: "已添加 {count} 名成员，角色：{role}",
   refusedAlreadyMember: "所选人员中有人已是本工作区成员，未添加任何人。",
-  refusedNotAdmissible: "平台管理员和员工目录以外的人不能被添加，未添加任何人。",
+  refusedNotAdmissible:
+    "平台管理员和员工目录以外的人不能被添加，未添加任何人。",
   addFailed: "添加失败，请稍后重试。",
 };
 

@@ -342,7 +342,9 @@ describe("US-MEM-02 AC-1: finding a colleague and adding them", () => {
     const dialog = await openAddDialog();
 
     searchEmployees(dialog, "高鹏");
-    fireEvent.click(await within(dialog).findByRole("checkbox", { name: /高鹏/ }));
+    fireEvent.click(
+      await within(dialog).findByRole("checkbox", { name: /高鹏/ }),
+    );
     expect(within(dialog).getByLabelText("工作区角色")).toHaveDisplayValue(
       "读写",
     );
@@ -364,5 +366,332 @@ describe("US-MEM-02 AC-1: finding a colleague and adding them", () => {
     expect(
       screen.queryByRole("dialog", { name: "添加成员到 rd-agent-platform" }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("US-MEM-02 AC-2: several people at once, sharing one role", () => {
+  it("李娜 picks 何芳 and 徐丽 as 标注; both are listed as 标注", async () => {
+    const { added } = managingRd();
+    const dialog = await openAddDialog();
+
+    searchEmployees(dialog, "何芳");
+    fireEvent.click(
+      await within(dialog).findByRole("checkbox", { name: /何芳/ }),
+    );
+    searchEmployees(dialog, "徐丽");
+    fireEvent.click(
+      await within(dialog).findByRole("checkbox", { name: /徐丽/ }),
+    );
+    fireEvent.change(within(dialog).getByLabelText("工作区角色"), {
+      target: { value: "annotate" },
+    });
+
+    const submit = within(dialog).getByRole("button", {
+      name: "添加 2 名成员",
+    });
+    fireEvent.click(submit);
+
+    expect(
+      await screen.findByText("已添加 2 名成员，角色：标注"),
+    ).toBeInTheDocument();
+    expect(added).toEqual([
+      { accounts: ["he.fang", "xu.li"], roleId: "annotate" },
+    ]);
+    await waitFor(() => expect(memberRows()).toHaveLength(5));
+    const [heFang, xuLi] = screen.getAllByRole("row").slice(4);
+    expect(within(heFang).getByText("何芳")).toBeInTheDocument();
+    expect(within(heFang).getByText("标注")).toBeInTheDocument();
+    expect(within(xuLi).getByText("徐丽")).toBeInTheDocument();
+    expect(within(xuLi).getByText("标注")).toBeInTheDocument();
+  });
+});
+
+describe("US-MEM-02 AC-3: picking a role shows what it can do", () => {
+  it.each([
+    ["manage", "管理", "完全权限。可管理成员、设置和全部资源。"],
+    ["write", "读写", "可创建项目、上报 trace、运行实验。"],
+    ["annotate", "标注", "可查看数据并添加标注与反馈。"],
+    ["read", "只读", "可查看数据，不能修改。"],
+  ])("%s (%s) reads 「%s」", async (roleId, label, description) => {
+    managingRd();
+    const dialog = await openAddDialog();
+
+    const role = within(dialog).getByLabelText("工作区角色");
+    fireEvent.change(role, { target: { value: roleId } });
+
+    expect(role).toHaveDisplayValue(label);
+    expect(within(dialog).getByText(description)).toBeInTheDocument();
+  });
+
+  it("offers only the four built-in roles", async () => {
+    managingRd();
+    const dialog = await openAddDialog();
+
+    expect(
+      within(within(dialog).getByLabelText("工作区角色"))
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["管理", "读写", "标注", "只读"]);
+  });
+});
+
+describe("US-MEM-02 AC-4: members and platform admins cannot be picked", () => {
+  it("王磊 shows 已是成员 · 读写 and 张伟 shows 平台管理员, neither pickable", async () => {
+    managingRd();
+    const dialog = await openAddDialog();
+
+    searchEmployees(dialog, "王磊");
+    const wangLei = await within(dialog).findByRole("checkbox", {
+      name: /王磊/,
+    });
+    expect(wangLei).toBeDisabled();
+    expect(within(dialog).getByText("已是成员 · 读写")).toBeInTheDocument();
+
+    searchEmployees(dialog, "张伟");
+    const zhangWei = await within(dialog).findByRole("checkbox", {
+      name: /张伟/,
+    });
+    expect(zhangWei).toBeDisabled();
+    expect(within(dialog).getByText("平台管理员")).toBeInTheDocument();
+    fireEvent.click(zhangWei);
+    expect(
+      within(dialog).getByRole("button", { name: "添加成员" }),
+    ).toBeDisabled();
+  });
+});
+
+describe("US-MEM-02 AC-5: someone who never signed in can be added", () => {
+  it("马超 is marked 从未登录 yet added as 只读", async () => {
+    const { added } = managingRd();
+    const dialog = await openAddDialog();
+
+    searchEmployees(dialog, "马超");
+    const maChao = await within(dialog).findByRole("checkbox", {
+      name: /马超/,
+    });
+    expect(within(dialog).getByText("从未登录")).toBeInTheDocument();
+    expect(maChao).toBeEnabled();
+    fireEvent.click(maChao);
+    fireEvent.change(within(dialog).getByLabelText("工作区角色"), {
+      target: { value: "read" },
+    });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "添加 1 名成员" }),
+    );
+
+    expect(
+      await screen.findByText("已添加 1 名成员，角色：只读"),
+    ).toBeInTheDocument();
+    expect(added).toEqual([{ accounts: ["ma.chao"], roleId: "read" }]);
+  });
+
+  it("马超's first sign-in lands him in rd-agent-platform's 概览", async () => {
+    fakeEnterpriseApi({
+      "/enterprise-api/auth/me": {
+        status: 200,
+        body: {
+          account: "ma.chao",
+          name: "马超",
+          department: "运营部",
+          platformRole: "MEMBER",
+        },
+      },
+      "/enterprise-api/workspaces/mine": myWorkspaces(RD),
+      [`/enterprise-api/workspaces/${RD}/my-permissions`]:
+        myPermissions("Read"),
+    });
+    await openInBrowser("/");
+
+    await waitFor(() =>
+      expect(window.location.pathname).toBe(`/${RD}/overview`),
+    );
+    expect(
+      await screen.findByRole("heading", { name: "概览" }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("US-MEM-02 AC-6: nobody picked, nothing to add", () => {
+  it("the button reads 添加成员 and is disabled", async () => {
+    const { fetchSpy } = managingRd();
+    const dialog = await openAddDialog();
+
+    const submit = within(dialog).getByRole("button", { name: "添加成员" });
+    expect(submit).toBeDisabled();
+    fireEvent.click(submit);
+    expect(
+      fetchSpy.mock.calls.some(([, init]) => init?.method === "POST"),
+    ).toBe(false);
+  });
+});
+
+describe("US-MEM-02 AC-7: the employee directory is unavailable", () => {
+  it("the dialog says so and cannot add; the member list still shows names", async () => {
+    const { fetchSpy } = managingRd(() => ({
+      status: 503,
+      body: { code: "DIRECTORY_UNAVAILABLE" },
+    }));
+    const dialog = await openAddDialog();
+
+    searchEmployees(dialog, "高鹏");
+
+    expect(
+      await within(dialog).findByText("员工目录暂时不可用，请稍后重试。"),
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "添加成员" }),
+    ).toBeDisabled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    const names = memberRows();
+    expect(names).toHaveLength(3);
+    ["李娜", "王磊", "刘洋"].forEach((name, index) =>
+      expect(names[index]).toContain(name),
+    );
+    expect(
+      fetchSpy.mock.calls.some(([, init]) => init?.method === "POST"),
+    ).toBe(false);
+  });
+
+  it("an outage discovered when submitting adds nobody and says so", async () => {
+    fakeEnterpriseApi({
+      "/enterprise-api/auth/me": { status: 200, body: LI_NA },
+      "/enterprise-api/workspaces/mine": myWorkspaces(RD),
+      [`/enterprise-api/workspaces/${RD}/my-permissions`]:
+        myPermissions("Manage"),
+      "/enterprise-api/directory/employees": searchDirectory,
+      [`/enterprise-api/workspaces/${RD}/members`]: (init) =>
+        init?.method === "POST"
+          ? { status: 503, body: { code: "DIRECTORY_UNAVAILABLE" } }
+          : { status: 200, body: RD_MEMBERS },
+    });
+    const dialog = await openAddDialog();
+
+    searchEmployees(dialog, "高鹏");
+    fireEvent.click(
+      await within(dialog).findByRole("checkbox", { name: /高鹏/ }),
+    );
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "添加 1 名成员" }),
+    );
+
+    expect(
+      await within(dialog).findByText("员工目录暂时不可用，请稍后重试。"),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "添加 1 名成员" }),
+    ).toBeDisabled();
+    // The page behind the open dialog is hidden from assistive technology, yet still lists the same three.
+    expect(screen.getAllByRole("row", { hidden: true }).slice(1)).toHaveLength(
+      3,
+    );
+  });
+});
+
+describe("US-MEM-02: adding members in English (rule 8)", () => {
+  it("shows every text of the dialog, the role names and the toast in English", async () => {
+    switchTo("en");
+    const { added } = managingRd();
+    await openInBrowser(`/${RD}/access`);
+    await waitFor(() => expect(memberRows()).toHaveLength(3));
+
+    fireEvent.click(screen.getByRole("button", { name: "Add members" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Add members to rd-agent-platform",
+    });
+    expect(
+      within(dialog).getByRole("button", { name: "Add members" }),
+    ).toBeDisabled();
+    expect(
+      within(dialog).getByRole("button", { name: "Cancel" }),
+    ).toBeEnabled();
+    const role = within(dialog).getByLabelText("Workspace role");
+    expect(role).toHaveDisplayValue("Write");
+    expect(
+      within(role)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["Manage", "Write", "Annotate", "Read"]);
+    [
+      ["manage", "Full access. Manage members, settings and all resources."],
+      ["write", "Create projects, log traces, run experiments."],
+      ["annotate", "View data and add annotations / feedback."],
+      ["read", "View data, cannot make changes."],
+    ].forEach(([roleId, description]) => {
+      fireEvent.change(role, { target: { value: roleId } });
+      expect(within(dialog).getByText(description)).toBeInTheDocument();
+    });
+
+    const search = within(dialog).getByPlaceholderText(
+      "Search employees by name, username, or department",
+    );
+    fireEvent.change(search, { target: { value: "nobody-here" } });
+    expect(
+      await within(dialog).findByText("No employees found"),
+    ).toBeInTheDocument();
+    fireEvent.change(search, { target: { value: "研发 · Agent 组" } });
+    expect(
+      await within(dialog).findByText("Member · Write"),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText("Member · Manage")).toBeInTheDocument();
+    expect(within(dialog).getByText("Never signed in")).toBeInTheDocument();
+    fireEvent.change(search, { target: { value: "zhang" } });
+    expect(
+      await within(dialog).findByText("Platform admin"),
+    ).toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: "he.fang" } });
+    fireEvent.click(
+      await within(dialog).findByRole("checkbox", { name: /何芳/ }),
+    );
+    expect(
+      within(dialog).getByRole("button", { name: "Add 1 member" }),
+    ).toBeEnabled();
+    fireEvent.change(search, { target: { value: "xu.li" } });
+    fireEvent.click(
+      await within(dialog).findByRole("checkbox", { name: /徐丽/ }),
+    );
+    fireEvent.change(role, { target: { value: "annotate" } });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Add 2 members" }),
+    );
+
+    expect(
+      await screen.findByText("Added 2 member(s) as Annotate"),
+    ).toBeInTheDocument();
+    expect(added).toEqual([
+      { accounts: ["he.fang", "xu.li"], roleId: "annotate" },
+    ]);
+  });
+
+  it("says the directory is unavailable in English", async () => {
+    switchTo("en");
+    managingRd(() => ({
+      status: 503,
+      body: { code: "DIRECTORY_UNAVAILABLE" },
+    }));
+    await openInBrowser(`/${RD}/access`);
+    await waitFor(() => expect(memberRows()).toHaveLength(3));
+    fireEvent.click(screen.getByRole("button", { name: "Add members" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Add members to rd-agent-platform",
+    });
+
+    fireEvent.change(
+      within(dialog).getByPlaceholderText(
+        "Search employees by name, username, or department",
+      ),
+      { target: { value: "gao" } },
+    );
+
+    expect(
+      await within(dialog).findByText(
+        "The employee directory is temporarily unavailable. Please try again later.",
+      ),
+    ).toBeInTheDocument();
   });
 });
