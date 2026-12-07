@@ -213,3 +213,37 @@ export const XU_LI_MEMBER = {
   joinedAt: "2026-11-20T09:00:00Z",
   neverSignedIn: true,
 };
+
+const employee = (
+  account: string,
+  name: string,
+  department: string,
+  platformAdmin = false,
+  neverSignedIn = false,
+) => ({ account, name, department, platformAdmin, neverSignedIn });
+
+/** The employee directory as `GET /enterprise-api/directory/employees` describes it (fixtures.md, 替身样例). */
+export const DIRECTORY = [
+  employee("zhang.wei", "张伟", "AI 平台部", true),
+  employee("li.na", "李娜", "研发 · Agent 组"),
+  employee("wang.lei", "王磊", "研发 · Agent 组"),
+  employee("liu.yang", "刘洋", "产品部"),
+  employee("zhou.ting", "周婷", "客服部"),
+  employee("xu.li", "徐丽", "数据科学部", false, true),
+  employee("he.fang", "何芳", "测试部", false, true),
+  employee("gao.peng", "高鹏", "研发 · Agent 组", false, true),
+  employee("ma.chao", "马超", "运营部", false, true),
+];
+
+/** Answers a directory search the way the management service does: by name, account or department. */
+export const searchDirectory = (_init: RequestInit | undefined, url: URL) => {
+  const needle = (url.searchParams.get("q") ?? "").trim().toLowerCase();
+  return {
+    status: 200,
+    body: needle
+      ? DIRECTORY.filter(({ account, name, department }) =>
+          `${account} ${name} ${department}`.toLowerCase().includes(needle),
+        )
+      : [],
+  };
+};

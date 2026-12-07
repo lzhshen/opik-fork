@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
-/** US-WS-01: creating a workspace, with or without a first manager; US-WS-02: appointing a manager (rule 2). */
+/** US-WS-01: creating a workspace, with or without a first manager; US-WS-02: appointing a manager (rule 2); US-MEM-02: adding members (rule 3). */
 class WorkspaceTest {
 
     private static final Instant NOW = Instant.parse("2026-12-07T08:00:00Z");
@@ -50,6 +50,76 @@ class WorkspaceTest {
     @Test
     void anEmployeeWhoIsNotAPlatformAdminIsAdmissible() {
         assertThat(new Candidate("zhao.min", true, false).admissible()).isTrue();
+    }
+
+    private static final Instant ADDED_AT = Instant.parse("2026-12-07T09:30:00Z");
+
+    private static Workspace rdAgentPlatform(WorkspaceStatus status) {
+        return Workspace.of("id-rd", WorkspaceName.of("rd-agent-platform"), status,
+                Instant.parse("2026-11-03T09:00:00Z"), List.of(
+                        new Membership("li.na", "manage", Instant.parse("2026-11-03T09:00:00Z")),
+                        new Membership("wang.lei", "write", Instant.parse("2026-11-05T10:30:00Z")),
+                        new Membership("liu.yang", "read", Instant.parse("2026-11-12T14:00:00Z"))));
+    }
+
+    @Test
+    void usMem02Ac1AnEmployeeJoinsWithTheChosenRoleFromNow() {
+        Workspace rd = rdAgentPlatform(WorkspaceStatus.ACTIVE);
+
+        List<Membership> added = rd.addMembers(List.of(new Candidate("gao.peng", true, false)), "write", ADDED_AT);
+
+        assertThat(added).containsExactly(new Membership("gao.peng", "write", ADDED_AT));
+        assertThat(rd.members()).hasSize(4).endsWith(new Membership("gao.peng", "write", ADDED_AT));
+        assertThat(rd.roleOf("gao.peng")).contains("write");
+    }
+
+    @Test
+    void usMem02Ac2SeveralPeopleJoinTogetherSharingOneRole() {
+        Workspace rd = rdAgentPlatform(WorkspaceStatus.ACTIVE);
+
+        List<Membership> added = rd.addMembers(List.of(new Candidate("he.fang", true, false),
+                new Candidate("xu.li", true, false), new Candidate("he.fang", true, false)), "annotate", ADDED_AT);
+
+        assertThat(added).containsExactly(new Membership("he.fang", "annotate", ADDED_AT),
+                new Membership("xu.li", "annotate", ADDED_AT));
+        assertThat(rd.roleOf("he.fang")).contains("annotate");
+        assertThat(rd.roleOf("xu.li")).contains("annotate");
+        assertThat(rd.members()).hasSize(5);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest(name = "AC-4: a batch with {0} is refused as a whole")
+    @org.junit.jupiter.params.provider.CsvSource({
+            "wang.lei,  true,  false, MemberAlreadyInWorkspaceException",
+            "zhang.wei, true,  true,  CandidateNotAdmissibleException",
+            "ghost,     false, false, CandidateNotAdmissibleException"})
+    void usMem02Ac4ABatchWithAMemberAPlatformAdminOrANonEmployeeIsRefusedAsAWhole(String account, boolean employee,
+            boolean platformAdmin, String refusal) {
+        Workspace rd = rdAgentPlatform(WorkspaceStatus.ACTIVE);
+        List<Membership> before = rd.members();
+
+        assertThatThrownBy(() -> rd.addMembers(List.of(new Candidate("gao.peng", true, false),
+                new Candidate(account, employee, platformAdmin)), "write", ADDED_AT))
+                .satisfies(thrown -> assertThat(thrown.getClass().getSimpleName()).isEqualTo(refusal));
+        assertThat(rd.members()).isEqualTo(before);
+        assertThat(rd.roleOf("gao.peng")).isEmpty();
+    }
+
+    @Test
+    void usMem02Ac6NobodyToAddIsRefused() {
+        Workspace rd = rdAgentPlatform(WorkspaceStatus.ACTIVE);
+
+        assertThatThrownBy(() -> rd.addMembers(List.of(), "write", ADDED_AT))
+                .isInstanceOf(NoOneToAddException.class);
+        assertThat(rd.members()).hasSize(3);
+    }
+
+    @Test
+    void usMem02NobodyCanBeAddedToAnArchivedWorkspace() {
+        Workspace rd = rdAgentPlatform(WorkspaceStatus.ARCHIVED);
+
+        assertThatThrownBy(() -> rd.addMembers(List.of(new Candidate("gao.peng", true, false)), "write", ADDED_AT))
+                .isInstanceOf(WorkspaceArchivedException.class);
+        assertThat(rd.members()).hasSize(3);
     }
 
     private static final Instant JOINED = Instant.parse("2026-11-03T09:00:00Z");

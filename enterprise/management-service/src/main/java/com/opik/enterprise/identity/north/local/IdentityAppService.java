@@ -165,9 +165,17 @@ public class IdentityAppService {
                 .map(principal -> new SessionPrincipal(principal.account(), principal.platformAdmin()));
     }
 
-    /** {@code searchDirectory}: employees matching a name, account or department fragment. */
-    public List<EmployeeProfile> searchDirectory(String keyword) {
-        return directory.search(keyword);
+    /**
+     * {@code searchDirectory}: employees matching a name, account or department fragment, each marked as platform admin
+     * (enrolled as one, or an initial platform admin not signed in yet) and as never signed in.
+     */
+    @Transactional(readOnly = true)
+    public List<DirectoryEntry> searchDirectory(String keyword) {
+        return directory.search(keyword).stream().map(employee -> {
+            Optional<User> user = users.findByAccount(employee.account());
+            return new DirectoryEntry(employee.account(), employee.name(), employee.department(),
+                    isPlatformAdmin(employee.account(), user), user.isEmpty());
+        }).toList();
     }
 
     /**
@@ -206,10 +214,8 @@ public class IdentityAppService {
      * already enrolled as such and initial platform admins who have not signed in yet (rule 1).
      */
     @Transactional(readOnly = true)
-    public List<EmployeeProfile> searchDirectoryExcludingPlatformAdmins(String keyword) {
-        return directory.search(keyword).stream()
-                .filter(employee -> !isPlatformAdmin(employee.account(), users.findByAccount(employee.account())))
-                .toList();
+    public List<DirectoryEntry> searchDirectoryExcludingPlatformAdmins(String keyword) {
+        return searchDirectory(keyword).stream().filter(employee -> !employee.platformAdmin()).toList();
     }
 
     /**
