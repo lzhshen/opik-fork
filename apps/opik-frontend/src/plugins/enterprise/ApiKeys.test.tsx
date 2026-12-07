@@ -78,17 +78,20 @@ const managementService = (
         return { status: 201, body: { ...issued, secret } };
       },
     ],
-    ...keys[account.id].map(
-      (held): [string, (init?: RequestInit) => Reply] => [
-        `${serviceAccountsOf(account.workspaceName)}/${account.id}/keys/${held.id}`,
-        (init) => {
-          if (init?.method !== "DELETE") return { status: 404 };
-          keys[account.id].splice(keys[account.id].indexOf(held), 1);
-          account.keyCount = keys[account.id].length;
-          return { status: 204 };
-        },
-      ],
-    ),
+    // The keys it holds, and those it may be issued.
+    ...[
+      ...keys[account.id].map((held) => held.id),
+      ...SECRETS.map((secret) => key(secret.slice(0, 12), "").id),
+    ].map((keyId): [string, (init?: RequestInit) => Reply] => [
+      `${serviceAccountsOf(account.workspaceName)}/${account.id}/keys/${keyId}`,
+      (init) => {
+        const held = keys[account.id].find((candidate) => candidate.id === keyId);
+        if (init?.method !== "DELETE" || !held) return { status: 404 };
+        keys[account.id].splice(keys[account.id].indexOf(held), 1);
+        account.keyCount = keys[account.id].length;
+        return { status: 204 };
+      },
+    ]),
   ];
   const workspaceRoutes = (workspace: string) => ({
     [serviceAccountsOf(workspace)]: (init?: RequestInit): Reply => {
@@ -315,5 +318,77 @@ describe("US-SA-03 AC-2: after closing, only the prefix is shown", () => {
     ).toBeInTheDocument();
     expect(within(added).getByText(/^2026-12-07 \d\d:\d\d$/)).toBeInTheDocument();
     expect(dialog.textContent).not.toContain(SECRETS[0]);
+  });
+});
+
+describe("US-SA-03 AC-3: a service account can have several keys", () => {
+  it("ci-regression-eval with 2 keys gets a third: 3 rows, and the service account list shows 3", async () => {
+    managementService(LI_NA);
+    await openAccess(RD);
+    expect(within(await rowOf("ci-regression-eval")).getAllByRole("cell")[3]).toHaveTextContent("2");
+    const dialog = await openKeys("ci-regression-eval");
+    await waitFor(() => expect(keyRows(dialog)).toHaveLength(2));
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "新增 Key" }));
+
+    await waitFor(() => expect(keyRows(dialog)).toHaveLength(3));
+    fireEvent.click(within(dialog).getByRole("button", { name: "完成" }));
+    await waitFor(async () =>
+      expect(
+        within(await rowOf("ci-regression-eval")).getAllByRole("cell")[3],
+      ).toHaveTextContent("3"),
+    );
+  });
+});
+
+describe("US-SA-03 AC-4: deleting a key", () => {
+  it("李娜 deletes opik_sa_c91e of ci-regression-eval: 「Key 已删除」 and one row left", async () => {
+    const { fetchSpy } = managementService(LI_NA);
+    await openAccess(RD);
+    const dialog = await openKeys("ci-regression-eval");
+    await waitFor(() => expect(keyRows(dialog)).toHaveLength(2));
+    const c91e = within(dialog)
+      .getByText("opik_sa_c91e••••••••")
+      .closest("tr") as HTMLElement;
+
+    fireEvent.click(within(c91e).getByRole("button", { name: "删除" }));
+
+    expect(await screen.findByText("Key 已删除")).toBeInTheDocument();
+    await waitFor(() => expect(keyRows(dialog)).toHaveLength(1));
+    expect(within(dialog).getByText("opik_sa_02bd••••••••")).toBeInTheDocument();
+    expect(
+      fetchSpy.mock.calls.some(
+        ([input, init]) =>
+          String(input).endsWith(
+            `/service-accounts/sa-ci-regression-eval/keys/key-opik_sa_c91e`,
+          ) && init?.method === "DELETE",
+      ),
+    ).toBe(true);
+    fireEvent.click(within(dialog).getByRole("button", { name: "完成" }));
+    await waitFor(async () =>
+      expect(
+        within(await rowOf("ci-regression-eval")).getAllByRole("cell")[3],
+      ).toHaveTextContent("1"),
+    );
+  });
+
+  it("deleting a key clears a full key just shown, and the last one leaves 没有 Key", async () => {
+    managementService(LI_NA);
+    await openAccess(RD);
+    const dialog = await openKeys("support-agent-prod");
+    fireEvent.click(within(dialog).getByRole("button", { name: "新增 Key" }));
+    await within(dialog).findByText(SECRETS[0]);
+    await waitFor(() => expect(keyRows(dialog)).toHaveLength(2));
+
+    for (const prefix of ["opik_sa_7f3a", SECRETS[0].slice(0, 12)]) {
+      const row = (await within(dialog).findByText(`${prefix}••••••••`)).closest("tr") as HTMLElement;
+      fireEvent.click(within(row).getByRole("button", { name: "删除" }));
+      await waitFor(() =>
+        expect(within(dialog).queryByText(`${prefix}••••••••`)).not.toBeInTheDocument(),
+      );
+    }
+
+    expect(within(dialog).queryByText(SECRETS[0])).not.toBeInTheDocument();
+    expect(await within(dialog).findByText("没有 Key")).toBeInTheDocument();
   });
 });
