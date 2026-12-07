@@ -57,10 +57,7 @@ const SpansTrend: React.FC<{
   const [showTable, setShowTable] = useState(false);
 
   return (
-    <section
-      aria-labelledby="usage-trend"
-      className="rounded border px-4 py-3"
-    >
+    <section aria-labelledby="usage-trend" className="rounded border px-4 py-3">
       <div className="flex items-start gap-3">
         <div className="grow">
           <h2 id="usage-trend" className="comet-title-s">
@@ -112,34 +109,34 @@ const SpansTrend: React.FC<{
             data={points}
             margin={{ top: 8, right: 16, left: 8 }}
           >
-              <XAxis
-                dataKey="date"
-                tickFormatter={(date: string) => date.slice(5)}
-                tick={{ fontSize: 11 }}
-              />
-              <YAxis
-                tickFormatter={(value: number) => formatCount(value, locale)}
-                tick={{ fontSize: 11 }}
-                width={64}
-              />
-              <Area
-                type="monotone"
-                dataKey="spans"
-                stroke="var(--color-primary, #5155f5)"
-                fill="var(--color-primary, #5155f5)"
-                fillOpacity={0.12}
-                isAnimationActive={false}
-                dot={(props: DotProps) => (
-                  <Day
-                    key={props.payload?.date}
-                    {...props}
-                    active={hovered?.point.date === props.payload?.date}
-                    onEnter={setHovered}
-                    onLeave={() => setHovered(null)}
-                  />
-                )}
-                activeDot={false}
-              />
+            <XAxis
+              dataKey="date"
+              tickFormatter={(date: string) => date.slice(5)}
+              tick={{ fontSize: 11 }}
+            />
+            <YAxis
+              tickFormatter={(value: number) => formatCount(value, locale)}
+              tick={{ fontSize: 11 }}
+              width={64}
+            />
+            <Area
+              type="monotone"
+              dataKey="spans"
+              stroke="var(--color-primary, #5155f5)"
+              fill="var(--color-primary, #5155f5)"
+              fillOpacity={0.12}
+              isAnimationActive={false}
+              dot={(props: DotProps) => (
+                <Day
+                  key={props.payload?.date}
+                  {...props}
+                  active={hovered?.point.date === props.payload?.date}
+                  onEnter={setHovered}
+                  onLeave={() => setHovered(null)}
+                />
+              )}
+              activeDot={false}
+            />
           </AreaChart>
           {hovered && (
             <div

@@ -145,7 +145,8 @@ const liNaInRd = ({ usage = true } = {}) =>
   fakeEnterpriseApi({
     "/enterprise-api/auth/me": { status: 200, body: LI_NA },
     "/enterprise-api/workspaces/mine": myWorkspaces(RD, CS),
-    [`/enterprise-api/workspaces/${RD}/my-permissions`]: myPermissions("Manage"),
+    [`/enterprise-api/workspaces/${RD}/my-permissions`]:
+      myPermissions("Manage"),
     ...RD_ROUTES,
     ...rdUsage(usage),
   });
@@ -180,7 +181,13 @@ const managementService = ({ usage = true } = {}) =>
         status: 200,
         body: usage
           ? dailySpans(days)
-          : { available: false, days, total: null, yesterday: null, points: [] },
+          : {
+              available: false,
+              days,
+              total: null,
+              yesterday: null,
+              points: [],
+            },
       };
     },
     "/enterprise-api/usage/workspaces": {
@@ -247,9 +254,7 @@ describe("US-ADM-02 AC-1: switching the trend's range", () => {
       fireEvent.click(trend.getByRole("button", { name: `近 ${days} 天` }));
 
       await waitFor(() => expect(requestedDays(fetchSpy)).toContain(days));
-      await waitFor(async () =>
-        expect(await chartPoints()).toHaveLength(days),
-      );
+      await waitFor(async () => expect(await chartPoints()).toHaveLength(days));
       const points = await chartPoints();
       expect(points[0]).toHaveAccessibleName(TREND[90 - days].date);
       expect(points[days - 1]).toHaveAccessibleName("2026-12-01");
@@ -303,9 +308,13 @@ describe("US-ADM-02 AC-3: the same data as a table", () => {
           .queryAllByRole("cell")
           .map((cell) => cell.textContent),
       );
-    expect(within(table).getAllByRole("columnheader").map((th) => th.textContent)).toEqual(["日期", "span 数"]);
+    expect(
+      within(table)
+        .getAllByRole("columnheader")
+        .map((th) => th.textContent),
+    ).toEqual(["日期", "span 数"]);
     expect(rows.slice(1)).toEqual(
-      [...TREND.slice(-7)]
+      TREND.slice(-7)
         .reverse()
         .map(({ date, spans }) => [date, spans.toLocaleString("en-US")]),
     );
@@ -345,7 +354,15 @@ describe("US-ADM-02 AC-4: usage by workspace, highest first", () => {
     );
     expect(
       usage.getAllByRole("columnheader").map((th) => th.textContent),
-    ).toEqual(["工作区", "近 30 日 span 数", "占比", "管理者", "成员", "项目", "服务账号"]);
+    ).toEqual([
+      "工作区",
+      "近 30 日 span 数",
+      "占比",
+      "管理者",
+      "成员",
+      "项目",
+      "服务账号",
+    ]);
   });
 });
 
@@ -383,7 +400,9 @@ describe("US-ADM-02 AC-6: spans yesterday and the workspace cards", () => {
     expect(
       await screen.findByRole("heading", { name: "概览" }),
     ).toBeInTheDocument();
-    await waitFor(() => expect(numberCard("近 30 日 span 数")).toBe("110.2 万"));
+    await waitFor(() =>
+      expect(numberCard("近 30 日 span 数")).toBe("110.2 万"),
+    );
   });
 
   it("张伟's rd-agent-platform detail shows 近 30 日 span 数 110.2 万", async () => {
@@ -426,7 +445,9 @@ describe("US-ADM-02 AC-7: usage not available", () => {
   it("rd-agent-platform's overview and detail show 暂无数据 on the 近 30 日 span 数 card", async () => {
     liNaInRd({ usage: false });
     await openInBrowser(`/${RD}/overview`);
-    await waitFor(() => expect(numberCard("近 30 日 span 数")).toBe("暂无数据"));
+    await waitFor(() =>
+      expect(numberCard("近 30 日 span 数")).toBe("暂无数据"),
+    );
     expect(numberCard("成员数")).toBe("3");
     cleanup();
 
@@ -437,5 +458,85 @@ describe("US-ADM-02 AC-7: usage not available", () => {
       "li",
     ) as HTMLElement;
     await waitFor(() => expect(tile).toHaveTextContent("暂无数据"));
+  });
+});
+
+describe("US-ADM-02: usage in English (rule 8)", () => {
+  it("shows the cards, trend controls, tables and numbers with thousands separators in English", async () => {
+    switchTo("en");
+    managementService();
+    await openInBrowser("/admin/overview");
+
+    const yesterday = await region("Spans yesterday");
+    expect(await yesterday.findByText("150,976")).toBeInTheDocument();
+    expect(yesterday.getByText("+8% vs. previous day")).toBeInTheDocument();
+    const trend = await region("Spans per day");
+    fireEvent.click(trend.getByRole("button", { name: "7 days" }));
+    await waitFor(async () =>
+      expect(await chartPoints("Spans per day")).toHaveLength(7),
+    );
+    expect(
+      trend.getByText(
+        `${sumOf(TREND.slice(-7)).toLocaleString("en-US")} in the last 7 days, all workspaces`,
+      ),
+    ).toBeInTheDocument();
+    for (const range of ["30 days", "90 days"]) {
+      expect(trend.getByRole("button", { name: range })).toBeInTheDocument();
+    }
+    fireEvent.click(trend.getByRole("button", { name: "Table" }));
+    expect(
+      within(trend.getByRole("table"))
+        .getAllByRole("columnheader")
+        .map((th) => th.textContent),
+    ).toEqual(["Date", "Spans"]);
+    expect(
+      trend.getByRole("button", { name: "Hide table" }),
+    ).toBeInTheDocument();
+
+    const usage = await region("Usage by workspace");
+    expect(
+      usage.getByText(
+        "Spans in the last 30 days, highest first. Click a workspace for details.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      usage.getAllByRole("columnheader").map((th) => th.textContent),
+    ).toEqual([
+      "Workspace",
+      "Spans, last 30 days",
+      "Share",
+      "Managers",
+      "Members",
+      "Projects",
+      "Service accounts",
+    ]);
+    const rows = usage.getAllByRole("row").slice(1);
+    expect(within(rows[0]).getByText("2,870,112")).toBeInTheDocument();
+    expect(within(rows[1]).getByText("1,102,330")).toBeInTheDocument();
+    // Only the managers' names stay Chinese, as the directory names people.
+    for (const section of [yesterday, trend]) {
+      expect(section.queryAllByText(/[一-鿿]/)).toEqual([]);
+    }
+  });
+
+  it("says No data and shows the workspace card in English", async () => {
+    switchTo("en");
+    managementService({ usage: false });
+    await openInBrowser("/admin/overview");
+
+    expect(
+      await (await region("Spans per day")).findByText("No data"),
+    ).toBeInTheDocument();
+    expect(
+      await (await region("Usage by workspace")).findByText("No data"),
+    ).toBeInTheDocument();
+    cleanup();
+
+    managementService();
+    await openInBrowser(`/admin/workspaces/${RD}`);
+    const tile = (await screen.findByText("Spans, last 30 days")).closest(
+      "li",
+    ) as HTMLElement;
+    await waitFor(() => expect(tile).toHaveTextContent("1,102,330"));
   });
 });
