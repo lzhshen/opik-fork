@@ -112,10 +112,38 @@ class AssignManagerTest {
         });
     }
 
+    @Test
+    void ac3TheNewManagerHasTheManagementPermissionsOnHisNextRequestWithoutSigningInAgain() throws Exception {
+        String wangLei = fixtures.signIn("wang.lei");
+        mockMvc.perform(as(wangLei, get(WORKSPACES + "/" + AccessFixtures.RD + "/my-permissions")))
+                .andExpect(jsonPath("$.role").value("Write"));
+        mockMvc.perform(as(wangLei, configureSettings(AccessFixtures.RD))).andExpect(status().isForbidden());
+
+        mockMvc.perform(as(fixtures.signIn("zhang.wei"), assign(AccessFixtures.RD, "wang.lei")))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(as(wangLei, get(WORKSPACES + "/" + AccessFixtures.RD + "/my-permissions")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.role").value("Manage"))
+                .andExpect(jsonPath("$.permissions.length()").value(41))
+                .andExpect(jsonPath("$.permissions[*]").value(org.hamcrest.Matchers.hasItems(
+                        "workspace_settings_configure", "member_manage")));
+        mockMvc.perform(as(wangLei, configureSettings(AccessFixtures.RD)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user").value("wang.lei"));
+    }
+
     /** {@code POST /enterprise-api/workspaces/{workspaceName}/managers} with {@code {"account": ...}}. */
     static MockHttpServletRequestBuilder assign(String workspace, String account) {
         return post(WORKSPACES + "/" + workspace + "/managers").contentType(MediaType.APPLICATION_JSON)
                 .content(account == null ? "{}" : "{\"account\":\"" + account + "\"}");
+    }
+
+    /** Opik asking whether the person may change the workspace's settings ({@code POST /opik/auth-session}). */
+    static MockHttpServletRequestBuilder configureSettings(String workspace) {
+        return post("/opik/auth-session").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"workspaceName\":\"" + workspace + "\",\"path\":\"/v1/private/retention/rules\","
+                        + "\"requiredPermissions\":[\"workspace_settings_configure\"]}");
     }
 
     String roleOf(String workspace, String account) {
