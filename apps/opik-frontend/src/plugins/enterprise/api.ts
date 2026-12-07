@@ -367,6 +367,21 @@ export const fetchAllServiceAccounts = async (): Promise<
   return response.ok ? ((await response.json()) as ServiceAccount[]) : null;
 };
 
+/** The admin console overview's service account numbers (`getServiceAccountSummary`). */
+export type ServiceAccountCounts = {
+  activeCount: number;
+  pendingApprovalCount: number;
+};
+
+/** Null when the person may not see them or they are unavailable. */
+export const fetchServiceAccountSummary =
+  async (): Promise<ServiceAccountCounts | null> => {
+    const response = await send(`${ALL_SERVICE_ACCOUNTS}/summary`);
+    return response.ok
+      ? ((await response.json()) as ServiceAccountCounts)
+      : null;
+  };
+
 export type ReviewDecision = "approve" | "reject";
 
 /** How a review ended: done, the request is no longer there (withdrawn meanwhile), or refused for another reason. */
