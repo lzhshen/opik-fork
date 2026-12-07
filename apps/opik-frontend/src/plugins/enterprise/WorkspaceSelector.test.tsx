@@ -53,12 +53,15 @@ const liNaSignedIn = () =>
     ),
   });
 
-const sidebar = () => within(screen.getByRole("navigation", { name: "sidebar" }));
+const sidebar = () =>
+  within(screen.getByRole("navigation", { name: "sidebar" }));
 
 /** Clicks the workspace name at the top left and returns the opened switcher. */
 const openSwitcher = async () => {
   fireEvent.keyDown(
-    await sidebar().findByRole("button", { name: /切换工作区|switch workspace/i }),
+    await sidebar().findByRole("button", {
+      name: /切换工作区|switch workspace/i,
+    }),
     { key: "Enter" },
   );
   return within(await screen.findByRole("menu"));
@@ -101,7 +104,9 @@ describe("US-NAV-03 AC-2: after switching, the new workspace's role is shown", (
     expect(await workspaceButton()).toHaveTextContent(RD);
 
     const switcher = await openSwitcher();
-    fireEvent.click(await switcher.findByRole("menuitem", { name: new RegExp(CS) }));
+    fireEvent.click(
+      await switcher.findByRole("menuitem", { name: new RegExp(CS) }),
+    );
 
     await landsOn(`/${CS}/overview`);
     expect(
@@ -140,7 +145,9 @@ describe("US-NAV-03 AC-3: searching", () => {
     const search = switcher.getByRole("textbox", { name: "搜索工作区" });
 
     fireEvent.change(search, { target: { value: "cs" } });
-    expect(switcher.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([CS]);
+    expect(
+      switcher.getAllByRole("menuitem").map((item) => item.textContent),
+    ).toEqual([CS]);
 
     fireEvent.change(search, { target: { value: "xyz" } });
     expect(switcher.queryAllByRole("menuitem")).toEqual([]);
@@ -153,9 +160,12 @@ describe("US-NAV-03 AC-3: searching", () => {
     await toggleLanguage(/语言/);
     const switcher = await openSwitcher();
 
-    fireEvent.change(switcher.getByRole("textbox", { name: "Search workspace" }), {
-      target: { value: "xyz" },
-    });
+    fireEvent.change(
+      switcher.getByRole("textbox", { name: "Search workspace" }),
+      {
+        target: { value: "xyz" },
+      },
+    );
     expect(switcher.getByText("No workspaces found")).toBeInTheDocument();
 
     fireEvent.keyDown(switcher.getByRole("textbox"), { key: "Escape" });
@@ -179,20 +189,24 @@ describe("US-NAV-03 AC-4: pinning", () => {
     liNaSignedIn();
     await openInBrowser(`/${RD}/overview`);
     const switcher = await openSwitcher();
-    expect(switcher.queryByRole("group", { name: "已置顶" })).not.toBeInTheDocument();
+    expect(
+      switcher.queryByRole("group", { name: "已置顶" }),
+    ).not.toBeInTheDocument();
 
     fireEvent.click(
-      within(switcher.getByRole("menuitem", { name: new RegExp(CS) })).getByRole(
-        "button",
-        { name: "置顶" },
-      ),
+      within(
+        switcher.getByRole("menuitem", { name: new RegExp(CS) }),
+      ).getByRole("button", { name: "置顶" }),
     );
 
     expect(namesIn(switcher, "已置顶")).toEqual([CS]);
     expect(
-      within(section(switcher, "已置顶").getByRole("menuitem")).getByRole("button", {
-        name: "取消置顶",
-      }),
+      within(section(switcher, "已置顶").getByRole("menuitem")).getByRole(
+        "button",
+        {
+          name: "取消置顶",
+        },
+      ),
     ).toBeInTheDocument();
     expect(window.location.pathname).toBe(`/${RD}/overview`);
     expect(useAppStore.getState().activeWorkspaceName).toBe(RD);
@@ -203,10 +217,9 @@ describe("US-NAV-03 AC-4: pinning", () => {
     await openInBrowser(`/${RD}/overview`);
     let switcher = await openSwitcher();
     fireEvent.click(
-      within(switcher.getByRole("menuitem", { name: new RegExp(CS) })).getByRole(
-        "button",
-        { name: "置顶" },
-      ),
+      within(
+        switcher.getByRole("menuitem", { name: new RegExp(CS) }),
+      ).getByRole("button", { name: "置顶" }),
     );
     closeSwitcher();
 
@@ -229,7 +242,9 @@ describe("US-NAV-03 AC-4: pinning", () => {
     });
     await openInBrowser("/");
     switcher = await openSwitcher();
-    expect(switcher.queryByRole("group", { name: "已置顶" })).not.toBeInTheDocument();
+    expect(
+      switcher.queryByRole("group", { name: "已置顶" }),
+    ).not.toBeInTheDocument();
     closeSwitcher();
 
     // 李娜 signs in again.
@@ -252,8 +267,12 @@ describe("US-NAV-03 AC-5: recently visited", () => {
     switcher = await openSwitcher();
 
     expect(namesIn(switcher, "最近访问")).toEqual([CS, RD]);
-    expect(switcher.queryByRole("group", { name: "已置顶" })).not.toBeInTheDocument();
-    expect(switcher.queryByRole("group", { name: "其他工作区" })).not.toBeInTheDocument();
+    expect(
+      switcher.queryByRole("group", { name: "已置顶" }),
+    ).not.toBeInTheDocument();
+    expect(
+      switcher.queryByRole("group", { name: "其他工作区" }),
+    ).not.toBeInTheDocument();
   });
 
   it("shows at most 5 under 最近访问, the rest under 其他工作区", async () => {
@@ -267,13 +286,21 @@ describe("US-NAV-03 AC-5: recently visited", () => {
     await openInBrowser("/w1/overview");
     for (const next of ["w2", "w3", "w4", "w5", "w6"]) {
       const switcher = await openSwitcher();
-      fireEvent.click(switcher.getByRole("menuitem", { name: new RegExp(next) }));
+      fireEvent.click(
+        switcher.getByRole("menuitem", { name: new RegExp(next) }),
+      );
       await landsOn(`/${next}/overview`);
     }
 
     const switcher = await openSwitcher();
 
-    expect(namesIn(switcher, "最近访问")).toEqual(["w6", "w5", "w4", "w3", "w2"]);
+    expect(namesIn(switcher, "最近访问")).toEqual([
+      "w6",
+      "w5",
+      "w4",
+      "w3",
+      "w2",
+    ]);
     expect(namesIn(switcher, "其他工作区")).toEqual(["w1", "w7"]);
   });
 });
@@ -291,10 +318,9 @@ describe("US-NAV-03 AC-6: a workspace one was removed from leaves the switcher",
     await openInBrowser(`/${CS}/overview`);
     let switcher = await openSwitcher();
     fireEvent.click(
-      within(switcher.getByRole("menuitem", { name: new RegExp(CS) })).getByRole(
-        "button",
-        { name: "置顶" },
-      ),
+      within(
+        switcher.getByRole("menuitem", { name: new RegExp(CS) }),
+      ).getByRole("button", { name: "置顶" }),
     );
     fireEvent.click(switcher.getByRole("menuitem", { name: new RegExp(RD) }));
     await landsOn(`/${RD}/overview`);
@@ -307,10 +333,14 @@ describe("US-NAV-03 AC-6: a workspace one was removed from leaves the switcher",
     switcher = await openSwitcher();
 
     await waitFor(() =>
-      expect(switcher.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([RD]),
+      expect(
+        switcher.getAllByRole("menuitem").map((item) => item.textContent),
+      ).toEqual([RD]),
     );
     expect(switcher.queryByText(CS)).not.toBeInTheDocument();
-    expect(switcher.queryByRole("group", { name: "已置顶" })).not.toBeInTheDocument();
+    expect(
+      switcher.queryByRole("group", { name: "已置顶" }),
+    ).not.toBeInTheDocument();
     expect(namesIn(switcher, "最近访问")).toEqual([RD]);
   });
 });

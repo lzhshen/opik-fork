@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { readPinned, readRecent, rememberVisit, savePinned } from "./preferences";
+import {
+  readPinned,
+  readRecent,
+  rememberVisit,
+  savePinned,
+} from "./preferences";
 
 beforeEach(() => window.localStorage.clear());
 afterEach(() => vi.restoreAllMocks());
@@ -18,9 +23,15 @@ describe("switcher preferences in this browser (US-NAV-03 AC-4)", () => {
   });
 
   it("ignores what is not a list of names", () => {
-    window.localStorage.setItem("opik.enterprise.pinnedWorkspaces.li.na", "{oops");
+    window.localStorage.setItem(
+      "opik.enterprise.pinnedWorkspaces.li.na",
+      "{oops",
+    );
     expect(readPinned("li.na")).toEqual([]);
-    window.localStorage.setItem("opik.enterprise.pinnedWorkspaces.li.na", '[1,"cs-chatbot"]');
+    window.localStorage.setItem(
+      "opik.enterprise.pinnedWorkspaces.li.na",
+      '[1,"cs-chatbot"]',
+    );
     expect(readPinned("li.na")).toEqual(["cs-chatbot"]);
   });
 

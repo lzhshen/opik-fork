@@ -16,7 +16,11 @@ import { Input } from "@/ui/input";
 import { formatRoleLabel, useLocale, useMessages } from "./i18n";
 import { useMyWorkspaces } from "./myWorkspaces";
 import { usePrincipal } from "./principal";
-import { SectionId, groupWorkspaces, togglePin } from "./workspaceSelector/model";
+import {
+  SectionId,
+  groupWorkspaces,
+  togglePin,
+} from "./workspaceSelector/model";
 import {
   readPinned,
   readRecent,
@@ -128,7 +132,9 @@ const SidebarWorkspaceSelector: React.FC<SidebarWorkspaceSelectorProps> = ({
           aria-label={text.search}
           onChange={(event) => setSearch(event.target.value)}
           // Keep the menu's type-ahead from taking the letters typed into the search box.
-          onKeyDown={(event) => event.key !== "Escape" && event.stopPropagation()}
+          onKeyDown={(event) =>
+            event.key !== "Escape" && event.stopPropagation()
+          }
         />
         <div className="max-h-80 overflow-auto">
           {sections.length === 0 ? (
@@ -181,7 +187,10 @@ const SidebarWorkspaceSelector: React.FC<SidebarWorkspaceSelectorProps> = ({
                           }}
                         >
                           <Star
-                            className={cn("size-3.5", isPinned && "fill-current")}
+                            className={cn(
+                              "size-3.5",
+                              isPinned && "fill-current",
+                            )}
                           />
                         </button>
                       </DropdownMenuItem>

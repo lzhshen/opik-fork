@@ -88,7 +88,8 @@ const WorkspacePreloader: React.FC<WorkspacePreloaderProps> = ({
         : current,
     );
   }, []);
-  const myWorkspaces = session.status === "signed-in" ? session.myWorkspaces : null;
+  const myWorkspaces =
+    session.status === "signed-in" ? session.myWorkspaces : null;
   const myWorkspacesValue = useMemo(
     () => ({ workspaces: myWorkspaces ?? [], refresh: refreshMyWorkspaces }),
     [myWorkspaces, refreshMyWorkspaces],
@@ -127,7 +128,8 @@ const WorkspacePreloader: React.FC<WorkspacePreloaderProps> = ({
   }, [redirectTo, router]);
 
   // Entering a workspace, by landing in it or by switching to it (US-NAV-03 最近访问); not every refresh of the list.
-  const account = session.status === "signed-in" ? session.principal.account : null;
+  const account =
+    session.status === "signed-in" ? session.principal.account : null;
   useEffect(() => {
     if (account && workspace && !redirectTo) {
       rememberLastWorkspace(account, workspace);
