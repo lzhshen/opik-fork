@@ -3,6 +3,7 @@ import {
   cleanup,
   renderHook,
   screen,
+  waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -13,6 +14,7 @@ import {
   BuiltInRole,
   CHEN_JING,
   LIU_YANG,
+  LI_NA,
   WANG_LEI,
   fakeEnterpriseApi,
   myPermissions,
@@ -194,4 +196,75 @@ describe("US-NAV-02 AC-1: Opik's own pages show only the buttons the role can us
       }
     },
   );
+});
+
+const CONFIGURATION_TABS = [
+  "Feedback definitions",
+  "Environments",
+  "AI Providers",
+  "Workspace preferences",
+];
+
+describe("US-NAV-02 AC-5: only a manager gets into the Configuration page", () => {
+  it("王磊 (Write) typing rd-agent-platform's configuration address is sent to the overview, no configuration shown", async () => {
+    memberOf(WANG_LEI, RD, "Write");
+    const router = await openInBrowser(`/${RD}/configuration`);
+
+    expect(await screen.findByRole("heading", { name: "概览" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(`/${RD}/overview`);
+    expect(
+      screen.queryByRole("heading", { name: "Configuration" }),
+    ).not.toBeInTheDocument();
+    for (const tab of CONFIGURATION_TABS) {
+      expect(screen.queryByRole("tab", { name: tab })).not.toBeInTheDocument();
+    }
+    expect(
+      opikRequests.filter(({ url }) =>
+        /feedback-definitions|environments|llm-provider-key|workspaces\/configurations/.test(url),
+      ),
+    ).toEqual([]);
+  });
+
+  it("李娜 (Manage) opening the same address sees its four tabs", async () => {
+    memberOf(LI_NA, RD, "Manage");
+    await openInBrowser(`/${RD}/configuration`);
+
+    expect(
+      await screen.findByRole("heading", { name: "Configuration" }),
+    ).toBeInTheDocument();
+    for (const tab of CONFIGURATION_TABS) {
+      expect(screen.getByRole("tab", { name: tab })).toBeInTheDocument();
+    }
+  });
+});
+
+describe("US-NAV-02: the annotator's view cannot be opened past the hidden button", () => {
+  it("刘洋 (Read) typing rd-agent-platform's annotator's view address is sent to the overview", async () => {
+    memberOf(LIU_YANG, RD, "Read");
+    const router = await openInBrowser(
+      `/${RD}/sme?queueId=q-${SUPPORT_AGENT.name}`,
+    );
+
+    expect(await screen.findByRole("heading", { name: "概览" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(`/${RD}/overview`);
+    expect(
+      opikRequests.filter(({ url }) => url.includes("/annotation-queues/")),
+    ).toEqual([]);
+  });
+
+  it("陈静 (Annotate) opening cs-chatbot's annotator's view stays there", async () => {
+    memberOf(CHEN_JING, CS, "Annotate");
+    const router = await openInBrowser(
+      `/${CS}/sme?queueId=q-${ONLINE_ASSISTANT.name}`,
+    );
+
+    await waitFor(() =>
+      expect(
+        opikRequests.some(({ url }) =>
+          url.includes(`/annotation-queues/q-${ONLINE_ASSISTANT.name}`),
+        ),
+      ).toBe(true),
+    );
+    expect(router.state.location.pathname).toBe(`/${CS}/sme`);
+  });
 });

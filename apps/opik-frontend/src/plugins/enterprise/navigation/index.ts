@@ -5,6 +5,8 @@ type Label = keyof ReturnType<typeof messagesOf>["navigation"];
 /** A page in the left menu: the route it opens and the permission name it needs, none meaning "any member". */
 type Page = { id: Label; segment: string; requires?: string };
 
+type Guarded = Pick<Page, "segment" | "requires">;
+
 type Group = { id: Label | "home"; label?: Label; pages: Page[] };
 
 export type MenuItem = { id: string; label: string; path: string };
@@ -23,6 +25,15 @@ const WORKSPACE_PAGES: Page[] = [
     requires: "workspace_settings_configure",
   },
   { id: "access", segment: "access", requires: "member_manage" },
+];
+
+/** Opening Opik's annotator's view (`/$workspaceName/sme`) is annotating: it scores what the queue holds. */
+export const ANNOTATOR_VIEW_PERMISSION = "trace_span_thread_annotate";
+
+// Workspace addresses the menu never offers but a role may still be refused (US-NAV-02): the annotator's view is
+// reached from the annotation queues, whose links to it are hidden from someone who cannot annotate.
+const UNLISTED_WORKSPACE_PAGES: Guarded[] = [
+  { segment: "sme", requires: ANNOTATOR_VIEW_PERMISSION },
 ];
 
 // Opik's own project menu groups (`getMenuItems`), Home on its own above them.
@@ -86,15 +97,12 @@ const PROJECT_GROUPS: Group[] = [
   },
 ];
 
-/** Opening Opik's annotator's view (`/$workspaceName/sme`) is annotating: it scores what the queue holds. */
-export const ANNOTATOR_VIEW_PERMISSION = "trace_span_thread_annotate";
-
 const PROJECT_PAGES =PROJECT_GROUPS.flatMap((group) => group.pages);
 
 const WORKSPACE_PREFIX = "/$workspaceName";
 const PROJECT_PREFIX = "/$workspaceName/projects/$projectId";
 
-const allowed = (page: Page, permissions: readonly string[]) =>
+const allowed = (page: Guarded, permissions: readonly string[]) =>
   !page.requires || permissions.includes(page.requires);
 
 /** The workspace's own menu (prototype `wsNav()`): what this role can open, in menu order. */
@@ -145,17 +153,20 @@ export const roleBadge = (
 };
 
 /** Where a workspace address `/<workspace>/...` puts the person: inside a project, or on a workspace page. */
-const pageOf = (segments: string[]): Page | undefined => {
+const pageOf = (segments: string[]): Guarded | undefined => {
   const [, , section, projectId, projectSection] = segments;
   if (section === "projects" && projectId) {
     return PROJECT_PAGES.find((page) => page.segment === projectSection);
   }
-  return WORKSPACE_PAGES.find((page) => page.segment === section);
+  return [...WORKSPACE_PAGES, ...UNLISTED_WORKSPACE_PAGES].find(
+    (page) => page.segment === section,
+  );
 };
 
 /**
  * US-NAV-01 AC-5: an address of a page the menu does not offer this role is not shown; the person is sent to the
- * workspace's overview instead. Null when the address may stay. Addresses outside the menu's pages are left alone.
+ * workspace's overview instead; so is the annotator's view to someone who cannot annotate (US-NAV-02). Null when the
+ * address may stay. Other addresses outside the menu's pages are left alone.
  */
 export const deniedPageRedirect = (
   pathname: string,
