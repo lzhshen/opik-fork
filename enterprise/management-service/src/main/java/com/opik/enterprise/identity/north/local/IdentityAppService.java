@@ -1,11 +1,14 @@
 package com.opik.enterprise.identity.north.local;
 
+import com.opik.enterprise.identity.domain.user.PlatformRole;
 import com.opik.enterprise.identity.domain.user.Principal;
 import com.opik.enterprise.identity.domain.user.Session;
 import com.opik.enterprise.identity.domain.user.SessionToken;
 import com.opik.enterprise.identity.domain.user.User;
 import com.opik.enterprise.identity.domain.user.UserDisabledException;
+import com.opik.enterprise.identity.pl.EmployeeDirectoryUnavailableException;
 import com.opik.enterprise.identity.pl.EmployeeRecord;
+import com.opik.enterprise.identity.pl.LookedUpAccount;
 import com.opik.enterprise.identity.pl.SessionPrincipal;
 import com.opik.enterprise.identity.pl.SessionTicket;
 import com.opik.enterprise.identity.pl.SignInFailed;
@@ -196,6 +199,47 @@ public class IdentityAppService {
         } catch (DirectoryUnavailableException e) {
             return Map.of();
         }
+    }
+
+    /**
+     * {@code searchDirectory} for picking someone to put into a workspace: platform admins are left out, both those
+     * already enrolled as such and initial platform admins who have not signed in yet (rule 1).
+     */
+    @Transactional(readOnly = true)
+    public List<EmployeeProfile> searchDirectoryExcludingPlatformAdmins(String keyword) {
+        return directory.search(keyword).stream()
+                .filter(employee -> !isPlatformAdmin(employee.account(), users.findByAccount(employee.account())))
+                .toList();
+    }
+
+    /**
+     * {@code lookupEmployees}: who these accounts are, in the order asked. Someone who never signed in has no user
+     * record, only the directory's name and department; an initial platform admin counts as one before signing in.
+     *
+     * @throws EmployeeDirectoryUnavailableException when the directory cannot be reached; the caller's transaction
+     *         is left intact, so it may carry on without the names
+     */
+    @Transactional(readOnly = true, noRollbackFor = EmployeeDirectoryUnavailableException.class)
+    public List<LookedUpAccount> lookupEmployees(Collection<String> accounts) {
+        Map<String, EmployeeProfile> employees;
+        try {
+            employees = directory.findByAccounts(accounts).stream()
+                    .collect(Collectors.toMap(EmployeeProfile::account, Function.identity(), (a, b) -> a));
+        } catch (DirectoryUnavailableException e) {
+            throw new EmployeeDirectoryUnavailableException(e);
+        }
+        return accounts.stream().distinct().map(account -> {
+            Optional<User> user = users.findByAccount(account);
+            Optional<EmployeeProfile> employee = Optional.ofNullable(employees.get(account));
+            return new LookedUpAccount(account, employee.isPresent(), isPlatformAdmin(account, user),
+                    employee.map(EmployeeProfile::name).or(() -> user.map(User::name)).orElse(account),
+                    employee.map(EmployeeProfile::department).or(() -> user.map(User::department)).orElse(null));
+        }).toList();
+    }
+
+    private boolean isPlatformAdmin(String account, Optional<User> user) {
+        return user.map(known -> known.platformRole() == PlatformRole.PLATFORM_ADMIN)
+                .orElseGet(() -> properties.initialPlatformAdmins().contains(account));
     }
 
     private SignInResult openSession(User user, Instant now) {

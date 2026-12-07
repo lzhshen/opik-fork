@@ -27,7 +27,7 @@ const NON_WORKSPACE_SEGMENTS = new Set([
   "no-workspace",
 ]);
 
-const workspaceInPath = (pathname: string): string | null => {
+export const workspaceInPath = (pathname: string): string | null => {
   const segment = decodeURIComponent(pathname.split("/")[1] ?? "");
   return NON_WORKSPACE_SEGMENTS.has(segment) ? null : segment;
 };

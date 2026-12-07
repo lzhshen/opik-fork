@@ -5,9 +5,9 @@ import com.opik.enterprise.identity.south.port.EmployeeDirectoryPort;
 import com.opik.enterprise.identity.south.port.EmployeeProfile;
 import java.util.Collection;
 import java.util.List;
-import java.util.Objects;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentSkipListMap;
 
 /** Employee-directory test double (fixtures.md, 替身样例): the sample people in memory; can be made unavailable. */

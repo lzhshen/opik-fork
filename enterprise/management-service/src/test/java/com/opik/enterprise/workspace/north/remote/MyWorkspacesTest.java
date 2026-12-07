@@ -62,6 +62,7 @@ class MyWorkspacesTest {
         // One Spring context shares the schema: start every case from fixtures.md as written.
         jdbc.update("DELETE FROM workspace_member");
         jdbc.update("DELETE FROM workspace");
+        jdbc.update("DELETE FROM workspace_role WHERE id = 'evaluator'");
         fixtures = new AccessFixtures(jdbc, identity);
         fixtures.seedWorkspaces();
     }
@@ -80,6 +81,43 @@ class MyWorkspacesTest {
     void platformAdminSeesEveryActiveWorkspaceWithoutBeingAMember() throws Exception {
         assertThat(mine(fixtures.signIn("zhang.wei"))).containsExactly(RD, CS, RISK);
         assertThat(mine(builtInAdminSession())).containsExactly(RD, CS, RISK);
+    }
+
+    @ParameterizedTest(name = "US-NAV-03 AC-1/AC-2: {0} switches between [{1}]")
+    @CsvSource(delimiter = '|', value = {
+            "li.na     | rd-agent-platform=Manage cs-chatbot=Write",
+            "wang.lei  | rd-agent-platform=Write",
+            "liu.yang  | rd-agent-platform=Read",
+            "chen.jing | cs-chatbot=Annotate",
+            "zhao.min  | ''"})
+    void switcherOffersEachJoinedWorkspaceWithTheRoleHeldThere(String account, String expected) throws Exception {
+        assertThat(mineWithRoles(fixtures.signIn(account))).isEqualTo(names(expected));
+    }
+
+    @Test
+    void switcherShowsACustomRoleByItsOwnName() throws Exception {
+        jdbc.update("INSERT IGNORE INTO workspace_role (id, name, kind) VALUES ('evaluator', '评测员', 'CUSTOM')");
+        fixtures.member(RISK, "lin.yue", "evaluator");
+
+        assertThat(mineWithRoles(fixtures.signIn("lin.yue"))).containsExactly(RISK + "=评测员");
+    }
+
+    @Test
+    void platformAdminCountsAsManageInEveryActiveWorkspace() throws Exception {
+        assertThat(mineWithRoles(fixtures.signIn("zhang.wei")))
+                .containsExactly(RD + "=Manage", CS + "=Manage", RISK + "=Manage");
+        assertThat(mineWithRoles(builtInAdminSession()))
+                .containsExactly(RD + "=Manage", CS + "=Manage", RISK + "=Manage");
+    }
+
+    @Test
+    void usNav03Ac6RemovedWhileSignedInDisappearsFromTheVeryNextRequest() throws Exception {
+        String session = fixtures.signIn("li.na");
+        assertThat(mine(session)).containsExactly(RD, CS);
+
+        fixtures.removeMember(CS, "li.na");
+
+        assertThat(mineWithRoles(session)).containsExactly(RD + "=Manage");
     }
 
     @Test
@@ -144,6 +182,17 @@ class MyWorkspacesTest {
             names.add(workspace.get("name").asText());
         }
         return names;
+    }
+
+    private List<String> mineWithRoles(String sessionToken) throws Exception {
+        String body = request(sessionToken)
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        List<String> entries = new ArrayList<>();
+        for (JsonNode workspace : json.readTree(body)) {
+            entries.add(workspace.get("name").asText() + "=" + workspace.path("role").asText());
+        }
+        return entries;
     }
 
     private String builtInAdminSession() throws Exception {

@@ -50,7 +50,11 @@ afterEach(() => {
   cleanup();
   switchTo("zh");
   restoreOpik();
-  usePluginsStore.setState({ UserMenu: null, sidebarSections: [] });
+  usePluginsStore.setState({
+    UserMenu: null,
+    SidebarWorkspaceSelector: null,
+    sidebarSections: [],
+  });
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   window.history.replaceState(null, "", "/");
@@ -65,7 +69,7 @@ const signedInToRd = (
   fakeEnterpriseApi({
     "/enterprise-api/auth/me": { status: 200, body: principal },
     "/enterprise-api/workspaces/mine": myWorkspaces(RD),
-    [`/enterprise-api/workspaces/${RD}/permissions`]: myPermissions(role),
+    [`/enterprise-api/workspaces/${RD}/my-permissions`]: myPermissions(role),
     [`/enterprise-api/workspaces/${RD}/members`]:
       role === "Manage" ? { status: 200, body: members } : { status: 403 },
   });
@@ -188,7 +192,7 @@ describe("US-MEM-01 AC-5: non-managers neither see nor reach it", () => {
     await waitFor(() =>
       expect(
         fetchSpy.mock.calls.some(([input]) =>
-          String(input).endsWith(`/${RD}/permissions`),
+          String(input).endsWith(`/${RD}/my-permissions`),
         ),
       ).toBe(true),
     );
@@ -197,8 +201,24 @@ describe("US-MEM-01 AC-5: non-managers neither see nor reach it", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("王磊 typing the address is refused by the service and shown no member", async () => {
+  it("王磊 typing the address is redirected to overview and shown no member", async () => {
     signedInToRd(WANG_LEI, "Write");
+    await openInBrowser(`/${RD}/access`);
+
+    await waitFor(() =>
+      expect(window.location.pathname).toBe(`/${RD}/overview`),
+    );
+    expect(screen.queryByRole("row")).not.toBeInTheDocument();
+  });
+
+  it("shows no-access refusal and no member if the service answers 403", async () => {
+    fakeEnterpriseApi({
+      "/enterprise-api/auth/me": { status: 200, body: LI_NA },
+      "/enterprise-api/workspaces/mine": myWorkspaces(RD),
+      [`/enterprise-api/workspaces/${RD}/my-permissions`]:
+        myPermissions("Manage"),
+      [`/enterprise-api/workspaces/${RD}/members`]: { status: 403 },
+    });
     await openInBrowser(`/${RD}/access`);
 
     expect(

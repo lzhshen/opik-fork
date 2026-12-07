@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.opik.enterprise.identity.south.port.DirectoryUnavailableException;
 import com.opik.enterprise.identity.south.port.EmployeeProfile;
+import java.util.Collection;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -20,7 +21,7 @@ class LocalEmployeeDirectoryAdapterTest {
             }
 
             @Override
-            public List<EmployeeProfile> findByAccounts(java.util.Collection<String> accounts) {
+            public List<EmployeeProfile> findByAccounts(Collection<String> accounts) {
                 throw new DataAccessResourceFailureException("connection refused");
             }
 
@@ -30,6 +31,8 @@ class LocalEmployeeDirectoryAdapterTest {
         };
 
         assertThatThrownBy(() -> new LocalEmployeeDirectoryAdapter(unreachable).search("gao"))
+                .isInstanceOf(DirectoryUnavailableException.class);
+        assertThatThrownBy(() -> new LocalEmployeeDirectoryAdapter(unreachable).findByAccounts(List.of("gao.peng")))
                 .isInstanceOf(DirectoryUnavailableException.class);
     }
 }

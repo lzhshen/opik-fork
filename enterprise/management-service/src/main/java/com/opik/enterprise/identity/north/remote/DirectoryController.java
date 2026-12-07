@@ -12,7 +12,10 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** {@code searchDirectory}: signed-in people search the employee directory. */
+/**
+ * {@code searchDirectory}: signed-in people search the employee directory; {@code excludePlatformAdmins=true} when
+ * picking someone to put into a workspace.
+ */
 @RestController
 class DirectoryController {
 
@@ -24,11 +27,15 @@ class DirectoryController {
 
     @GetMapping("/enterprise-api/directory/employees")
     ResponseEntity<List<EmployeeResponse>> search(@RequestParam(name = "q", defaultValue = "") String keyword,
+            @RequestParam(name = "excludePlatformAdmins", defaultValue = "false") boolean excludePlatformAdmins,
             @CookieValue(name = SessionCookies.SESSION_COOKIE, required = false) String sessionToken) {
         if (identity.whoAmI(sessionToken).isEmpty()) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
-        return ResponseEntity.ok(identity.searchDirectory(keyword).stream().map(EmployeeResponse::of).toList());
+        List<EmployeeProfile> found = excludePlatformAdmins
+                ? identity.searchDirectoryExcludingPlatformAdmins(keyword)
+                : identity.searchDirectory(keyword);
+        return ResponseEntity.ok(found.stream().map(EmployeeResponse::of).toList());
     }
 
     /** Unavailable is its own answer, so the page says "directory temporarily unavailable", not "nobody found". */

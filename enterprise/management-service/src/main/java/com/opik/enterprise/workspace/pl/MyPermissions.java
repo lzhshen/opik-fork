@@ -2,6 +2,9 @@ package com.opik.enterprise.workspace.pl;
 
 import java.util.List;
 
-/** The role the signed-in person acts with in a workspace and the permission names it grants (rule 1). */
-public record MyPermissions(String roleId, String roleName, List<String> permissions) {
+/**
+ * What the signed-in person may do in one workspace: the id and name of the role they act with
+ * ({@code Manage / Write / Annotate / Read} for the built-ins) and the permission names it grants, sorted.
+ */
+public record MyPermissions(String roleId, String role, List<String> permissions) {
 }

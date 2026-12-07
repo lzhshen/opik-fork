@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Outlet, useRouter, useRouterState } from "@tanstack/react-router";
 import { isAxiosError } from "axios";
 
 import api from "@/api/api";
 import useAppStore from "@/store/AppStore";
 import {
+  MyWorkspace,
   Principal,
   fetchCurrentPrincipal,
   fetchMyWorkspaces,
@@ -17,7 +18,10 @@ import {
   rememberLastWorkspace,
 } from "./landing";
 import LoginPage from "./login/LoginPage";
+import { MyWorkspacesContext } from "./myWorkspaces";
+import WorkspaceAccessGate from "./navigation/WorkspaceAccessGate";
 import { PrincipalContext } from "./principal";
+import { rememberVisit } from "./workspaceSelector/preferences";
 
 type WorkspacePreloaderProps = {
   children: React.ReactNode;
@@ -26,7 +30,11 @@ type WorkspacePreloaderProps = {
 type SessionState =
   | { status: "checking" }
   | { status: "signed-out" }
-  | { status: "signed-in"; principal: Principal; myWorkspaces: string[] };
+  | {
+      status: "signed-in";
+      principal: Principal;
+      myWorkspaces: MyWorkspace[];
+    };
 
 const loadSession = async (): Promise<SessionState> => {
   const principal = await fetchCurrentPrincipal();
@@ -44,6 +52,7 @@ const loadSession = async (): Promise<SessionState> => {
  * Signed in, it puts the person where they belong (US-AUTH-02): a workspace they can enter is mounted with Opik's
  * layout; the admin console and the "no workspace yet" page are opened on their own, and any other address is
  * redirected before anything of it is rendered, so no Opik request is sent for a workspace they cannot enter.
+ * Inside a workspace, its pages wait for the person's permissions there (US-NAV-01, WorkspaceAccessGate).
  */
 const WorkspacePreloader: React.FC<WorkspacePreloaderProps> = ({
   children,
@@ -72,6 +81,22 @@ const WorkspacePreloader: React.FC<WorkspacePreloaderProps> = ({
     [],
   );
 
+  const refreshMyWorkspaces = useCallback(async () => {
+    const latest = await fetchMyWorkspaces().catch(() => null);
+    if (!latest) return;
+    setSession((current) =>
+      current.status === "signed-in"
+        ? { ...current, myWorkspaces: latest }
+        : current,
+    );
+  }, []);
+  const myWorkspaces =
+    session.status === "signed-in" ? session.myWorkspaces : null;
+  const myWorkspacesValue = useMemo(
+    () => ({ workspaces: myWorkspaces ?? [], refresh: refreshMyWorkspaces }),
+    [myWorkspaces, refreshMyWorkspaces],
+  );
+
   const signedIn = session.status === "signed-in";
   useEffect(() => {
     if (!signedIn) return;
@@ -88,7 +113,7 @@ const WorkspacePreloader: React.FC<WorkspacePreloaderProps> = ({
     session.status === "signed-in"
       ? decideLanding({
           principal: session.principal,
-          myWorkspaces: session.myWorkspaces,
+          myWorkspaces: session.myWorkspaces.map(({ name }) => name),
           pathname,
           lastWorkspace: readLastWorkspace(session.principal.account),
         })
@@ -104,11 +129,15 @@ const WorkspacePreloader: React.FC<WorkspacePreloaderProps> = ({
     if (redirectTo) router.history.replace(redirectTo);
   }, [redirectTo, router]);
 
+  // Entering a workspace, by landing in it or by switching to it (US-NAV-03 最近访问); not every refresh of the list.
+  const account =
+    session.status === "signed-in" ? session.principal.account : null;
   useEffect(() => {
-    if (session.status === "signed-in" && workspace && !redirectTo) {
-      rememberLastWorkspace(session.principal.account, workspace);
+    if (account && workspace && !redirectTo) {
+      rememberLastWorkspace(account, workspace);
+      rememberVisit(account, workspace);
     }
-  }, [session, workspace, redirectTo]);
+  }, [account, workspace, redirectTo]);
 
   if (session.status === "checking") return null;
   if (session.status === "signed-out" || !landing) return <LoginPage />;
@@ -116,7 +145,18 @@ const WorkspacePreloader: React.FC<WorkspacePreloaderProps> = ({
 
   return (
     <PrincipalContext.Provider value={session.principal}>
-      {landing.page === "workspace" ? children : <Outlet />}
+      {landing.page === "workspace" ? (
+        <MyWorkspacesContext.Provider value={myWorkspacesValue}>
+          <WorkspaceAccessGate
+            workspace={landing.workspace}
+            pathname={pathname}
+          >
+            {children}
+          </WorkspaceAccessGate>
+        </MyWorkspacesContext.Provider>
+      ) : (
+        <Outlet />
+      )}
     </PrincipalContext.Provider>
   );
 };

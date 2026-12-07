@@ -10,9 +10,22 @@ public interface WorkspaceRepository {
 
     Optional<Workspace> findByName(String name);
 
+    /** Every workspace, archived ones after the others, each group oldest first (ties by name). */
+    List<Workspace> findAll();
+
+    /**
+     * Stores a newly created workspace and its members.
+     *
+     * @throws WorkspaceNameTakenException when another workspace got the name first (the unique index)
+     */
+    void add(Workspace workspace);
+
     /** Every workspace that is not archived, oldest first (ties by name). */
     List<WorkspaceName> findUsableNames();
 
-    /** The workspaces this account is a member of that are not archived, oldest first (ties by name). */
-    List<WorkspaceName> findUsableNamesWithMember(String account);
+    /**
+     * The workspaces this account is a member of that are not archived, oldest first (ties by name), each with the
+     * name of the role the account holds there.
+     */
+    List<UsableWorkspace> findUsableWithRoleOf(String account);
 }
