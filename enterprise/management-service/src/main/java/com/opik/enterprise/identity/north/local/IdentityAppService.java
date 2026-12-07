@@ -169,6 +169,17 @@ public class IdentityAppService {
     }
 
     /**
+     * {@code searchDirectory} for picking someone to put into a workspace: platform admins are left out, both those
+     * already enrolled as such and initial platform admins who have not signed in yet (rule 1).
+     */
+    @Transactional(readOnly = true)
+    public List<EmployeeProfile> searchDirectoryExcludingPlatformAdmins(String keyword) {
+        return directory.search(keyword).stream()
+                .filter(employee -> !isPlatformAdmin(employee.account(), users.findByAccount(employee.account())))
+                .toList();
+    }
+
+    /**
      * {@code lookupEmployees}: who these accounts are, in the order asked. Someone who never signed in has no user
      * record, only the directory's name and department; an initial platform admin counts as one before signing in.
      *

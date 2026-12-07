@@ -117,8 +117,8 @@ class WorkspacesTest {
 
         mockMvc.perform(as(fixtures.signIn("zhang.wei"), get(WORKSPACES)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[*].name")
-                        .value(org.hamcrest.Matchers.contains(AccessFixtures.CS, AccessFixtures.RISK, AccessFixtures.RD)))
+                .andExpect(jsonPath("$[*].name").value(
+                        org.hamcrest.Matchers.contains(AccessFixtures.CS, AccessFixtures.RISK, AccessFixtures.RD)))
                 .andExpect(jsonPath("$[2].status").value("ARCHIVED"));
     }
 
@@ -223,6 +223,47 @@ class WorkspacesTest {
                 .andExpect(jsonPath("$.code").value("WORKSPACE_NAME_TAKEN"));
 
         assertThat(count("workspace")).isEqualTo(workspacesBefore);
+    }
+
+    @ParameterizedTest(name = "AC-6: searching \"{0}\" for the first manager finds nobody")
+    @ValueSource(strings = {"张伟", "zhang.wei"})
+    void ac6TheFirstManagerSearchLeavesOutPlatformAdmins(String keyword) throws Exception {
+        String zhangWei = fixtures.signIn("zhang.wei");
+
+        mockMvc.perform(as(zhangWei, get("/enterprise-api/directory/employees")
+                        .param("q", keyword).param("excludePlatformAdmins", "true")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
+        mockMvc.perform(as(zhangWei, get("/enterprise-api/directory/employees").param("q", keyword)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].name").value("张伟"));
+    }
+
+    @Test
+    void ac6AnInitialPlatformAdminWhoNeverSignedInIsLeftOutToo() throws Exception {
+        mockMvc.perform(as(fixtures.signIn("li.na"), get("/enterprise-api/directory/employees")
+                        .param("q", "张伟").param("excludePlatformAdmins", "true")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
+        mockMvc.perform(as(fixtures.signIn("li.na"), get("/enterprise-api/directory/employees")
+                        .param("q", "搜索组").param("excludePlatformAdmins", "true")))
+                .andExpect(jsonPath("$[*].name").value(org.hamcrest.Matchers.containsInAnyOrder("赵敏", "吴强")));
+    }
+
+    @ParameterizedTest(name = "AC-6: {0} sent as first manager refuses the whole creation")
+    @ValueSource(strings = {"zhang.wei", "nobody.here"})
+    void ac6APlatformAdminOrSomeoneOutsideTheDirectoryAsFirstManagerRefusesTheWholeCreation(String account)
+            throws Exception {
+        String zhangWei = fixtures.signIn("zhang.wei");
+        int workspacesBefore = count("workspace");
+
+        mockMvc.perform(as(zhangWei, create("rd-search-team", account)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("FIRST_MANAGER_NOT_ADMISSIBLE"));
+
+        assertThat(count("workspace")).isEqualTo(workspacesBefore);
+        assertThat(count("workspace_member")).isEqualTo(7);
+        assertThat(events.stream(WorkspaceCreated.class)).isEmpty();
     }
 
     /** {@code POST /enterprise-api/workspaces}; a null first manager is left out of the body. */

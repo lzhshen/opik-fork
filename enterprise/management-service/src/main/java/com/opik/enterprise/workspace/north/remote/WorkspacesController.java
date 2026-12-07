@@ -2,9 +2,11 @@ package com.opik.enterprise.workspace.north.remote;
 
 import com.opik.enterprise.shared.Operator;
 import com.opik.enterprise.shared.PlatformAdminOnly;
+import com.opik.enterprise.workspace.domain.workspace.CandidateNotAdmissibleException;
 import com.opik.enterprise.workspace.domain.workspace.InvalidWorkspaceNameException;
 import com.opik.enterprise.workspace.north.local.WorkspaceAppService;
 import com.opik.enterprise.workspace.pl.WorkspaceSummary;
+import com.opik.enterprise.workspace.south.port.PeopleUnavailableException;
 import com.opik.enterprise.workspace.south.port.WorkspaceNameTakenException;
 import java.util.List;
 import org.springframework.http.HttpStatus;
@@ -49,6 +51,19 @@ class WorkspacesController {
     @ExceptionHandler(WorkspaceNameTakenException.class)
     ResponseEntity<ErrorResponse> nameTaken() {
         return refuse(HttpStatus.CONFLICT, "WORKSPACE_NAME_TAKEN", "A workspace with this name already exists");
+    }
+
+    @ExceptionHandler(CandidateNotAdmissibleException.class)
+    ResponseEntity<ErrorResponse> firstManagerNotAdmissible() {
+        return refuse(HttpStatus.BAD_REQUEST, "FIRST_MANAGER_NOT_ADMISSIBLE",
+                "The first manager must be an employee who is not a platform admin");
+    }
+
+    /** Who the first manager is cannot be checked, so nothing is created. */
+    @ExceptionHandler(PeopleUnavailableException.class)
+    ResponseEntity<ErrorResponse> directoryUnavailable() {
+        return refuse(HttpStatus.SERVICE_UNAVAILABLE, "DIRECTORY_UNAVAILABLE",
+                "The employee directory is temporarily unavailable");
     }
 
     private static ResponseEntity<ErrorResponse> refuse(HttpStatus status, String code, String message) {

@@ -27,9 +27,17 @@ public final class Workspace {
         this.members = List.copyOf(members);
     }
 
-    /** {@code createWorkspace}: a new, unarchived workspace; the first manager, if any, joins it as Manage. */
+    /**
+     * {@code createWorkspace}: a new, unarchived workspace; the first manager, if any, joins it as Manage.
+     *
+     * @throws CandidateNotAdmissibleException when the first manager is not an employee or is a platform admin; the
+     *         whole creation is refused
+     */
     public static Workspace create(String id, WorkspaceName name, Optional<Candidate> firstManager,
             Instant createdAt) {
+        firstManager.filter(manager -> !manager.admissible()).ifPresent(manager -> {
+            throw new CandidateNotAdmissibleException(manager.account());
+        });
         return new Workspace(id, name, WorkspaceStatus.ACTIVE, createdAt, firstManager
                 .map(manager -> List.of(new Membership(manager.account(), MANAGE)))
                 .orElse(List.of()));

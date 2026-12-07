@@ -32,4 +32,22 @@ class WorkspaceTest {
         assertThat(created.managers()).isEmpty();
         assertThat(created.members()).isEmpty();
     }
+
+    @org.junit.jupiter.params.ParameterizedTest(name = "AC-6: {0} cannot be the first manager")
+    @org.junit.jupiter.params.provider.CsvSource({
+            "zhang.wei, true,  true",
+            "ghost,     false, false"})
+    void aPlatformAdminOrSomeoneOutsideTheDirectoryCannotBeTheFirstManager(String account, boolean employee,
+            boolean platformAdmin) {
+        Candidate candidate = new Candidate(account, employee, platformAdmin);
+
+        assertThat(candidate.admissible()).isFalse();
+        assertThatThrownBy(() -> Workspace.create("id-1", WorkspaceName.of("rd-search-team"), Optional.of(candidate),
+                NOW)).isInstanceOf(CandidateNotAdmissibleException.class);
+    }
+
+    @Test
+    void anEmployeeWhoIsNotAPlatformAdminIsAdmissible() {
+        assertThat(new Candidate("zhao.min", true, false).admissible()).isTrue();
+    }
 }
