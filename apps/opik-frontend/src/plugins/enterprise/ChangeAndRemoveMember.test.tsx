@@ -417,3 +417,53 @@ describe("US-MEM-03 AC-7: a workspace keeps at least one manager", () => {
     expect(service.removals).toEqual([]);
   });
 });
+
+describe("US-MEM-03: changing roles and removing in English (rule 8)", () => {
+  it("shows the role names, hints, dialog and toasts in English", async () => {
+    switchTo("en");
+    const service = rdService();
+    await liNaOpensAccess();
+
+    const own = within(memberRow("李娜")).getByRole("combobox", {
+      name: "李娜's workspace role",
+    });
+    expect(own).toHaveAttribute("title", "You cannot change your own role");
+    expect(
+      within(own)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["Manage", "Write", "Annotate", "Read"]);
+    const ownRemove = within(memberRow("李娜")).getByRole("button", {
+      name: "Remove 李娜",
+    });
+    expect(ownRemove).toHaveAttribute("title", "You cannot remove yourself");
+    expect(ownRemove).toHaveTextContent("Remove");
+
+    fireEvent.change(within(memberRow("刘洋")).getByRole("combobox"), {
+      target: { value: "annotate" },
+    });
+    expect(await screen.findByText("刘洋 is now Annotate")).toBeInTheDocument();
+
+    fireEvent.click(
+      within(memberRow("刘洋")).getByRole("button", { name: "Remove 刘洋" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Remove from workspace",
+    });
+    expect(dialog).toHaveTextContent(
+      "Remove 刘洋 (liu.yang) from rd-agent-platform? They lose access immediately. Data they created is kept.",
+    );
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeEnabled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+    expect(await screen.findByText("Removed 刘洋")).toBeInTheDocument();
+    expect(service.removals).toEqual(["liu.yang"]);
+
+    service.state.refuseWith = { status: 409, code: "LAST_MANAGER" };
+    fireEvent.change(within(memberRow("王磊")).getByRole("combobox"), {
+      target: { value: "read" },
+    });
+    expect(
+      await screen.findByText("A workspace must keep at least one manager"),
+    ).toBeInTheDocument();
+  });
+});
