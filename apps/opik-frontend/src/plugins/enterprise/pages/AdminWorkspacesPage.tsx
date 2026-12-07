@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
 import api, { PROJECTS_REST_ENDPOINT } from "@/api/api";
@@ -17,6 +17,7 @@ import { useMessages } from "../i18n";
 import { adminWorkspacePath } from "../landing";
 import AdminConsolePage from "./AdminConsolePage";
 import AppointManagerDialog from "./AppointManagerDialog";
+import { ArchiveWorkspaceDialog } from "./ArchiveWorkspace";
 import CreateWorkspaceDialog from "./CreateWorkspaceDialog";
 
 export const WORKSPACES_QUERY_KEY = ["enterprise", "admin-workspaces"];
@@ -58,8 +59,9 @@ export const ProjectCount: React.FC<{
 const WorkspaceRow: React.FC<{
   workspace: WorkspaceSummary;
   onAppointManager: (workspace: string) => void;
-}> = ({ workspace, onAppointManager }) => {
-  const { workspaces } = useMessages();
+  onArchive: (workspace: string) => void;
+}> = ({ workspace, onAppointManager, onArchive }) => {
+  const { workspaces, archiveWorkspace } = useMessages();
   return (
     <TableRow>
       <TableCell>
@@ -92,15 +94,24 @@ const WorkspaceRow: React.FC<{
       <TableCell className="text-muted-slate">
         {formatDate(workspace.createdAt)}
       </TableCell>
-      <TableCell className="text-right">
+      <TableCell className="whitespace-nowrap text-right">
         {workspace.status === "ACTIVE" && (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => onAppointManager(workspace.name)}
-          >
-            {workspaces.appointManager}
-          </Button>
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => onAppointManager(workspace.name)}
+            >
+              {workspaces.appointManager}
+            </Button>{" "}
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => onArchive(workspace.name)}
+            >
+              {archiveWorkspace.archive}
+            </Button>
+          </>
         )}
       </TableCell>
     </TableRow>
@@ -117,6 +128,10 @@ const AdminWorkspacesPage: React.FC = () => {
   const { adminConsole, workspaces } = useMessages();
   const [creating, setCreating] = useState(false);
   const [appointingIn, setAppointingIn] = useState<string | null>(null);
+  const [archiving, setArchiving] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+  const refresh = () =>
+    queryClient.invalidateQueries({ queryKey: WORKSPACES_QUERY_KEY });
   const { data, isPending } = useQuery({
     queryKey: WORKSPACES_QUERY_KEY,
     queryFn: fetchWorkspaces,
@@ -155,6 +170,7 @@ const AdminWorkspacesPage: React.FC = () => {
                 key={workspace.name}
                 workspace={workspace}
                 onAppointManager={setAppointingIn}
+                onArchive={setArchiving}
               />
             ))}
           </TableBody>
@@ -169,6 +185,11 @@ const AdminWorkspacesPage: React.FC = () => {
         workspace={appointingIn}
         onClose={() => setAppointingIn(null)}
         listQueryKey={WORKSPACES_QUERY_KEY}
+      />
+      <ArchiveWorkspaceDialog
+        workspace={archiving}
+        onClose={() => setArchiving(null)}
+        onArchived={refresh}
       />
     </AdminConsolePage>
   );

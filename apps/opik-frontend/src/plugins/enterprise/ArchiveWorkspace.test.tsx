@@ -1,0 +1,258 @@
+import {
+  act,
+  cleanup,
+  fireEvent,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import useAppStore from "@/store/AppStore";
+import usePluginsStore from "@/store/PluginsStore";
+import { toast } from "@/ui/use-toast";
+import { useLocale } from "./i18n";
+import {
+  ZHANG_WEI,
+  fakeEnterpriseApi,
+  myWorkspaces,
+} from "./testing/fakeEnterpriseApi";
+import {
+  OpikRequest,
+  fakeOpikBackend,
+  openInBrowser,
+} from "./testing/openInBrowser";
+
+const RD = "rd-agent-platform";
+const CS = "cs-chatbot";
+const RISK = "risk-llm-eval";
+
+const PROJECTS = { [RD]: 3, [CS]: 2, [RISK]: 1 };
+
+let opikRequests: OpikRequest[] = [];
+let restoreOpik: () => void;
+
+beforeEach(() => {
+  window.localStorage.clear();
+  opikRequests = [];
+  restoreOpik = fakeOpikBackend(opikRequests, () => 200, PROJECTS);
+  useAppStore.getState().setActiveWorkspaceName("");
+});
+
+afterEach(() => {
+  cleanup();
+  // Opik's toasts live in a module-wide store; close the last one so the next page starts without it.
+  toast({}).dismiss();
+  restoreOpik();
+  usePluginsStore.setState({ UserMenu: null, sidebarSections: [] });
+  const { result } = renderHook(() => useLocale());
+  if (result.current.locale !== "zh") act(() => result.current.toggleLocale());
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  window.history.replaceState(null, "", "/");
+});
+
+type Workspace = {
+  name: string;
+  createdAt: string;
+  archivedAt: string | null;
+  managers: { account: string; name: string }[];
+};
+
+const ONLINE_ASSISTANT_FEEDBACK = {
+  id: "sa-online-assistant-feedback",
+  name: "online-assistant-feedback",
+  workspaceName: CS,
+  roleId: "write",
+  roleName: "Write",
+  purpose: "在线助手把用户的点赞 / 点踩回写为反馈分数",
+  keyCount: 1,
+  lastUsedAt: null,
+  status: "ACTIVE",
+  requestedByAccount: "zhou.ting",
+  requestedByName: "周婷",
+};
+
+/**
+ * 张伟 signed in to a management service holding fixtures.md's three workspaces (those named in `archived` archived on
+ * 2026-12-02). Archiving and restoring change what it answers afterwards, and are refused the way the real one refuses
+ * them. Returns what was posted.
+ */
+const zhangWeiWith = ({ archived = [] as string[] } = {}) => {
+  const workspaces: Workspace[] = [
+    [RD, "2026-11-03T09:00:00Z", "li.na", "李娜"],
+    [CS, "2026-11-08T09:00:00Z", "zhou.ting", "周婷"],
+    [RISK, "2026-11-20T09:00:00Z", "sun.hao", "孙浩"],
+  ].map(([name, createdAt, account, managerName]) => ({
+    name,
+    createdAt,
+    archivedAt: archived.includes(name) ? "2026-12-02T10:00:00Z" : null,
+    managers: [{ account, name: managerName }],
+  }));
+  const posted: string[] = [];
+  const statusOf = (workspace: Workspace) =>
+    workspace.archivedAt ? "ARCHIVED" : "ACTIVE";
+  const serviceAccountsOf = (workspace: Workspace) =>
+    workspace.name === CS
+      ? [{ ...ONLINE_ASSISTANT_FEEDBACK, workspaceArchived: !!workspace.archivedAt }]
+      : [];
+  const summaryOf = (workspace: Workspace) => ({
+    name: workspace.name,
+    status: statusOf(workspace),
+    managers: workspace.managers,
+    memberCount: 3,
+    serviceAccountCount: serviceAccountsOf(workspace).length,
+    createdAt: workspace.createdAt,
+    archivedAt: workspace.archivedAt,
+  });
+  const detailOf = (workspace: Workspace) => ({
+    name: workspace.name,
+    status: statusOf(workspace),
+    createdAt: workspace.createdAt,
+    archivedAt: workspace.archivedAt,
+    memberCount: 0,
+    serviceAccountCount: serviceAccountsOf(workspace).length,
+    managers: [],
+    members: [],
+    serviceAccounts: serviceAccountsOf(workspace),
+  });
+  const conflict = (code: string) => ({ status: 409, body: { code } });
+  const routes: Parameters<typeof fakeEnterpriseApi>[0] = {
+    "/enterprise-api/auth/me": { status: 200, body: ZHANG_WEI },
+    "/enterprise-api/workspaces/mine": () =>
+      myWorkspaces(
+        ...workspaces.filter((w) => !w.archivedAt).map(({ name }) => name),
+      ),
+    "/enterprise-api/workspaces": () => ({
+      status: 200,
+      body: [
+        ...workspaces.filter((w) => !w.archivedAt),
+        ...workspaces.filter((w) => w.archivedAt),
+      ].map(summaryOf),
+    }),
+    "/enterprise-api/service-accounts": () => ({
+      status: 200,
+      body: workspaces.flatMap(serviceAccountsOf),
+    }),
+  };
+  workspaces.forEach((workspace) => {
+    const path = `/enterprise-api/workspaces/${workspace.name}`;
+    routes[path] = () => ({ status: 200, body: detailOf(workspace) });
+    routes[`${path}/archive`] = (init) => {
+      if (init?.method !== "POST") return { status: 404 };
+      posted.push(`archive ${workspace.name}`);
+      if (workspace.archivedAt) return conflict("WORKSPACE_ARCHIVED");
+      if (workspaces.filter((w) => !w.archivedAt).length < 2) {
+        return conflict("LAST_ACTIVE_WORKSPACE");
+      }
+      workspace.archivedAt = "2026-12-02T10:00:00Z";
+      return { status: 200, body: detailOf(workspace) };
+    };
+    routes[`${path}/restore`] = (init) => {
+      if (init?.method !== "POST") return { status: 404 };
+      posted.push(`restore ${workspace.name}`);
+      if (!workspace.archivedAt) return conflict("WORKSPACE_NOT_ARCHIVED");
+      workspace.archivedAt = null;
+      return { status: 200, body: detailOf(workspace) };
+    };
+  });
+  fakeEnterpriseApi(routes);
+  return { posted };
+};
+
+/** The table row of this workspace, once the list has loaded. */
+const rowOf = async (name: string) =>
+  (await screen.findByText(name, { selector: "td *, td" })).closest(
+    "tr",
+  ) as HTMLElement;
+
+const listedNames = () =>
+  screen
+    .getAllByRole("row")
+    .slice(1)
+    .map((row) => within(row).getAllByRole("cell")[0].querySelector("a")!.textContent);
+
+const switchToEnglish = async () => {
+  fireEvent.keyDown(screen.getByRole("button", { name: "打开用户菜单" }), {
+    key: "Enter",
+  });
+  fireEvent.click(await screen.findByRole("menuitem", { name: /语言/ }));
+};
+
+describe("US-WS-04 AC-1: archiving first says what it does", () => {
+  it("张伟 clicks 归档 on cs-chatbot, reads the consequences, confirms, and sees 工作区已归档", async () => {
+    const { posted } = zhangWeiWith();
+    await openInBrowser("/admin/workspaces");
+
+    fireEvent.click(
+      within(await rowOf(CS)).getByRole("button", { name: "归档" }),
+    );
+
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByRole("heading", { name: "归档工作区" }),
+    ).toBeInTheDocument();
+    expect(dialog).toHaveTextContent(
+      "归档后，成员无法再进入 cs-chatbot，它的服务账号 Key 立即停用。",
+    );
+    expect(dialog).toHaveTextContent(
+      "项目、trace、数据集和实验都会保留，不会被删除。平台管理员可以随时恢复这个工作区。",
+    );
+    expect(posted).toEqual([]);
+
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "归档工作区" }),
+    );
+
+    expect(await screen.findByText("工作区已归档")).toBeInTheDocument();
+    expect(posted).toEqual([`archive ${CS}`]);
+    await waitFor(() => expect(listedNames()).toEqual([RD, RISK, CS]));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("cancelling archives nothing", async () => {
+    const { posted } = zhangWeiWith();
+    await openInBrowser("/admin/workspaces");
+
+    fireEvent.click(
+      within(await rowOf(CS)).getByRole("button", { name: "归档" }),
+    );
+    fireEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: "取消",
+      }),
+    );
+
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    expect(posted).toEqual([]);
+  });
+
+  it("says the same in English", async () => {
+    zhangWeiWith();
+    await openInBrowser("/admin/workspaces");
+    await rowOf(CS);
+    await switchToEnglish();
+
+    fireEvent.click(
+      within(await rowOf(CS)).getByRole("button", { name: "Archive" }),
+    );
+
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByRole("heading", { name: "Archive workspace" }),
+    ).toBeInTheDocument();
+    expect(dialog).toHaveTextContent(
+      "After archiving, members can no longer enter cs-chatbot and its service account keys stop working immediately.",
+    );
+    expect(dialog).toHaveTextContent(
+      "Projects, traces, datasets and experiments are kept, not deleted. A platform admin can restore the workspace at any time.",
+    );
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Archive workspace" }),
+    );
+    expect(await screen.findByText("Workspace archived")).toBeInTheDocument();
+  });
+});
