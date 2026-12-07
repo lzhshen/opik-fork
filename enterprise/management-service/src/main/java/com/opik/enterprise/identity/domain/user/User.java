@@ -16,7 +16,7 @@ public final class User {
     static final Duration SESSION_LIFETIME = Duration.ofHours(12);
 
     private final EmployeeProfile profile;
-    private final PlatformRole platformRole;
+    private PlatformRole platformRole;
     private final UserStatus status;
     private final boolean builtIn;
     private final List<Session> sessions;
@@ -113,6 +113,26 @@ public final class User {
                 .findFirst()
                 .map(session -> new Principal(profile.account(), profile.displayName(), profile.department(),
                         platformRole));
+    }
+
+    /**
+     * {@code changePlatformRole}: another platform admin grants or takes back platform admin (rule 1). Nobody changes
+     * their own role, the built-in admin account stays as it is, and taking it back from the last active employee
+     * platform admin is refused ({@code otherActivePlatformAdmins} leaves out this person and the built-in admin).
+     * Workspace memberships are not touched, so a former platform admin is back to the roles they held there.
+     */
+    public void changePlatformRole(String operatorAccount, PlatformRole targetRole, int otherActivePlatformAdmins) {
+        if (builtIn) {
+            throw new BuiltInAdminImmutableException(account());
+        }
+        if (account().equals(operatorAccount)) {
+            throw new CannotChangeOwnPlatformRoleException(account());
+        }
+        if (platformRole == PlatformRole.PLATFORM_ADMIN && targetRole != PlatformRole.PLATFORM_ADMIN
+                && otherActivePlatformAdmins < 1) {
+            throw new LastPlatformAdminException(account());
+        }
+        platformRole = targetRole;
     }
 
     public String account() {

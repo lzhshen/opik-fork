@@ -55,6 +55,11 @@ class MyBatisUserRepository implements UserRepository {
     }
 
     @Override
+    public int countOtherActivePlatformAdmins(String account) {
+        return mapper.countOtherActivePlatformAdmins(account);
+    }
+
+    @Override
     public int countEmployees() {
         return mapper.countEmployees();
     }

@@ -154,6 +154,38 @@ export const fetchUsers = async (
   return response.ok ? ((await response.json()) as EnterpriseUser[]) : null;
 };
 
+export type PlatformRoleRefusal =
+  | "cannot-modify-self"
+  | "last-platform-admin"
+  | "failed";
+
+const PLATFORM_ROLE_REFUSALS: Record<string, PlatformRoleRefusal> = {
+  CANNOT_MODIFY_SELF: "cannot-modify-self",
+  LAST_PLATFORM_ADMIN: "last-platform-admin",
+};
+
+/** Grants or takes back platform admin (`changePlatformRole`); it applies from the person's next request. */
+export const changePlatformRole = async (
+  account: string,
+  platformRole: PlatformRole,
+): Promise<{ changed: EnterpriseUser } | { refused: PlatformRoleRefusal }> => {
+  const response = await send(
+    `/enterprise-api/users/${encodeURIComponent(account)}/platform-role`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ platformRole }),
+    },
+  );
+  if (response.ok) {
+    return { changed: (await response.json()) as EnterpriseUser };
+  }
+  const error = (await response.json().catch(() => null)) as {
+    code?: string;
+  } | null;
+  return { refused: PLATFORM_ROLE_REFUSALS[error?.code ?? ""] ?? "failed" };
+};
+
 /** In how many non-archived workspaces each account is a member; null when the numbers cannot be had. */
 export const fetchWorkspaceCounts = async (
   accounts: string[],

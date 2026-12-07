@@ -11,8 +11,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import useAppStore from "@/store/AppStore";
 import usePluginsStore from "@/store/PluginsStore";
+import { toast } from "@/ui/use-toast";
 import { useLocale } from "./i18n";
 import {
+  ADMIN,
   LI_NA,
   ZHANG_WEI,
   fakeEnterpriseApi,
@@ -82,16 +84,54 @@ const matches = (person: UserRow, keyword: string) =>
     field.toLowerCase().includes(keyword.toLowerCase()),
   );
 
+type Signed = { account: string; platformRole: string };
+
+/**
+ * `PUT /enterprise-api/users/{account}/platform-role` for each of `people`, answering as the service does (US-USR-02):
+ * platform admins only, nobody changes themselves, the last active platform admin stays one. A change is kept in
+ * `people`, so the list asked for next shows it.
+ */
+const platformRoleRoutes = (principal: Signed, people: UserRow[]) =>
+  Object.fromEntries(
+    people.map((person) => [
+      `${USERS}/${person.account}/platform-role`,
+      (init: RequestInit | undefined) => {
+        if (principal.platformRole !== "PLATFORM_ADMIN")
+          return { status: 403, body: { code: "PLATFORM_ADMIN_ONLY" } };
+        if (person.account === principal.account)
+          return { status: 400, body: { code: "CANNOT_MODIFY_SELF" } };
+        const { platformRole } = JSON.parse(String(init?.body)) as {
+          platformRole: UserRow["platformRole"];
+        };
+        const otherAdmins = people.filter(
+          (other) =>
+            other.account !== person.account &&
+            other.platformRole === "PLATFORM_ADMIN" &&
+            other.status === "ACTIVE",
+        ).length;
+        if (
+          person.platformRole === "PLATFORM_ADMIN" &&
+          platformRole === "MEMBER" &&
+          otherAdmins < 1
+        )
+          return { status: 409, body: { code: "LAST_PLATFORM_ADMIN" } };
+        person.platformRole = platformRole;
+        return { status: 200, body: person };
+      },
+    ]),
+  );
+
 /**
  * The management service with `people` signed in and `counts` workspaces each, `principal` holding the session. The
- * user list and the counts answer platform admins only, as the service does.
+ * user list, the counts and platform role changes answer platform admins only, as the service does.
  */
 const managementService = (
-  principal: typeof ZHANG_WEI | typeof LI_NA,
+  principal: Signed,
   people: UserRow[] = signedInPeople(),
   counts: Record<string, number> = seededCounts(),
 ) =>
   fakeEnterpriseApi({
+    ...platformRoleRoutes(principal, people),
     "/enterprise-api/auth/me": { status: 200, body: principal },
     "/enterprise-api/workspaces/mine": myWorkspaces(RD, CS),
     [USERS]: (_init, url) =>
@@ -149,10 +189,16 @@ const rowOf = async (account: string) =>
     "tr",
   ) as HTMLElement;
 
+/** What each cell shows; a select shows the option chosen. */
 const cellsOf = (row: HTMLElement) =>
   within(row)
     .getAllByRole("cell")
-    .map((cell) => cell.textContent);
+    .map((cell) => {
+      const select = cell.querySelector("select");
+      return select
+        ? select.options[select.selectedIndex].textContent
+        : cell.textContent;
+    });
 
 let restoreOpik: () => void;
 
@@ -164,6 +210,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  toast({}).dismiss();
   switchTo("zh");
   restoreOpik();
   usePluginsStore.setState({
@@ -220,14 +267,14 @@ describe("US-USR-01 AC-1: everyone who signed in", () => {
     expect(zhangWei[2]).toBe("平台管理员");
   });
 
-  it("shows the list read-only: no control to change a platform role or deactivate anyone", async () => {
+  it("offers a platform role select in every row but no control to deactivate anyone (US-USR-03)", async () => {
     managementService(ZHANG_WEI);
     await openInBrowser("/admin/users");
 
     await waitFor(() => expect(tableRows()).toHaveLength(9));
     tableRows().forEach((row) => {
       expect(within(row).queryByRole("button")).not.toBeInTheDocument();
-      expect(within(row).queryByRole("combobox")).not.toBeInTheDocument();
+      expect(within(row).getByRole("combobox")).toBeInTheDocument();
     });
   });
 });
@@ -393,5 +440,206 @@ describe("US-USR-01: the page in English (rule 8)", () => {
     await openInBrowser("/admin/users");
 
     expect(cellsOf(await rowOf("lin.yue"))[5]).toBe("已停用");
+  });
+});
+
+/** The platform role select in the row of the person with this account. */
+const platformRoleOf = async (account: string) =>
+  within(await rowOf(account)).getByRole("combobox");
+
+/** Leaves the page the way a person closes the tab, so the next `openInBrowser` starts over. */
+const closePage = () => {
+  cleanup();
+  toast({}).dismiss();
+  usePluginsStore.setState({
+    UserMenu: null,
+    SidebarWorkspaceSelector: null,
+    sidebarSections: [],
+  });
+  useAppStore.getState().setActiveWorkspaceName("");
+  window.history.replaceState(null, "", "/");
+};
+
+describe("US-USR-02 AC-1: granting platform admin", () => {
+  it("张伟 makes 李娜 平台管理员: the toast says so, her row shows 全部, and signed in again she lands in the admin console", async () => {
+    const people = signedInPeople();
+    const fetchSpy = managementService(ZHANG_WEI, people);
+    await openInBrowser("/admin/users");
+
+    const role = await platformRoleOf("li.na");
+    expect(role).toHaveDisplayValue("普通成员");
+    fireEvent.change(role, { target: { value: "PLATFORM_ADMIN" } });
+
+    expect(
+      await screen.findByText("李娜 的平台角色已修改"),
+    ).toBeInTheDocument();
+    const [input, init] = requested(
+      fetchSpy,
+      `${USERS}/li.na/platform-role`,
+    )[0];
+    expect(input).toBeDefined();
+    expect(init?.method).toBe("PUT");
+    expect(JSON.parse(String(init?.body))).toEqual({
+      platformRole: "PLATFORM_ADMIN",
+    });
+    await waitFor(async () =>
+      expect(cellsOf(await rowOf("li.na")).slice(2, 4)).toEqual([
+        "平台管理员",
+        "全部",
+      ]),
+    );
+
+    closePage();
+    managementService({ ...LI_NA, platformRole: "PLATFORM_ADMIN" }, people);
+    await openInBrowser("/");
+
+    await waitFor(() =>
+      expect(window.location.pathname).toBe("/admin/overview"),
+    );
+  });
+});
+
+describe("US-USR-02 AC-2: taking platform admin back", () => {
+  it("张伟 makes 李娜 普通成员 again: her row shows her 2 workspaces, and her refresh of /admin/users sends her to her workspace", async () => {
+    const people = signedInPeople();
+    people[1] = { ...people[1], platformRole: "PLATFORM_ADMIN" };
+    const fetchSpy = managementService(ZHANG_WEI, people);
+    await openInBrowser("/admin/users");
+
+    const role = await platformRoleOf("li.na");
+    await waitFor(() => expect(role).toHaveDisplayValue("平台管理员"));
+    expect(cellsOf(await rowOf("li.na"))[3]).toBe("全部");
+    fireEvent.change(role, { target: { value: "MEMBER" } });
+
+    expect(
+      await screen.findByText("李娜 的平台角色已修改"),
+    ).toBeInTheDocument();
+    const [, init] = requested(fetchSpy, `${USERS}/li.na/platform-role`)[0];
+    expect(JSON.parse(String(init?.body))).toEqual({ platformRole: "MEMBER" });
+    await waitFor(async () =>
+      expect(cellsOf(await rowOf("li.na")).slice(2, 4)).toEqual([
+        "普通成员",
+        "2",
+      ]),
+    );
+
+    closePage();
+    const herRefresh = managementService(LI_NA, people);
+    await openInBrowser("/admin/users");
+
+    await waitFor(() =>
+      expect(window.location.pathname).toBe(`/${RD}/overview`),
+    );
+    expect(requested(herRefresh, USERS)).toHaveLength(0);
+    expect(requested(herRefresh, COUNTS)).toHaveLength(0);
+  });
+});
+
+describe("US-USR-02 AC-3: nobody changes their own platform role", () => {
+  it("张伟's own select is disabled and says 需由另一位管理员修改", async () => {
+    // 李娜 is a platform admin too, so 张伟 is not the last one: only being himself locks his row.
+    const people = signedInPeople();
+    people[1] = { ...people[1], platformRole: "PLATFORM_ADMIN" };
+    managementService(ZHANG_WEI, people);
+    await openInBrowser("/admin/users");
+
+    const own = await platformRoleOf("zhang.wei");
+    expect(own).toBeDisabled();
+    expect(own).toHaveAttribute("title", "需由另一位管理员修改");
+    expect(await platformRoleOf("li.na")).toBeEnabled();
+  });
+});
+
+describe("US-USR-02 AC-4: the last platform admin stays one", () => {
+  it("with 张伟 the only platform admin, the built-in admin finds his select disabled and saying 需由另一位管理员修改", async () => {
+    managementService(ADMIN);
+    await openInBrowser("/admin/users");
+
+    const zhangWei = await platformRoleOf("zhang.wei");
+    expect(zhangWei).toBeDisabled();
+    expect(zhangWei).toHaveAttribute("title", "需由另一位管理员修改");
+    expect(await platformRoleOf("li.na")).toBeEnabled();
+  });
+
+  it("searching leaves only 李娜 of the two platform admins, and her select stays enabled", async () => {
+    const people = signedInPeople();
+    people[1] = { ...people[1], platformRole: "PLATFORM_ADMIN" };
+    managementService(ADMIN, people);
+    await openInBrowser("/admin/users");
+    await waitFor(() => expect(tableRows()).toHaveLength(9));
+
+    search("李娜");
+
+    await waitFor(() => expect(tableRows()).toHaveLength(1));
+    const liNa = await platformRoleOf("li.na");
+    expect(liNa).toHaveDisplayValue("平台管理员");
+    expect(liNa).toBeEnabled();
+  });
+
+  it("a deactivated platform admin does not count as another one", async () => {
+    const people = signedInPeople();
+    people[7] = {
+      ...people[7],
+      platformRole: "PLATFORM_ADMIN",
+      status: "DEACTIVATED",
+    };
+    managementService(ADMIN, people);
+    await openInBrowser("/admin/users");
+
+    await waitFor(async () =>
+      expect(await platformRoleOf("zhang.wei")).toBeDisabled(),
+    );
+  });
+});
+
+describe("US-USR-02: refusals say why", () => {
+  it("when another admin was demoted meanwhile, demoting 李娜 says 至少要保留一名平台管理员 and her select still shows 平台管理员", async () => {
+    const people = signedInPeople();
+    people[1] = { ...people[1], platformRole: "PLATFORM_ADMIN" };
+    managementService(ADMIN, people);
+    await openInBrowser("/admin/users");
+    const role = await platformRoleOf("li.na");
+    await waitFor(() => expect(role).toBeEnabled());
+
+    people[0].platformRole = "MEMBER";
+    fireEvent.change(role, { target: { value: "MEMBER" } });
+
+    expect(
+      await screen.findByText("至少要保留一名平台管理员"),
+    ).toBeInTheDocument();
+    expect(await platformRoleOf("li.na")).toHaveDisplayValue("平台管理员");
+  });
+});
+
+describe("US-USR-02: the platform role select in English (rule 8)", () => {
+  it("offers Admin and Member, explains the locked row, and confirms the change in English", async () => {
+    managementService(ZHANG_WEI);
+    switchTo("en");
+    await openInBrowser("/admin/users");
+
+    const own = await platformRoleOf("zhang.wei");
+    expect(own).toHaveAttribute("title", "Another admin must change this");
+    const liNa = await platformRoleOf("li.na");
+    expect(liNa).toHaveAccessibleName("Platform role of 李娜");
+    expect(
+      within(liNa)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["Admin", "Member"]);
+
+    fireEvent.change(liNa, { target: { value: "PLATFORM_ADMIN" } });
+
+    expect(
+      await screen.findByText("李娜 is now platform Admin"),
+    ).toBeInTheDocument();
+    await waitFor(async () =>
+      expect(cellsOf(await rowOf("li.na")).slice(2, 4)).toEqual([
+        "Admin",
+        "All",
+      ]),
+    );
+    tableRows().forEach((row) =>
+      expect(within(row).queryByRole("button")).not.toBeInTheDocument(),
+    );
   });
 });
