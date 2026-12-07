@@ -86,7 +86,10 @@ const PROJECT_GROUPS: Group[] = [
   },
 ];
 
-const PROJECT_PAGES = PROJECT_GROUPS.flatMap((group) => group.pages);
+/** Opening Opik's annotator's view (`/$workspaceName/sme`) is annotating: it scores what the queue holds. */
+export const ANNOTATOR_VIEW_PERMISSION = "trace_span_thread_annotate";
+
+const PROJECT_PAGES =PROJECT_GROUPS.flatMap((group) => group.pages);
 
 const WORKSPACE_PREFIX = "/$workspaceName";
 const PROJECT_PREFIX = "/$workspaceName/projects/$projectId";
