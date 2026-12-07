@@ -50,8 +50,11 @@ const WorkspacePreloader: React.FC<WorkspacePreloaderProps> = ({
 }) => {
   const [session, setSession] = useState<SessionState>({ status: "checking" });
   const router = useRouter();
+  // The address whose route is mounted under the guard, not the one being navigated to: right after a redirect the
+  // location already holds the target while <Outlet/> still renders the previous match (e.g. Opik's `/`, which would
+  // navigate into the active workspace's Projects tab), so deciding on the location would let that route mount.
   const pathname = useRouterState({
-    select: (state) => state.location.pathname,
+    select: (state) => (state.resolvedLocation ?? state.location).pathname,
   });
 
   useEffect(() => {

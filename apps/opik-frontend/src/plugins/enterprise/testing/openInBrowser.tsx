@@ -4,6 +4,7 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
+  Navigate,
   Outlet,
   RouterProvider,
 } from "@tanstack/react-router";
@@ -15,10 +16,12 @@ import { WindowHistoryAdapter } from "use-query-params/adapters/window";
 
 import api from "@/api/api";
 import { PermissionsProvider } from "@/contexts/PermissionsContext";
+import useAppStore from "@/store/AppStore";
 import usePluginsStore from "@/store/PluginsStore";
 import { DEFAULT_PERMISSIONS } from "@/types/permissions";
 import { TooltipProvider } from "@/ui/tooltip";
 import TopBar from "@/v2/layout/TopBar/TopBar";
+import HomePage from "@/v2/pages/HomePage/HomePage";
 import ProjectsPage from "@/v2/pages/ProjectsPage/ProjectsPage";
 import manifest from "../manifest";
 import UserMenu from "../UserMenu";
@@ -87,13 +90,22 @@ export const openInBrowser = async (path: string) => {
       </WorkspacePreloader>
     ),
   });
-  // Opik's `/` under the guard redirects into the active workspace; it must never get the chance to.
+  // Opik's `/` under the guard and its home page, as in `v2/router.tsx`: they redirect into the active workspace's
+  // Projects tab, so they must never be mounted while the person is being put where they belong.
   const baseRoute = createRoute({
     getParentRoute: () => workspaceGuard,
     path: "/",
-    component: () => {
-      throw new Error("Opik's base redirect was mounted");
-    },
+    component: () => (
+      <Navigate
+        to="/$workspaceName/home"
+        params={{ workspaceName: useAppStore.getState().activeWorkspaceName }}
+      />
+    ),
+  });
+  const homeRoute = createRoute({
+    getParentRoute: () => workspaceGuard,
+    path: "/$workspaceName/home",
+    component: HomePage,
   });
   const projectsRoute = createRoute({
     getParentRoute: () => workspaceGuard,
@@ -104,6 +116,7 @@ export const openInBrowser = async (path: string) => {
     routeTree: rootRoute.addChildren([
       workspaceGuard.addChildren([
         baseRoute,
+        homeRoute,
         projectsRoute,
         ...(manifest.routes?.({ workspaceGuard }) ?? []),
       ]),
