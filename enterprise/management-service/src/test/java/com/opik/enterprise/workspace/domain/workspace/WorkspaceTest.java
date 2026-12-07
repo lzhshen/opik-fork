@@ -7,8 +7,11 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
-/** US-WS-01: creating a workspace, with or without a first manager; US-WS-02: appointing a manager (rule 2); US-MEM-02: adding members (rule 3). */
+/** US-WS-01: creating a workspace, with or without a first manager; US-WS-02: appointing a manager (rule 2); US-MEM-02: adding members (rule 3);
+ * US-WS-03: revoking a manager. */
 class WorkspaceTest {
 
     private static final Instant NOW = Instant.parse("2026-12-07T08:00:00Z");
@@ -311,6 +314,48 @@ class WorkspaceTest {
                 .isInstanceOf(WorkspaceArchivedException.class);
         assertThat(active.members()).hasSize(3);
         assertThat(archived.members()).hasSize(3);
+    }
+
+    @Test
+    void wsDetailAc2RevokingOneOfTwoManagersLeavesThemWriteKeepingWhenTheyJoined() {
+        Workspace rd = withTwoManagers();
+        Membership before = rd.members().get(1);
+
+        Membership revoked = rd.revokeManager("wang.lei");
+
+        assertThat(revoked).isEqualTo(new Membership("wang.lei", "write", before.joinedAt()));
+        assertThat(rd.managers()).containsExactly("li.na");
+        assertThat(rd.roleOf("wang.lei")).contains("write");
+        assertThat(rd.roleOf("liu.yang")).contains("read");
+    }
+
+    @Test
+    void wsDetailAc4ThePlatformAdminMayRevokeTheLastManager() {
+        Workspace rd = rdAgentPlatform(WorkspaceStatus.ACTIVE);
+
+        rd.revokeManager("li.na");
+
+        assertThat(rd.managers()).isEmpty();
+        assertThat(rd.roleOf("li.na")).contains("write");
+        assertThat(rd.members()).hasSize(3);
+    }
+
+    @ParameterizedTest(name = "revoking {0}, who does not manage the workspace, is refused")
+    @ValueSource(strings = {"wang.lei", "gao.peng"})
+    void wsDetailRevokingSomeoneWhoIsNotAManagerIsRefused(String account) {
+        Workspace rd = rdAgentPlatform(WorkspaceStatus.ACTIVE);
+        List<Membership> before = rd.members();
+
+        assertThatThrownBy(() -> rd.revokeManager(account)).isInstanceOf(NotAManagerException.class);
+        assertThat(rd.members()).isEqualTo(before);
+    }
+
+    @Test
+    void wsDetailNoManagerCanBeRevokedInAnArchivedWorkspace() {
+        Workspace rd = rdAgentPlatform(WorkspaceStatus.ARCHIVED);
+
+        assertThatThrownBy(() -> rd.revokeManager("li.na")).isInstanceOf(WorkspaceArchivedException.class);
+        assertThat(rd.managers()).containsExactly("li.na");
     }
 
     /** rd-agent-platform with 王磊 appointed a second manager. */
