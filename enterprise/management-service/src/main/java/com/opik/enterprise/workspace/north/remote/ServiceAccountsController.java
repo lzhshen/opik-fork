@@ -5,6 +5,7 @@ import com.opik.enterprise.shared.PlatformAdminOnly;
 import com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccountRuleViolation;
 import com.opik.enterprise.workspace.north.local.Guarded;
 import com.opik.enterprise.workspace.north.local.ServiceAccountAppService;
+import com.opik.enterprise.workspace.pl.ApiKeyItem;
 import com.opik.enterprise.workspace.pl.IssuedApiKey;
 import com.opik.enterprise.workspace.pl.ServiceAccountItem;
 import com.opik.enterprise.workspace.south.port.ServiceAccountNameTakenException;
@@ -50,6 +51,12 @@ class ServiceAccountsController {
     ResponseEntity<Void> withdraw(@PathVariable String workspaceName, @PathVariable String id,
             @CookieValue(name = "sessionToken", required = false) String sessionToken) {
         return respond(serviceAccounts.withdrawApplication(sessionToken, workspaceName, id), HttpStatus.NO_CONTENT);
+    }
+
+    @GetMapping("/enterprise-api/workspaces/{workspaceName}/service-accounts/{id}/keys")
+    ResponseEntity<List<ApiKeyItem>> listKeys(@PathVariable String workspaceName, @PathVariable String id,
+            @CookieValue(name = "sessionToken", required = false) String sessionToken) {
+        return respond(serviceAccounts.listApiKeys(sessionToken, workspaceName, id), HttpStatus.OK);
     }
 
     /** The new key's full secret is in this answer only; it can never be fetched again. */

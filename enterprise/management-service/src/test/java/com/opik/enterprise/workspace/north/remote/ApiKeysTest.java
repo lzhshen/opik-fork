@@ -121,6 +121,29 @@ class ApiKeysTest {
         });
     }
 
+    @Test
+    void ac2AfterwardsTheKeysListTellsOnlyPrefixAndTimesAndTheSecretCannotBeFetchedAgain() throws Exception {
+        String secret = body(issueKey(liNa, RD, supportAgentId)).get("secret").asText();
+
+        String listed = listKeys(liNa, RD, supportAgentId)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].prefix").value("opik_sa_7f3a"))
+                .andExpect(jsonPath("$[0].createdAt").value("2026-11-20T09:00:00Z"))
+                .andExpect(jsonPath("$[0].lastUsedAt").value("2026-12-06T10:15:00Z"))
+                .andExpect(jsonPath("$[1].id").isNotEmpty())
+                .andExpect(jsonPath("$[1].prefix").value(secret.substring(0, 12)))
+                .andExpect(jsonPath("$[1].createdAt").isNotEmpty())
+                .andExpect(jsonPath("$[1].lastUsedAt").doesNotExist())
+                .andExpect(jsonPath("$[*].secret").isEmpty())
+                .andExpect(jsonPath("$[*].secretHash").isEmpty())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(listed).doesNotContain(secret);
+        assertThat(jdbc.queryForList("SELECT * FROM service_account_api_key").toString()).doesNotContain(secret);
+        assertThat(list(liNa, RD).andReturn().getResponse().getContentAsString()).doesNotContain(secret);
+    }
+
     private JsonNode body(ResultActions result) throws Exception {
         return JSON.readTree(result.andReturn().getResponse().getContentAsString());
     }
@@ -143,6 +166,16 @@ class ApiKeysTest {
         jdbc.update("INSERT INTO service_account_api_key (id, service_account_id, prefix, secret_hash, created_at,"
                 + " last_used_at) VALUES (?, ?, ?, SHA2(?, 256), ?, ?)",
                 UUID.randomUUID().toString(), serviceAccountId, prefix, prefix + "-secret", createdAt, lastUsedAt);
+    }
+
+    ResultActions listKeys(String sessionToken, String workspace, String id) throws Exception {
+        return mockMvc.perform(get("/enterprise-api/workspaces/{name}/service-accounts/{id}/keys", workspace, id)
+                .cookie(new Cookie("sessionToken", sessionToken)));
+    }
+
+    ResultActions list(String sessionToken, String workspace) throws Exception {
+        return mockMvc.perform(get("/enterprise-api/workspaces/{name}/service-accounts", workspace)
+                .cookie(new Cookie("sessionToken", sessionToken)));
     }
 
     ResultActions issueKey(String sessionToken, String workspace, String id) throws Exception {

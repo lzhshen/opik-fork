@@ -7,6 +7,7 @@ import com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccount;
 import com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccountRole;
 import com.opik.enterprise.workspace.domain.workspace.Workspace;
 import com.opik.enterprise.workspace.pl.ApiKeyIssued;
+import com.opik.enterprise.workspace.pl.ApiKeyItem;
 import com.opik.enterprise.workspace.pl.IssuedApiKey;
 import com.opik.enterprise.workspace.pl.ServiceAccountApproved;
 import com.opik.enterprise.workspace.pl.ServiceAccountItem;
@@ -110,6 +111,17 @@ public class ServiceAccountAppService {
                     workspace.name().value(), subject.account(), clock.instant()));
             return null;
         });
+    }
+
+    /** {@code listApiKeys}: the service account's keys, oldest first, by prefix only. */
+    @Transactional(readOnly = true)
+    public Guarded<List<ApiKeyItem>> listApiKeys(String sessionToken, String workspaceName, String serviceAccountId) {
+        return gate.inWorkspace(sessionToken, workspaceName, MANAGE_SERVICE_ACCOUNTS, (subject, workspace) ->
+                serviceAccounts.findInWorkspace(workspace.id(), serviceAccountId)
+                        .orElseThrow(() -> new ServiceAccountNotFoundException(serviceAccountId))
+                        .keys().stream()
+                        .map(key -> new ApiKeyItem(key.id(), key.prefix(), key.createdAt(), key.lastUsedAt()))
+                        .toList());
     }
 
     /**
