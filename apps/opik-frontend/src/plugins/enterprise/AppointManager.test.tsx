@@ -216,3 +216,62 @@ describe("US-WS-02 AC-1: appointing someone who is not a member yet", () => {
     );
   });
 });
+
+describe("US-WS-02 AC-2: appointing someone who is already a member", () => {
+  it("张伟 appoints 王磊, who holds 读写 in rd-agent-platform, and the managers become 李娜、王磊", async () => {
+    const { appointed } = zhangWeiAppointing();
+    await openInBrowser("/admin/workspaces");
+
+    const dialog = await openAppointDialog(RD);
+    search(dialog, "王磊");
+    const found = await within(dialog).findByRole("button", { name: /王磊/ });
+    expect(found).toHaveTextContent("读写");
+    fireEvent.click(found);
+    expect(
+      within(dialog).getByText('已是本工作区成员，角色将由"读写"改为"管理"。'),
+    ).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "确定" }));
+
+    expect(
+      await screen.findByText(`王磊 已成为 ${RD} 的管理者`),
+    ).toBeInTheDocument();
+    expect(appointed).toEqual([
+      { workspace: RD, body: { account: "wang.lei" } },
+    ]);
+    await waitFor(async () =>
+      expect(managersCell(await rowOf(RD))).toHaveTextContent(/^李娜、王磊$/),
+    );
+  });
+});
+
+const menu = async (name: string) =>
+  within(await screen.findByRole("navigation", { name }))
+    .getAllByRole("link")
+    .map((link) => link.textContent);
+
+describe("US-WS-02 AC-3: the new manager gets the manager's menu at once", () => {
+  it("王磊 refreshing rd-agent-platform after being appointed sees 配置 and 访问管理", async () => {
+    let role: BuiltInRole = "Write";
+    fakeEnterpriseApi({
+      "/enterprise-api/auth/me": { status: 200, body: WANG_LEI },
+      "/enterprise-api/workspaces/mine": myWorkspaces(RD),
+      [`/enterprise-api/workspaces/${RD}/my-permissions`]: () =>
+        myPermissions(role),
+    });
+    await openInBrowser(`/${RD}/overview`);
+    expect(await menu("工作区")).toEqual(["概览", "项目", "仪表盘"]);
+
+    // 张伟 appoints him meanwhile; his session is the same, the page is reloaded.
+    role = "Manage";
+    cleanup();
+    await openInBrowser(`/${RD}/overview`);
+
+    expect(await menu("工作区")).toEqual([
+      "概览",
+      "项目",
+      "仪表盘",
+      "配置",
+      "访问管理",
+    ]);
+  });
+});
