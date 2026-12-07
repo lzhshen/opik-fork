@@ -1,4 +1,4 @@
-# 显式开启 confirm_seams=true：在 TDD 编码前暂停于 seam-gate 等人确认接缝。
+# 上下文切片发现致命阻塞缺口（ok=false）：自动中止，不挂起等待人工确认，也不进入 TDD 编码。
 load-story:
   story_id: "EN-01"
   title: "工程骨架与本地联调"
@@ -15,11 +15,11 @@ load-story:
   issue_number: 0
   issue_url: ""
 assemble-context:
-  ok: true
+  ok: false
   criteria_count: 5
-  seams_summary: "1. 本地入口反代接缝; 2. 前端插件预加载槽位接缝"
-  question: ""
+  seams_summary: "缺少前置骨架"
+  question: "PRD 与 ADR 存在冲突"
 fixture:
-  inputs: { story: "EN-01", confirm_seams: "true" }
-  expect: paused
-  reached: [load-story, assemble-context]
+  inputs: { story: "EN-01" }
+  expect: cancelled
+  reached: [load-story, assemble-context, abort-on-context-error]

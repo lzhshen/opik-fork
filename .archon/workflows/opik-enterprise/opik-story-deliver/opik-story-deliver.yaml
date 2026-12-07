@@ -1,13 +1,12 @@
 name: opik-story-deliver
 description: |
-  将 Opik 企业版 PRD 中的单个用户故事（如 EN-01、US-WS-01）按完整 SOP 端到端交付成 Draft PR：
-  0 Token 进度/前置门禁 → 三层洋葱精准上下文切片 → 可选人工确认测试接缝（Seams）→
+  将 Opik 企业版 PRD 中的单个用户故事（如 EN-01、US-WS-01）全自动端到端交付成 Draft PR（无人工确认门禁）：
+  0 Token 进度/前置门禁（不满足直接中止）→ 三层洋葱精准上下文切片 →
   最多 3 轮「独立上下文 TDD 开发、零改开源代码硬红线与 Maven/前端门禁、跨家族双轴并行评审、逐条 GWT 验收」→
-  生成符合仓库 PR Linter 规范的 Draft PR → 输出 Agent 环境复盘建议。
+  生成符合仓库 PR Linter 规范的 Draft PR（3 轮未清零且未触碰开源红线/环境故障时自动带 WARNING 标注出 Draft PR）→ 输出 Agent 环境复盘建议。
 
-  Use when: 要按 TDD + 双轴评审交付某一个明确的用户故事，例如：
+  Use when: 要全自动按 TDD + 双轴评审交付某一个明确的用户故事，例如：
     `archon workflow run opik-story-deliver "EN-01"`
-    `archon workflow run opik-story-deliver --input story=EN-01 --input confirm_seams=true`
     `archon workflow run opik-story-deliver --input story=US-WS-01 --input issue=12`
   NOT for: 需求/架构尚未敲定（先在对话里拍板），或一次调度整波多个故事（用 opik-wave-run）。
 
@@ -18,9 +17,9 @@ inputs:
   issue:
     default: ""
     description: 可选的轻量 GitHub Issue 编号指针。仅采信 OWNER/MEMBER/COLLABORATOR 的评论，PR 自动关联 Closes。
-  confirm_seams:
+  force_entry:
     default: "false"
-    description: 设为 "true" 时，在 TDD 编码前暂停等待人工确认或微调测试接缝（Seams）。高风险底座故事建议开启。
+    description: 设为 "true" 时忽略准入门禁（前置未完成/已完成/已有在审 PR）强制继续；默认 "false" 自动中止（0 AI Token）。
   open_pr:
     default: "true"
     description: 设为 "true" 时推送分支并创建 Draft PR；设为 "false" 仅在本地提交并输出报告。
@@ -71,40 +70,18 @@ nodes:
           issue_url,
         ]
 
-  # 0 Token 确定性准入门禁：前置缺失 / 故事已完成 / 已有在审 PR 时，在花任何 AI Token 前暂停提醒。
-  - id: entry-gate
-    depends_on: [load-story]
-    when: "$load-story.output.needs_entry_gate == 'true'"
-    wait:
-      attention: |
-        故事 $load-story.output.story_id（$load-story.output.title）触发准入检查：
-
-        $load-story.output.entry_gate_reason
-
-        基准分支：$load-story.output.base_branch
-      form: select
-      options:
-        - id: abort
-          label: 中止本次运行
-          does: 立即终止（0 AI Token 消耗），按交付顺序处理前置或已存在的 PR。
-        - id: continue
-          label: 强制继续
-          does: 忽略准入警告，继续进入三层洋葱上下文切片（assemble-context）。
-      labels:
-        stage: opik-entry
-
+  # 0 Token 确定性准入门禁：前置缺失 / 故事已完成 / 已有在审 PR 时，默认直接 0 Token 自动中止（除非显式 force_entry=true）。
   - id: abort-on-entry
-    depends_on: [entry-gate]
-    when: "$load-story.output.needs_entry_gate == 'true' && $entry-gate.output.decision == 'abort'"
-    cancel: "在准入门禁中止：$load-story.output.entry_gate_reason"
+    depends_on: [load-story]
+    when: "$load-story.output.needs_entry_gate == 'true' && $INPUTS.force_entry != 'true'"
+    cancel: "在准入门禁自动中止（0 Token）：$load-story.output.entry_gate_reason"
 
   - id: assemble-context
     command: assemble-context
     model: ['@analyst', 'medium']
     effort: medium
-    depends_on: [load-story, entry-gate]
-    trigger_rule: none_failed_min_one_success
-    when: "$load-story.output.needs_entry_gate == 'false' || $entry-gate.output.decision == 'continue'"
+    depends_on: [load-story]
+    when: "$load-story.output.needs_entry_gate == 'false' || $INPUTS.force_entry == 'true'"
     mutates_checkout: false
     output_format:
       type: object
@@ -115,421 +92,338 @@ nodes:
         question: { type: string }
       required: [ok, criteria_count, seams_summary, question]
 
-  - id: seam-gate
+  - id: abort-on-context-error
     depends_on: [assemble-context]
-    when: "$assemble-context.output.ok == 'false' || $INPUTS.confirm_seams == 'true'"
-    wait:
-      attention: |
-        故事 $load-story.output.story_id（$load-story.output.title）准备进入 TDD 实现。
+    when: "$assemble-context.output.ok == 'false'"
+    cancel: "上下文切片检查未通过（存在阻塞缺口）：$assemble-context.output.question"
 
-        测试接缝（Seams）与前置检查摘要：
-        $assemble-context.output.seams_summary
+  # 全自动自愈循环：每轮独立 fresh_context，最多 3 轮，避免长会话上下文退化，无人工确认暂停。
+  - id: rounds
+    depends_on: [assemble-context]
+    when: "$assemble-context.output.ok == 'true'"
+    loop_group:
+      max_iterations: 3
+      on_exhausted: complete
+      fresh_context: true
+      until_bash: 'exit_loop=$round.output.exit; test "$exit_loop" = true'
+      nodes:
+        - id: implement
+          command: implement
+          model: ['@coder', 'large']
+          effort: medium
+          output_format:
+            type: object
+            properties:
+              done: { type: boolean }
+              summary: { type: string }
+            required: [done, summary]
 
-        需要确认或补充的事项（无则为空）：
-        $assemble-context.output.question
-      form: select
-      options:
-        - id: proceed
-          label: 确认接缝并开始 TDD
-          does: 按当前（或你附带文字修正后的）测试接缝进入自动 TDD 开发循环。
-        - id: abort
-          label: 暂停中止
-          does: 终止本次运行，先回 PRD 或技术方案补齐问题。
-      labels:
-        stage: opik-seams
+        - id: verify-gates
+          depends_on: [implement]
+          timeout: 1800000
+          bash: |
+            set -uo pipefail
+            bash "$PACK_DIR/.shared/scripts/verify_gates.sh"
+          output_format:
+            type: object
+            properties:
+              status: { type: string, enum: [green, red] }
+              boundary_ok: { type: boolean }
+              total: { type: integer }
+              failed:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    name: { type: string }
+                    log: { type: string }
+                  required: [name, log]
+              head: { type: string }
+              dir: { type: string }
+            required: [status, boundary_ok, total, failed, head, dir]
 
-  - id: record-seam-notes
-    depends_on: [assemble-context, seam-gate]
-    trigger_rule: none_failed_min_one_success
+        # 只有「开源边界通过」但其他门禁红灯时才进入 classify；违反开源边界直接硬打回，绝不可被豁免为 inherited。
+        - id: classify
+          command: classify
+          model: ['@fast', 'small']
+          effort: low
+          depends_on: [verify-gates]
+          when: "$verify-gates.output.status == 'red' && $verify-gates.output.boundary_ok == 'true'"
+          mutates_checkout: false
+          output_format:
+            type: object
+            properties:
+              cause: { type: string, enum: [change, inherited, environment] }
+              summary: { type: string }
+            required: [cause, summary]
+
+        # 跨家族双轴并行评审：两个独立 fresh 上下文并发执行，互不污染。
+        - id: review-standards
+          command: review-standards
+          model: ['@reviewer', 'large']
+          effort: high
+          context: fresh
+          depends_on: [verify-gates, classify]
+          trigger_rule: none_failed_min_one_success
+          when: "$verify-gates.output.status == 'green' || $verify-gates.output.boundary_ok == 'true' && $classify.output.cause == 'inherited'"
+          mutates_checkout: false
+          output_format:
+            type: object
+            properties:
+              blocking: { type: boolean }
+              findings:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    where: { type: string }
+                    rule: { type: string }
+                    finding: { type: string }
+                  required: [where, rule, finding]
+              smells:
+                type: array
+                items: { type: string }
+            required: [blocking, findings, smells]
+
+        - id: review-spec
+          command: review-spec
+          model: ['@reviewer', 'large']
+          effort: high
+          context: fresh
+          depends_on: [verify-gates, classify]
+          trigger_rule: none_failed_min_one_success
+          when: "$verify-gates.output.status == 'green' || $verify-gates.output.boundary_ok == 'true' && $classify.output.cause == 'inherited'"
+          mutates_checkout: false
+          output_format:
+            type: object
+            properties:
+              blocking: { type: boolean }
+              findings:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    where: { type: string }
+                    spec_ref: { type: string }
+                    finding: { type: string }
+                  required: [where, spec_ref, finding]
+              notes:
+                type: array
+                items: { type: string }
+            required: [blocking, findings, notes]
+
+        - id: review-merge
+          depends_on: [review-standards, review-spec]
+          bash: |
+            set -euo pipefail
+            std=$review-standards.output
+            spc=$review-spec.output
+            n=$(cat "$ARTIFACTS_DIR/round-count" 2>/dev/null || echo 1)
+            mkdir -p "$ARTIFACTS_DIR/review"
+
+            merged=$(jq -cn --arg std "$std" --arg spc "$spc" '
+              ($std | fromjson) as $s |
+              ($spc | fromjson) as $p |
+              {
+                blocking: (($s.blocking == true) or ($p.blocking == true)),
+                blocking_findings: (
+                  [($s.findings // [])[] | {axis: "standards", where: .where, finding: "[\(.rule)] \(.finding)"}] +
+                  [($p.findings // [])[] | {axis: "spec", where: .where, finding: "[\(.spec_ref)] \(.finding)"}]
+                ),
+                notes: (($s.smells // []) + ($p.notes // []))
+              }
+            ')
+
+            {
+              printf '# 第 %s 轮双轴代码评审报告\n\n' "$n"
+              printf '## Standards（规范与架构）\n\n'
+              jq -r 'if (.findings | length) == 0 then "- 无阻塞违规。\n" else (.findings[] | "- **\(.where)**（\(.rule)）：\(.finding)") end' <<< "$std"
+              printf '\n### 代码坏味道建议（非阻塞）\n\n'
+              jq -r 'if (.smells | length) == 0 then "- 无。\n" else (.smells[] | "- \(.)") end' <<< "$std"
+              printf '\n## Spec（需求与 Gherkin 契合度）\n\n'
+              jq -r 'if (.findings | length) == 0 then "- 无阻塞偏差。\n" else (.findings[] | "- **\(.where)**（\(.spec_ref)）：\(.finding)") end' <<< "$spc"
+              printf '\n### 非阻塞备注\n\n'
+              jq -r 'if (.notes | length) == 0 then "- 无。\n" else (.notes[] | "- \(.)") end' <<< "$spc"
+              printf '\n---\n\n'
+            } >> "$ARTIFACTS_DIR/review/report.md"
+
+            printf '%s\n' "$merged"
+          output_format:
+            type: object
+            properties:
+              blocking: { type: boolean }
+              blocking_findings:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    axis: { type: string, enum: [standards, spec] }
+                    where: { type: string }
+                    finding: { type: string }
+                  required: [axis, where, finding]
+              notes:
+                type: array
+                items: { type: string }
+            required: [blocking, blocking_findings, notes]
+
+        - id: acceptance
+          command: acceptance
+          model: ['@analyst', 'medium']
+          effort: medium
+          depends_on: [review-merge]
+          when: "$review-merge.output.blocking == 'false'"
+          mutates_checkout: false
+          output_format:
+            type: object
+            properties:
+              ui_touched: { type: boolean }
+              passed: { type: integer }
+              unverified: { type: integer }
+              failed:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: { type: string }
+                    reason: { type: string }
+                  required: [id, reason]
+              summary: { type: string }
+            required: [ui_touched, passed, unverified, failed, summary]
+
+        - id: round
+          depends_on: [verify-gates, classify, review-merge, acceptance]
+          trigger_rule: all_done
+          bash: |
+            set -euo pipefail
+            reg=$verify-gates.output
+            cls=$classify.output
+            rev=$review-merge.output
+            acc=$acceptance.output
+            expected_ac=$load-story.output.scenario_count
+            ac_fallback=$assemble-context.output.criteria_count
+            if [ "${expected_ac:-0}" -eq 0 ]; then expected_ac="${ac_fallback:-0}"; fi
+            n=$(cat "$ARTIFACTS_DIR/round-count" 2>/dev/null || echo 1)
+            result=$(jq -cn \
+              --arg reg "$reg" --arg cls "$cls" --arg rev "$rev" --arg acc "$acc" \
+              --argjson expected_ac "${expected_ac:-0}" --argjson n "$n" '
+              def parse: if . == "" then null else fromjson end;
+              {reg: ($reg | parse), cls: ($cls | parse), rev: ($rev | parse), acc: ($acc | parse), round: $n}
+              | .red = (.reg.status == "red")
+              | .boundary_violation = (.reg.boundary_ok == false)
+              | .halt = (.red and (.boundary_violation | not) and .cls != null and .cls.cause == "environment")
+              | .fix_red = (.boundary_violation or (.red and (.cls == null or .cls.cause == "change")))
+              | .gates_ok = ((.red | not) or ((.boundary_violation | not) and .cls != null and .cls.cause == "inherited"))
+              | .blocking = (.rev != null and .rev.blocking == true)
+              | .acc_count = (if .acc == null then 0 else ((.acc.passed // 0) + (.acc.unverified // 0) + ((.acc.failed // []) | length)) end)
+              | .acc_mismatch = (.acc != null and $expected_ac > 0 and .acc_count != $expected_ac)
+              | .acc_failed = (((.acc.failed // []) | length > 0) or .acc_mismatch)
+              | .needs_human_verify = (.acc != null and (.acc.unverified // 0) > 0)
+              | .ready_for_pr = (.gates_ok and (.blocking | not) and .acc != null and (.acc_failed | not))
+              | .clean = (.ready_for_pr and (.needs_human_verify | not))
+              | .done = .ready_for_pr
+              | .exit = (.ready_for_pr or .halt)
+              | .reason = (if .clean then "passed"
+                  elif .ready_for_pr then "passed_with_unverified"
+                  elif .boundary_violation then "boundary_violation"
+                  elif .halt then "environment"
+                  elif .fix_red then "gates_red"
+                  elif .blocking then "review_blocking"
+                  elif .acc_mismatch then "acceptance_incomplete"
+                  elif .acc_failed then "acceptance_failed"
+                  else "incomplete" end)
+              | .feedback = ([
+                  (if .boundary_violation then
+                    "## 违反零修改开源代码硬红线\n\n故事分支仅允许改动 enterprise/（不含 delivery-status.yaml）与 apps/opik-frontend/src/plugins/enterprise/。\n\n" + ([.reg.failed[] | "- \(.name)：日志 \(.log)"] | join("\n"))
+                   elif .halt then
+                    "## 运行环境故障（需先修复本地/容器环境）\n\n\(.cls.summary // "请检查下方失败日志")\n\n" + ([.reg.failed[] | "- \(.name)：日志 \(.log)"] | join("\n"))
+                   elif .fix_red then
+                    "## 门禁或回归失败\n\n\(.cls.summary // "请检查下方失败日志")\n\n" + ([.reg.failed[] | "- \(.name)：日志 \(.log)"] | join("\n"))
+                   else empty end),
+                  (if .blocking then
+                    "## 双轴评审阻塞项\n\n" + ([.rev.blocking_findings[] | "- [\(.axis)] \(.where)：\(.finding)"] | join("\n"))
+                   else empty end),
+                  (if .acc_mismatch then
+                    "## 验收条目数不匹配\n\nPRD 确定性场景数为 \($expected_ac) 条，实际验收报告仅覆盖 \(.acc_count) 条，请逐条补齐。"
+                   else empty end),
+                  (if ((.acc.failed // []) | length > 0) then
+                    "## 验收未通过\n\n" + ([.acc.failed[] | "- \(.id)：\(.reason)"] | join("\n"))
+                   else empty end)
+                ] | join("\n\n"))
+              | .summary = "第 \(.round) 轮：\(.reason)"')
+            printf '%s' "$result" > "$ARTIFACTS_DIR/round-final.json"
+            fb=$(jq -r '.feedback' <<< "$result")
+            if [ "$(jq -r '.done' <<< "$result")" = true ] || [ -z "$fb" ]; then
+              rm -f "$ARTIFACTS_DIR/feedback.md"
+            else
+              printf '%s\n' "$fb" > "$ARTIFACTS_DIR/feedback.md"
+            fi
+            jq -c '{round, done, clean, boundary_violation, needs_human_verify, halt, exit, reason, feedback, summary}' <<< "$result"
+          output_format:
+            type: object
+            properties:
+              round: { type: integer }
+              done: { type: boolean }
+              clean: { type: boolean }
+              boundary_violation: { type: boolean }
+              needs_human_verify: { type: boolean }
+              halt: { type: boolean }
+              exit: { type: boolean }
+              reason: { type: string }
+              feedback: { type: string }
+              summary: { type: string }
+            required: [round, done, clean, boundary_violation, needs_human_verify, halt, exit, reason, feedback, summary]
+
+  # 自动收敛门禁：
+  # - 违反开源代码零修改硬红线或运行环境故障：直接自动中止，绝不推送 PR。
+  # - 3 轮用尽但未触碰硬红线/环境故障：自动生成带 WARNING 标注的 Draft PR 与复盘，交由后续审阅，不挂起等待人工点击。
+  - id: gate
+    depends_on: [rounds]
+    trigger_rule: all_done
     bash: |
       set -euo pipefail
-      gate_raw=$seam-gate.output
-      abort=false
-      reason=""
-      if [ -n "$gate_raw" ]; then
-        decision=$(jq -r '.decision // ""' <<< "$gate_raw")
-        text=$(jq -r '.text // ""' <<< "$gate_raw")
-        if [ "$decision" = "abort" ]; then
-          abort=true
-          reason="${text:-人工在 Seams 门禁中止了本次运行}"
-        elif [ -n "$text" ]; then
-          printf '\n## 人工确认的测试接缝补充\n\n%s\n' "$text" >> "$ARTIFACTS_DIR/seams.md"
-        fi
-      fi
-      jq -cn --argjson abort "$abort" --arg reason "$reason" '{abort: $abort, reason: $reason}'
+      last=$rounds.output
+      jq -cn --arg last "$last" '
+        (if $last == "" then null else ($last | fromjson) end) as $r
+        | ($r != null and $r.done == true) as $ready
+        | ($r != null and $r.clean == true) as $clean
+        | ($r != null and $r.boundary_violation == true) as $bv
+        | ($r != null and $r.halt == true) as $halt
+        | (($r == null) or $bv or $halt) as $abort
+        | (($r != null and $r.needs_human_verify == true) or ($ready | not)) as $needs_verify
+        | {
+            abort: $abort,
+            boundary_violation: $bv,
+            clean: $clean,
+            needs_human_verify: $needs_verify,
+            abort_reason: (if $bv then
+              "违反开源代码零修改硬红线，已自动中止并拒绝推送 Draft PR。\n\n\($r.feedback // "")"
+            elif $halt then
+              "运行环境故障，已自动中止。\n\n\($r.feedback // "")"
+            elif ($r == null) then
+              "自愈循环未产生有效结果，已自动中止。"
+            else "" end)
+          }'
     output_format:
       type: object
       properties:
         abort: { type: boolean }
-        reason: { type: string }
-      required: [abort, reason]
-
-  - id: abort-on-seam
-    depends_on: [record-seam-notes]
-    when: "$record-seam-notes.output.abort == 'true'"
-    cancel: "在测试接缝门禁中止：$record-seam-notes.output.reason"
-
-  # 外层人工兜底循环：
-  # max_iterations: 1 并非笔误——Archon 引擎规则为「每次在循环内回答 wait 门禁，自动授权多 1 轮迭代」，
-  # 因此无人值守时最多只跑 1 次外层（内层最多 3 轮），只有人主动选 another-round 才会续跑下一轮。
-  - id: cycle
-    depends_on: [record-seam-notes]
-    when: "$record-seam-notes.output.abort == 'false'"
-    loop_group:
-      max_iterations: 1
-      until_bash: 'stop=$gate.output.stop; test "$stop" = true'
-      nodes:
-        - id: go
-          when: "$LOOP_PREV.ask-exhausted.output.decision == '' || $LOOP_PREV.ask-exhausted.output.decision == 'another-round'"
-          bash: |
-            note=$LOOP_PREV.ask-exhausted.output.text
-            if [ -n "$note" ]; then
-              printf '\n## 人的补充指引\n\n%s\n' "$note" >> "$ARTIFACTS_DIR/feedback.md"
-            fi
-            printf 'go'
-
-        # 内层自愈循环：每轮独立 fresh_context，避免长会话上下文退化。
-        - id: rounds
-          depends_on: [go]
-          loop_group:
-            max_iterations: 3
-            on_exhausted: complete
-            fresh_context: true
-            until_bash: 'exit_loop=$round.output.exit; test "$exit_loop" = true'
-            nodes:
-              - id: implement
-                command: implement
-                model: ['@coder', 'large']
-                effort: medium
-                output_format:
-                  type: object
-                  properties:
-                    done: { type: boolean }
-                    summary: { type: string }
-                  required: [done, summary]
-
-              - id: verify-gates
-                depends_on: [implement]
-                timeout: 1800000
-                bash: |
-                  set -uo pipefail
-                  bash "$PACK_DIR/.shared/scripts/verify_gates.sh"
-                output_format:
-                  type: object
-                  properties:
-                    status: { type: string, enum: [green, red] }
-                    boundary_ok: { type: boolean }
-                    total: { type: integer }
-                    failed:
-                      type: array
-                      items:
-                        type: object
-                        properties:
-                          name: { type: string }
-                          log: { type: string }
-                        required: [name, log]
-                    head: { type: string }
-                    dir: { type: string }
-                  required: [status, boundary_ok, total, failed, head, dir]
-
-              # 只有「开源边界通过」但其他门禁红灯时才进入 classify；违反开源边界直接硬打回，绝不可被豁免为 inherited。
-              - id: classify
-                command: classify
-                model: ['@fast', 'small']
-                effort: low
-                depends_on: [verify-gates]
-                when: "$verify-gates.output.status == 'red' && $verify-gates.output.boundary_ok == 'true'"
-                mutates_checkout: false
-                output_format:
-                  type: object
-                  properties:
-                    cause: { type: string, enum: [change, inherited, environment] }
-                    summary: { type: string }
-                  required: [cause, summary]
-
-              # 跨家族双轴并行评审：两个独立 fresh 上下文并发执行，互不污染。
-              - id: review-standards
-                command: review-standards
-                model: ['@reviewer', 'large']
-                effort: high
-                context: fresh
-                depends_on: [verify-gates, classify]
-                trigger_rule: none_failed_min_one_success
-                when: "$verify-gates.output.status == 'green' || $verify-gates.output.boundary_ok == 'true' && $classify.output.cause == 'inherited'"
-                mutates_checkout: false
-                output_format:
-                  type: object
-                  properties:
-                    blocking: { type: boolean }
-                    findings:
-                      type: array
-                      items:
-                        type: object
-                        properties:
-                          where: { type: string }
-                          rule: { type: string }
-                          finding: { type: string }
-                        required: [where, rule, finding]
-                    smells:
-                      type: array
-                      items: { type: string }
-                  required: [blocking, findings, smells]
-
-              - id: review-spec
-                command: review-spec
-                model: ['@reviewer', 'large']
-                effort: high
-                context: fresh
-                depends_on: [verify-gates, classify]
-                trigger_rule: none_failed_min_one_success
-                when: "$verify-gates.output.status == 'green' || $verify-gates.output.boundary_ok == 'true' && $classify.output.cause == 'inherited'"
-                mutates_checkout: false
-                output_format:
-                  type: object
-                  properties:
-                    blocking: { type: boolean }
-                    findings:
-                      type: array
-                      items:
-                        type: object
-                        properties:
-                          where: { type: string }
-                          spec_ref: { type: string }
-                          finding: { type: string }
-                        required: [where, spec_ref, finding]
-                    notes:
-                      type: array
-                      items: { type: string }
-                  required: [blocking, findings, notes]
-
-              - id: review-merge
-                depends_on: [review-standards, review-spec]
-                bash: |
-                  set -euo pipefail
-                  std=$review-standards.output
-                  spc=$review-spec.output
-                  n=$(cat "$ARTIFACTS_DIR/round-count" 2>/dev/null || echo 1)
-                  mkdir -p "$ARTIFACTS_DIR/review"
-
-                  merged=$(jq -cn --arg std "$std" --arg spc "$spc" '
-                    ($std | fromjson) as $s |
-                    ($spc | fromjson) as $p |
-                    {
-                      blocking: (($s.blocking == true) or ($p.blocking == true)),
-                      blocking_findings: (
-                        [($s.findings // [])[] | {axis: "standards", where: .where, finding: "[\(.rule)] \(.finding)"}] +
-                        [($p.findings // [])[] | {axis: "spec", where: .where, finding: "[\(.spec_ref)] \(.finding)"}]
-                      ),
-                      notes: (($s.smells // []) + ($p.notes // []))
-                    }
-                  ')
-
-                  {
-                    printf '# 第 %s 轮双轴代码评审报告\n\n' "$n"
-                    printf '## Standards（规范与架构）\n\n'
-                    jq -r 'if (.findings | length) == 0 then "- 无阻塞违规。\n" else (.findings[] | "- **\(.where)**（\(.rule)）：\(.finding)") end' <<< "$std"
-                    printf '\n### 代码坏味道建议（非阻塞）\n\n'
-                    jq -r 'if (.smells | length) == 0 then "- 无。\n" else (.smells[] | "- \(.)") end' <<< "$std"
-                    printf '\n## Spec（需求与 Gherkin 契合度）\n\n'
-                    jq -r 'if (.findings | length) == 0 then "- 无阻塞偏差。\n" else (.findings[] | "- **\(.where)**（\(.spec_ref)）：\(.finding)") end' <<< "$spc"
-                    printf '\n### 非阻塞备注\n\n'
-                    jq -r 'if (.notes | length) == 0 then "- 无。\n" else (.notes[] | "- \(.)") end' <<< "$spc"
-                    printf '\n---\n\n'
-                  } >> "$ARTIFACTS_DIR/review/report.md"
-
-                  printf '%s\n' "$merged"
-                output_format:
-                  type: object
-                  properties:
-                    blocking: { type: boolean }
-                    blocking_findings:
-                      type: array
-                      items:
-                        type: object
-                        properties:
-                          axis: { type: string, enum: [standards, spec] }
-                          where: { type: string }
-                          finding: { type: string }
-                        required: [axis, where, finding]
-                    notes:
-                      type: array
-                      items: { type: string }
-                  required: [blocking, blocking_findings, notes]
-
-              - id: acceptance
-                command: acceptance
-                model: ['@analyst', 'medium']
-                effort: medium
-                depends_on: [review-merge]
-                when: "$review-merge.output.blocking == 'false'"
-                mutates_checkout: false
-                output_format:
-                  type: object
-                  properties:
-                    ui_touched: { type: boolean }
-                    passed: { type: integer }
-                    unverified: { type: integer }
-                    failed:
-                      type: array
-                      items:
-                        type: object
-                        properties:
-                          id: { type: string }
-                          reason: { type: string }
-                        required: [id, reason]
-                    summary: { type: string }
-                  required: [ui_touched, passed, unverified, failed, summary]
-
-              - id: round
-                depends_on: [verify-gates, classify, review-merge, acceptance]
-                trigger_rule: all_done
-                bash: |
-                  set -euo pipefail
-                  reg=$verify-gates.output
-                  cls=$classify.output
-                  rev=$review-merge.output
-                  acc=$acceptance.output
-                  expected_ac=$load-story.output.scenario_count
-                  ac_fallback=$assemble-context.output.criteria_count
-                  if [ "${expected_ac:-0}" -eq 0 ]; then expected_ac="${ac_fallback:-0}"; fi
-                  n=$(cat "$ARTIFACTS_DIR/round-count" 2>/dev/null || echo 1)
-                  result=$(jq -cn \
-                    --arg reg "$reg" --arg cls "$cls" --arg rev "$rev" --arg acc "$acc" \
-                    --argjson expected_ac "${expected_ac:-0}" --argjson n "$n" '
-                    def parse: if . == "" then null else fromjson end;
-                    {reg: ($reg | parse), cls: ($cls | parse), rev: ($rev | parse), acc: ($acc | parse), round: $n}
-                    | .red = (.reg.status == "red")
-                    | .boundary_violation = (.reg.boundary_ok == false)
-                    | .halt = (.red and (.boundary_violation | not) and .cls != null and .cls.cause == "environment")
-                    | .fix_red = (.boundary_violation or (.red and (.cls == null or .cls.cause == "change")))
-                    | .gates_ok = ((.red | not) or ((.boundary_violation | not) and .cls != null and .cls.cause == "inherited"))
-                    | .blocking = (.rev != null and .rev.blocking == true)
-                    | .acc_count = (if .acc == null then 0 else ((.acc.passed // 0) + (.acc.unverified // 0) + ((.acc.failed // []) | length)) end)
-                    | .acc_mismatch = (.acc != null and $expected_ac > 0 and .acc_count != $expected_ac)
-                    | .acc_failed = (((.acc.failed // []) | length > 0) or .acc_mismatch)
-                    | .needs_human_verify = (.acc != null and (.acc.unverified // 0) > 0)
-                    | .ready_for_pr = (.gates_ok and (.blocking | not) and .acc != null and (.acc_failed | not))
-                    | .clean = (.ready_for_pr and (.needs_human_verify | not))
-                    | .done = .ready_for_pr
-                    | .exit = (.ready_for_pr or .halt)
-                    | .reason = (if .clean then "passed"
-                        elif .ready_for_pr then "passed_with_unverified"
-                        elif .boundary_violation then "boundary_violation"
-                        elif .halt then "environment"
-                        elif .fix_red then "gates_red"
-                        elif .blocking then "review_blocking"
-                        elif .acc_mismatch then "acceptance_incomplete"
-                        elif .acc_failed then "acceptance_failed"
-                        else "incomplete" end)
-                    | .feedback = ([
-                        (if .boundary_violation then
-                          "## 违反零修改开源代码硬红线\n\n故事分支仅允许改动 enterprise/（不含 delivery-status.yaml）与 apps/opik-frontend/src/plugins/enterprise/。\n\n" + ([.reg.failed[] | "- \(.name)：日志 \(.log)"] | join("\n"))
-                         elif .halt then
-                          "## 运行环境故障（需先修复本地/容器环境）\n\n\(.cls.summary // "请检查下方失败日志")\n\n" + ([.reg.failed[] | "- \(.name)：日志 \(.log)"] | join("\n"))
-                         elif .fix_red then
-                          "## 门禁或回归失败\n\n\(.cls.summary // "请检查下方失败日志")\n\n" + ([.reg.failed[] | "- \(.name)：日志 \(.log)"] | join("\n"))
-                         else empty end),
-                        (if .blocking then
-                          "## 双轴评审阻塞项\n\n" + ([.rev.blocking_findings[] | "- [\(.axis)] \(.where)：\(.finding)"] | join("\n"))
-                         else empty end),
-                        (if .acc_mismatch then
-                          "## 验收条目数不匹配\n\nPRD 确定性场景数为 \($expected_ac) 条，实际验收报告仅覆盖 \(.acc_count) 条，请逐条补齐。"
-                         else empty end),
-                        (if ((.acc.failed // []) | length > 0) then
-                          "## 验收未通过\n\n" + ([.acc.failed[] | "- \(.id)：\(.reason)"] | join("\n"))
-                         else empty end)
-                      ] | join("\n\n"))
-                    | .summary = "第 \(.round) 轮：\(.reason)"')
-                  printf '%s' "$result" > "$ARTIFACTS_DIR/round-final.json"
-                  fb=$(jq -r '.feedback' <<< "$result")
-                  if [ "$(jq -r '.done' <<< "$result")" = true ] || [ -z "$fb" ]; then
-                    rm -f "$ARTIFACTS_DIR/feedback.md"
-                  else
-                    printf '%s\n' "$fb" > "$ARTIFACTS_DIR/feedback.md"
-                  fi
-                  jq -c '{round, done, clean, boundary_violation, needs_human_verify, halt, exit, reason, feedback, summary}' <<< "$result"
-                output_format:
-                  type: object
-                  properties:
-                    round: { type: integer }
-                    done: { type: boolean }
-                    clean: { type: boolean }
-                    boundary_violation: { type: boolean }
-                    needs_human_verify: { type: boolean }
-                    halt: { type: boolean }
-                    exit: { type: boolean }
-                    reason: { type: string }
-                    feedback: { type: string }
-                    summary: { type: string }
-                  required: [round, done, clean, boundary_violation, needs_human_verify, halt, exit, reason, feedback, summary]
-
-        - id: gate
-          depends_on: [rounds]
-          trigger_rule: all_done
-          bash: |
-            set -euo pipefail
-            last=$rounds.output
-            answer=$LOOP_PREV.ask-exhausted.output.decision
-            jq -cn --arg last "$last" --arg answer "$answer" '
-              (if $last == "" then null else ($last | fromjson) end) as $r
-              | ($r != null and $r.done == true) as $ready
-              | ($r != null and $r.clean == true) as $clean
-              | ($r != null and $r.boundary_violation == true) as $bv
-              | ($r != null and $r.needs_human_verify == true) as $needs_verify
-              | (($answer == "abort") or ($answer == "publish" and $bv)) as $abort
-              | ($ready or $answer == "publish" or $abort) as $stop
-              | {
-                  stop: $stop,
-                  ask: ($stop | not),
-                  abort: $abort,
-                  boundary_violation: $bv,
-                  clean: $clean,
-                  needs_human_verify: $needs_verify,
-                  question: (if $stop then ""
-                    else "故事仍未通过门禁（\($r.reason // "未知")）。" + (if $bv then "（注意：存在违反开源代码零修改硬红线，禁止直接 publish，必须修复或中止）" else "" end) + "\n\n\($r.feedback // "")" end)
-                }'
-          output_format:
-            type: object
-            properties:
-              stop: { type: boolean }
-              ask: { type: boolean }
-              abort: { type: boolean }
-              boundary_violation: { type: boolean }
-              clean: { type: boolean }
-              needs_human_verify: { type: boolean }
-              question: { type: string }
-            required: [stop, ask, abort, boundary_violation, clean, needs_human_verify, question]
-
-        - id: ask-exhausted
-          depends_on: [gate]
-          when: "$gate.output.ask == 'true'"
-          wait:
-            attention: "$gate.output.question"
-            form: select
-            options:
-              - id: another-round
-                label: 再来一轮（最多 3 次修复）
-                does: 把你附带的文字写入 feedback.md，重新进入 TDD 修复与评审循环。
-              - id: publish
-                label: 按现状出 Draft PR
-                does: 带着未通过说明生成 Draft PR，由人工接手处理。
-              - id: abort
-                label: 中止本次运行
-                does: 不创建 PR，立即取消本次运行（保留分支与日志供排查）。
-            labels:
-              stage: opik-rounds
+        boundary_violation: { type: boolean }
+        clean: { type: boolean }
+        needs_human_verify: { type: boolean }
+        abort_reason: { type: string }
+      required: [abort, boundary_violation, clean, needs_human_verify, abort_reason]
 
   - id: abort-on-exhausted
-    depends_on: [cycle]
-    when: "$cycle.output.abort == 'true'"
-    cancel: "已中止（人工中止，或存在违反开源代码零修改硬红线而拒绝推送 Draft PR）。"
+    depends_on: [gate]
+    when: "$gate.output.abort == 'true'"
+    cancel: "$gate.output.abort_reason"
 
   - id: pr-body
     command: pr-body
     model: ['@fast', 'small']
     effort: low
-    depends_on: [cycle]
-    when: "$cycle.output.abort == 'false'"
+    depends_on: [gate]
+    when: "$gate.output.abort == 'false'"
     mutates_checkout: false
     output_format:
       type: object
@@ -589,8 +483,8 @@ nodes:
     bash: |
       set -euo pipefail
       story_id=$load-story.output.story_id
-      clean=$cycle.output.clean
-      needs_human_verify=$cycle.output.needs_human_verify
+      clean=$gate.output.clean
+      needs_human_verify=$gate.output.needs_human_verify
       pr_raw=$draft-pr.output
       pr_url=""
       pr_number=0

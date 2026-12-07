@@ -1,4 +1,4 @@
-# 准入门禁触发（前置未完成 / 已完成 / 已有在审 PR）：0 Token 在 entry-gate 暂停，不进入 assemble-context。
+# 准入门禁触发（前置未完成 / 已完成 / 已有在审 PR）：0 Token 自动中止，不进入 assemble-context。
 load-story:
   story_id: "US-WS-01"
   title: "工作区列表与创建"
@@ -10,11 +10,11 @@ load-story:
   missing_prerequisites: ["US-AUTH-02", "EN-03"]
   has_missing_prereqs: true
   needs_entry_gate: true
-  entry_gate_reason: "- 前置故事尚未完成：US-AUTH-02, EN-03"
+  entry_gate_reason: "- 前置故事尚未完成：US-WS-02, EN-03"
   scenario_count: 6
   issue_number: 0
   issue_url: ""
 fixture:
-  inputs: { story: "US-WS-01", confirm_seams: "false" }
-  expect: paused
-  reached: [load-story]
+  inputs: { story: "US-WS-01" }
+  expect: cancelled
+  reached: [load-story, abort-on-entry]

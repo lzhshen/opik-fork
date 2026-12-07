@@ -32,7 +32,7 @@ verify-gates:
   head: "abc1234"
   dir: "/tmp/stub"
 fixture:
-  inputs: { story: "US-NAV-01", confirm_seams: "false" }
-  expect: paused
-  reached: [implement, verify-gates, round, gate]
+  inputs: { story: "US-NAV-01" }
+  expect: cancelled
+  reached: [implement, verify-gates, round, gate, abort-on-exhausted]
 exec-code: true

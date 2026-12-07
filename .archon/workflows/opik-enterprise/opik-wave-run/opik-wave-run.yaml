@@ -1,13 +1,13 @@
 name: opik-wave-run
 description: |
-  按 enterprise/prd/reference/delivery.md 的 16 波次交付计划编排整波故事开发：
-  - 0 Token 波次准入门禁：校验外部前置与前一优先级闭环，自动跳过已完成和在审 PR 故事。
+  按 enterprise/prd/reference/delivery.md 的 16 波次交付计划全自动编排整波故事开发（无人工确认门禁）：
+  - 0 Token 波次准入门禁：校验外部前置与前一优先级闭环，未满足时自动中止，自动跳过已完成和在审 PR 故事。
   - 可并行波次：通过 fan_out 为待派发故事开启独立 opik-story-deliver 子工作流（各自独立 worktree，最多 3 路并发）。
-  - 串行依赖链波次（Wave 8 / 13 / 14 的 A → B → C）：自动在 serial-gate 暂停确认，支持仅启动链首故事。
+  - 串行依赖链波次（Wave 8 / 13 / 14 的 A → B → C）：自动派发下一个链首故事（合入后重跑自动推进下一个）。
   - 里程碑架构体检（Wave 8 / 10 / 15 / 16）：仅在整波所有故事均已合入主线（all_done=true）后重跑时自动触发，
     确保体检扫描的是合入后的真实代码而非旧基线。
 
-  Use when: 要按交付计划推进一整波用户故事，或在里程碑波次全部合入后触发架构体检：
+  Use when: 要按交付计划全自动推进一整波用户故事，或在里程碑波次全部合入后触发架构体检：
     `archon workflow run opik-wave-run --input wave=5`
     `archon workflow run opik-wave-run "Wave 10"`
   NOT for: 只做单个明确的故事（直接用 opik-story-deliver）。
@@ -18,9 +18,9 @@ inputs:
   wave:
     default: ""
     description: 交付计划中的波次号（1-16）。留空时从运行消息里提取 wave N / 波次 N。
-  confirm_seams:
+  force_prereq:
     default: "false"
-    description: 透传给每个子故事：是否要求在 TDD 编码前人工暂停确认测试接缝。
+    description: 设为 "true" 时忽略波次前置告警强制派发；默认 "false" 自动中止（0 AI Token）。
   open_pr:
     default: "true"
     description: 透传给每个子故事：是否在完成后推送分支并创建 Draft PR。
@@ -84,80 +84,29 @@ nodes:
           summary,
         ]
 
-  # 0 Token 波次前置门禁：外部前置或上一优先级未闭环时，在派发任何子运行前先暂停。
-  - id: wave-prereq-gate
-    depends_on: [plan-wave]
-    when: "$plan-wave.output.has_missing_prereqs == 'true' && $plan-wave.output.remaining_count > '0'"
-    wait:
-      attention: |
-        $plan-wave.output.summary
-
-        检测到未满足的波次前置条件：
-        $plan-wave.output.prereq_warning
-
-        当前全仓可立即开工前沿（ready_frontier）：$plan-wave.output.ready_frontier
-      form: select
-      options:
-        - id: cancel
-          label: 中止编排（推荐）
-          does: 取消本次波次调度，先按交付顺序完成前置波次。
-        - id: continue
-          label: 强制继续
-          does: 忽略波次前置告警，继续派发本波次子故事。
-      labels:
-        stage: opik-wave-prereq
-
+  # 0 Token 波次前置门禁：外部前置或上一优先级未闭环时，默认直接 0 Token 自动中止（除非显式 force_prereq=true）。
   - id: cancel-wave-prereq
-    depends_on: [wave-prereq-gate]
-    when: "$plan-wave.output.has_missing_prereqs == 'true' && $wave-prereq-gate.output.decision == 'cancel'"
-    cancel: "Wave $plan-wave.output.wave 前置未满足，已中止。"
+    depends_on: [plan-wave]
+    when: "$plan-wave.output.has_missing_prereqs == 'true' && $plan-wave.output.remaining_count > '0' && $INPUTS.force_prereq != 'true'"
+    cancel: "Wave $plan-wave.output.wave 前置未满足，已自动中止（0 Token）：$plan-wave.output.prereq_warning"
 
-  # 串行链波次门禁（各可挂起节点按顺序串联，满足 Archon 单一挂起游标静态约束）
-  - id: serial-gate
-    depends_on: [plan-wave, wave-prereq-gate]
-    trigger_rule: none_failed_min_one_success
-    when: "$plan-wave.output.mode == 'serial' && $plan-wave.output.remaining_count > '0'"
-    wait:
-      attention: |
-        $plan-wave.output.summary
-
-        该波次内的故事存在顺序依赖（→），后续故事需要前一个故事的 PR 合入后再切分支。
-        请选择处理方式：
-      form: select
-      options:
-        - id: run-head
-          label: 先启动链首故事
-          does: 只为本波次下一个未完成故事（$plan-wave.output.next_story）派发 opik-story-deliver 子工作流。
-        - id: cancel
-          label: 中止编排
-          does: 取消本次波次编排，改由人工按顺序逐个运行 opik-story-deliver。
-      labels:
-        stage: opik-wave-serial
-
-  - id: cancel-serial
-    depends_on: [serial-gate]
-    when: "$plan-wave.output.mode == 'serial' && $serial-gate.output.decision == 'cancel'"
-    cancel: "串行波次 Wave $plan-wave.output.wave 已由人工取消，请按顺序逐个运行 opik-story-deliver。"
-
+  # 串行链波次（Wave 8 / 13 / 14）：全自动直接派发链首故事，无需人工确认。
   - id: dispatch-serial-head
-    depends_on: [serial-gate]
-    when: "$plan-wave.output.mode == 'serial' && $serial-gate.output.decision == 'run-head'"
+    depends_on: [plan-wave]
+    when: "$plan-wave.output.mode == 'serial' && $plan-wave.output.remaining_count > '0' && $plan-wave.output.has_missing_prereqs == 'false' || $plan-wave.output.mode == 'serial' && $plan-wave.output.remaining_count > '0' && $INPUTS.force_prereq == 'true'"
     workflow: opik-story-deliver
     isolation: worktree
     with:
       story: "$plan-wave.output.next_story"
-      confirm_seams: "$INPUTS.confirm_seams"
       open_pr: "$INPUTS.open_pr"
 
   # 并行波次：仅当有待派发故事（remaining_count > 0）时 fan_out 并发执行
   - id: dispatch-parallel
-    depends_on: [plan-wave, wave-prereq-gate, dispatch-serial-head]
-    trigger_rule: all_done
-    when: "$plan-wave.output.mode == 'parallel' && $plan-wave.output.remaining_count > '0'"
+    depends_on: [plan-wave]
+    when: "$plan-wave.output.mode == 'parallel' && $plan-wave.output.remaining_count > '0' && $plan-wave.output.has_missing_prereqs == 'false' || $plan-wave.output.mode == 'parallel' && $plan-wave.output.remaining_count > '0' && $INPUTS.force_prereq == 'true'"
     workflow: opik-story-deliver
     isolation: worktree
     with:
-      confirm_seams: "$INPUTS.confirm_seams"
       open_pr: "$INPUTS.open_pr"
     fan_out:
       items: "$plan-wave.output.stories"

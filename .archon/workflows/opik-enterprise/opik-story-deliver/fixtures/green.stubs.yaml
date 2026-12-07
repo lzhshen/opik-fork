@@ -51,7 +51,7 @@ draft-pr:
   draft: true
 retro: "无新增环境问题"
 fixture:
-  inputs: { story: "US-WS-01", confirm_seams: "false", open_pr: "true" }
+  inputs: { story: "US-WS-01", open_pr: "true" }
   expect: completed
-  reached: [load-story, assemble-context, record-seam-notes, implement, verify-gates, review-standards, review-spec, review-merge, acceptance, round, gate, pr-body, draft-pr, finalize, retro]
+  reached: [load-story, assemble-context, implement, verify-gates, review-standards, review-spec, review-merge, acceptance, round, gate, pr-body, draft-pr, finalize, retro]
 exec-code: true

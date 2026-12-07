@@ -35,7 +35,7 @@ classify:
   cause: "environment"
   summary: "Docker daemon 未运行，Testcontainers 无法启动 MySQL 容器"
 fixture:
-  inputs: { story: "EN-01", confirm_seams: "false" }
-  expect: paused
-  reached: [implement, verify-gates, classify, round, gate]
+  inputs: { story: "EN-01" }
+  expect: cancelled
+  reached: [implement, verify-gates, classify, round, gate, abort-on-exhausted]
 exec-code: true

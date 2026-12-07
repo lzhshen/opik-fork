@@ -1,4 +1,4 @@
-# 双轴评审 Spec 轴发现阻塞项：跳过 acceptance，写入 feedback.md 后暂停于 ask-exhausted（注：dry-run 单轮校验控制流）。
+# 双轴评审 Spec 轴发现阻塞项且未违反开源红线：跳过 acceptance，写入 feedback.md 后自动带 WARNING 生成 Draft PR 与复盘（不挂起等待人工点击）。
 load-story:
   story_id: "US-WS-01"
   title: "工作区列表与创建"
@@ -40,8 +40,15 @@ review-spec:
       spec_ref: "AC-4"
       finding: "缺少普通成员直接 POST /workspaces 返回 403 的接口测试"
   notes: []
+pr-body:
+  title: "[NA] [BE] [US-WS-01] feat: 工作区列表与创建"
+draft-pr:
+  url: "https://github.com/lzhshen/opik-fork/pull/109"
+  number: 109
+  draft: true
+retro: "存在 1 项未清零 Spec 阻塞项，已在 Draft PR 醒目标注"
 fixture:
-  inputs: { story: "US-WS-01", confirm_seams: "false" }
-  expect: paused
-  reached: [implement, verify-gates, review-standards, review-spec, review-merge, round, gate]
+  inputs: { story: "US-WS-01" }
+  expect: completed
+  reached: [implement, verify-gates, review-standards, review-spec, review-merge, round, gate, pr-body, draft-pr, finalize, retro]
 exec-code: true

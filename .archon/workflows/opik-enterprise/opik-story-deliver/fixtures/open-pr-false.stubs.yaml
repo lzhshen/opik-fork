@@ -47,7 +47,7 @@ pr-body:
   title: "[NA] [BE] [FE] [EN-01] feat: 工程骨架与本地联调"
 retro: "无新增环境问题"
 fixture:
-  inputs: { story: "EN-01", confirm_seams: "false", open_pr: "false" }
+  inputs: { story: "EN-01", open_pr: "false" }
   expect: completed
   reached: [load-story, assemble-context, implement, verify-gates, review-standards, review-spec, review-merge, acceptance, round, gate, pr-body, finalize, retro]
 exec-code: true

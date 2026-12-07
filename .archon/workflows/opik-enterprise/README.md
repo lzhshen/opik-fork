@@ -13,33 +13,31 @@
 
 | 工作流 | 用途 | 输入契约 |
 |---|---|---|
-| `opik-story-deliver` | 单故事端到端 TDD 交付（0 Token 准入门禁 → 三层洋葱切片 → 可选 Seams 门禁 → 最多 3 轮 TDD / 硬红线与单测门禁 / 跨家族双轴评审 / GWT 验收 → 合规 Draft PR → 环境复盘） | `story`（如 `EN-01`）+ 可选 `issue`（仅采信维护者评论）+ `confirm_seams`（默认 `"false"`）+ `open_pr`（默认 `"true"`） |
-| `opik-wave-run` | 按 `delivery.md` 波次编排（0 Token 波次前置与优先级闭环门禁 → 自动跳过已完成和在审 PR 故事 → 并行 `fan_out` 最多 3 路独立 worktree / 串行链暂停提醒 → 里程碑波次全部合入后自动架构体检） | `wave`（`1`–`16`）+ `confirm_seams` + `open_pr` + `run_arch_survey`（默认 `"auto"`） |
+| `opik-story-deliver` | 单故事全自动端到端 TDD 交付（0 Token 准入门禁 → 三层洋葱切片 → 最多 3 轮 TDD / 硬红线与单测门禁 / 跨家族双轴评审 / GWT 验收 → 合规 Draft PR → 环境复盘，全程无人工确认暂停） | `story`（如 `EN-01`）+ 可选 `issue`（仅采信维护者评论）+ `force_entry`（默认 `"false"`）+ `open_pr`（默认 `"true"`） |
+| `opik-wave-run` | 按 `delivery.md` 波次全自动编排（0 Token 波次前置与优先级闭环门禁 → 自动跳过已完成和在审 PR 故事 → 并行 `fan_out` 最多 3 路独立 worktree / 串行链自动派发链首故事 → 里程碑波次全部合入后自动架构体检） | `wave`（`1`–`16`）+ `force_prereq`（默认 `"false"`）+ `open_pr` + `run_arch_survey`（默认 `"auto"`） |
 
 ## 常用命令
 
 ```bash
-# 1. 交付单个故事（底座故事建议打开 confirm_seams=true，先确认接缝再写代码）
-archon workflow run opik-story-deliver --input story=EN-01 --input confirm_seams=true
+# 1. 全自动交付单个故事（PRD 为唯一真源，无人工确认暂停）
+archon workflow run opik-story-deliver "EN-01"
 
-# 2. 常规故事全自动交付（PRD 为唯一真源）
-archon workflow run opik-story-deliver "US-WS-01"
-
-# 3. 混合模式：PRD Story ID + 可选轻量 GitHub Issue 指针（仅采信维护者评论，PR 附 Closes #12）
+# 2. 混合模式：PRD Story ID + 可选轻量 GitHub Issue 指针（仅采信维护者评论，PR 附 Closes #12）
 archon workflow run opik-story-deliver --input story=US-WS-01 --input issue=12
 
-# 4. 仅本地提交、不开 PR
+# 3. 仅本地提交、不开 PR
 archon workflow run opik-story-deliver --input story=EN-01 --input open_pr=false
 
-# 5. 按波次并发推进（自动跳过已完成与在审 PR 故事）
+# 4. 忽略前置门禁强制执行（仅在确需绕过进度检查时使用）
+archon workflow run opik-story-deliver --input story=US-WS-01 --input force_entry=true
+
+# 5. 按波次全自动并发推进（自动跳过已完成与在审 PR 故事；串行链自动派发链首故事）
 archon workflow run opik-wave-run --input wave=5
 
 # 6. 里程碑波次（W8/W10/W15/W16）全部合入主线后，再跑一次自动触发深模块架构体检
 archon workflow run opik-wave-run --input wave=10
 
-# 7. 响应暂停门禁 / 恢复异常中断的运行
-archon workflow attention
-archon workflow respond <run-id> proceed "接缝补充说明..."
+# 7. 恢复异常中断的运行
 archon workflow resume <run-id>
 
 # 8. 干跑验证工作流编排路径（零 AI 费用；注：干跑校验单轮控制流，不模拟多轮 until_bash 迭代）
