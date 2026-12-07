@@ -784,3 +784,47 @@ export const removeMember = async (
   });
   return response.ok ? { removed: true } : refusalOf(response);
 };
+
+export type RoleKind = "BUILT_IN" | "CUSTOM";
+
+/** One role of `listRoles`: members count memberships, workspaces those with at least one of them. */
+export type RoleSummary = {
+  id: string;
+  /** English name, `Manage / Write / Annotate / Read` for the built-in roles. */
+  name: string;
+  kind: RoleKind;
+  /** The role a custom role starts from; null for the built-in ones. */
+  baseRole: string | null;
+  memberCount: number;
+  workspaceCount: number;
+  /** The permission names the role grants. */
+  permissions: string[];
+};
+
+export type PermissionGroup =
+  | "OBSERVABILITY"
+  | "DEVELOPMENT"
+  | "EVALUATION"
+  | "PRODUCTION"
+  | "WORKSPACE_MANAGEMENT";
+
+/** One of the 41 permission names in use; `own` marks the five the management service adds. */
+export type PermissionEntry = {
+  name: string;
+  group: PermissionGroup;
+  own: boolean;
+  managementOnly: boolean;
+};
+
+/** The admin console's roles and permission matrix (`listRoles`). */
+export type RoleCatalog = {
+  roles: RoleSummary[];
+  /** Group by group in rules.md §1's order. */
+  permissions: PermissionEntry[];
+};
+
+/** Null when the person may not see them or they are unavailable. */
+export const fetchRoles = async (): Promise<RoleCatalog | null> => {
+  const response = await send("/enterprise-api/roles");
+  return response.ok ? ((await response.json()) as RoleCatalog) : null;
+};

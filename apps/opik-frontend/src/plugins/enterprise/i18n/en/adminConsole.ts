@@ -5,6 +5,7 @@ const adminConsole: Record<keyof typeof zh, string> = {
   overview: "Overview",
   workspaces: "Workspaces",
   users: "Users",
+  roles: "Roles & permissions",
   serviceAccounts: "Service accounts",
 };
 

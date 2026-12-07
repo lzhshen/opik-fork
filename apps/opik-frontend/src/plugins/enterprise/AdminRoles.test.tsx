@@ -1,0 +1,253 @@
+import {
+  act,
+  cleanup,
+  fireEvent,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import useAppStore from "@/store/AppStore";
+import usePluginsStore from "@/store/PluginsStore";
+import { useLocale } from "./i18n";
+import {
+  LI_NA,
+  ROLE_PERMISSIONS,
+  ZHANG_WEI,
+  fakeEnterpriseApi,
+  myPermissions,
+  myWorkspaces,
+} from "./testing/fakeEnterpriseApi";
+import { fakeOpikBackend, openInBrowser } from "./testing/openInBrowser";
+
+const RD = "rd-agent-platform";
+const CS = "cs-chatbot";
+const ROLES = "/enterprise-api/roles";
+
+/** The 41 permission names in use, group by group in rules.md §1's order, as `GET /enterprise-api/roles` lists them. */
+const CATALOG: [string, string][] = [
+  ...[
+    "project_data_view",
+    "project_create",
+    "project_delete",
+    "trace_span_thread_log",
+    "trace_span_thread_annotate",
+    "trace_delete",
+    "dashboard_view",
+    "dashboard_create",
+    "dashboard_edit",
+    "dashboard_delete",
+    "generative_ui_view",
+    "generative_ui_create",
+    "generative_ui_edit",
+    "generative_ui_delete",
+  ].map((name): [string, string] => [name, "OBSERVABILITY"]),
+  ...[
+    "prompt_view",
+    "prompt_create",
+    "prompt_edit",
+    "prompt_delete",
+    "playground_use",
+    "optimization_run_view",
+    "optimization_studio_use",
+    "optimization_run_delete",
+  ].map((name): [string, string] => [name, "DEVELOPMENT"]),
+  ...[
+    "dataset_view",
+    "dataset_create",
+    "dataset_edit",
+    "dataset_delete",
+    "experiment_view",
+    "experiment_create",
+    "annotation_queue_view",
+    "annotation_queue_create",
+    "annotation_queue_edit",
+    "annotation_queue_delete",
+    "annotation_queue_annotate",
+  ].map((name): [string, string] => [name, "EVALUATION"]),
+  ...[
+    "online_evaluation_rule_view",
+    "online_evaluation_rule_update",
+    "alert_view",
+    "alert_update",
+  ].map((name): [string, string] => [name, "PRODUCTION"]),
+  ...[
+    "workspace_settings_configure",
+    "ai_provider_update",
+    "member_manage",
+    "service_account_manage",
+  ].map((name): [string, string] => [name, "WORKSPACE_MANAGEMENT"]),
+];
+
+const OWN = [
+  "playground_use",
+  "online_evaluation_rule_view",
+  "alert_view",
+  "member_manage",
+  "service_account_manage",
+];
+
+const role = (
+  id: string,
+  name: keyof typeof ROLE_PERMISSIONS,
+  memberCount: number,
+  workspaceCount: number,
+) => ({
+  id,
+  name,
+  kind: "BUILT_IN",
+  baseRole: null,
+  memberCount,
+  workspaceCount,
+  permissions: CATALOG.map(([permission]) => permission).filter((permission) =>
+    ROLE_PERMISSIONS[name].includes(permission),
+  ),
+});
+
+/** `GET /enterprise-api/roles` for fixtures.md: Manage 3 / 3, Write 2 / 2, Annotate 1 / 1, Read 1 / 1. */
+const ROLE_CATALOG = {
+  roles: [
+    role("manage", "Manage", 3, 3),
+    role("write", "Write", 2, 2),
+    role("annotate", "Annotate", 1, 1),
+    role("read", "Read", 1, 1),
+  ],
+  permissions: CATALOG.map(([name, group]) => ({
+    name,
+    group,
+    own: OWN.includes(name),
+    managementOnly: group === "WORKSPACE_MANAGEMENT",
+  })),
+};
+
+/** The management service with 张伟 (platform admin) or 李娜 (rd-agent-platform's manager) signed in. */
+const managementService = (principal: typeof ZHANG_WEI | typeof LI_NA) =>
+  fakeEnterpriseApi({
+    "/enterprise-api/auth/me": { status: 200, body: principal },
+    "/enterprise-api/workspaces/mine": myWorkspaces(RD, CS),
+    [`/enterprise-api/workspaces/${RD}/my-permissions`]:
+      myPermissions("Manage"),
+    [ROLES]: () =>
+      principal.platformRole === "PLATFORM_ADMIN"
+        ? { status: 200, body: ROLE_CATALOG }
+        : { status: 403 },
+  });
+
+const requested = (spy: ReturnType<typeof fakeEnterpriseApi>, path: string) =>
+  spy.mock.calls.filter(
+    ([input]) => new URL(String(input), "http://localhost").pathname === path,
+  );
+
+/** Switches the page language the way the language toggle does (rule 8). */
+const switchTo = (target: "zh" | "en") => {
+  const { result, unmount } = renderHook(() => useLocale());
+  if (result.current.locale !== target)
+    act(() => result.current.toggleLocale());
+  unmount();
+};
+
+const rolesTable = async (name = "角色") =>
+  within(await screen.findByRole("table", { name }));
+
+const rowOf = async (label: string, name?: string) =>
+  (await rolesTable(name)).getByText(label).closest("tr") as HTMLElement;
+
+const cellsOf = (row: HTMLElement) =>
+  within(row)
+    .getAllByRole("cell")
+    .map((cell) => cell.textContent);
+
+let restoreOpik: () => void;
+
+beforeEach(() => {
+  window.localStorage.clear();
+  restoreOpik = fakeOpikBackend([]);
+  useAppStore.getState().setActiveWorkspaceName("");
+});
+
+afterEach(() => {
+  cleanup();
+  switchTo("zh");
+  restoreOpik();
+  usePluginsStore.setState({
+    UserMenu: null,
+    SidebarWorkspaceSelector: null,
+    sidebarSections: [],
+  });
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  window.history.replaceState(null, "", "/");
+});
+
+describe("US-ROLE-01 AC-1: the roles list", () => {
+  it("张伟 opens 角色与权限 from the admin console menu and sees the four default roles with description, members and workspaces", async () => {
+    managementService(ZHANG_WEI);
+    await openInBrowser("/admin/overview");
+
+    const menu = within(
+      await screen.findByRole("navigation", { name: "管理后台" }),
+    );
+    expect(
+      menu.getAllByRole("link").map((link) => link.textContent),
+    ).toEqual(["概览", "工作区", "用户", "角色与权限", "服务账号"]);
+    fireEvent.click(menu.getByRole("link", { name: "角色与权限" }));
+
+    await waitFor(() =>
+      expect(window.location.pathname).toBe("/admin/roles"),
+    );
+    expect(
+      await screen.findByRole("heading", { name: "角色与权限", level: 1 }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "四个默认角色由系统内置，不可修改或删除。自定义角色以某个默认角色为基础增减权限，创建后各工作区的管理者都可以把它分配给成员。权限直接沿用 Opik 的权限名，共 41 项。",
+      ),
+    ).toBeInTheDocument();
+
+    const table = await rolesTable();
+    expect(
+      table.getAllByRole("columnheader").map((header) => header.textContent),
+    ).toEqual(["角色", "类型", "说明", "基于", "使用人数", "工作区数", "操作"]);
+    expect(cellsOf(await rowOf("读写 Write"))).toEqual([
+      "读写 Write",
+      "默认",
+      "可创建项目、上报 trace、运行实验。",
+      "—",
+      "2",
+      "2",
+      "复制",
+    ]);
+    expect(
+      table
+        .getAllByRole("row")
+        .slice(1)
+        .map((row) => cellsOf(row).slice(0, 2)),
+    ).toEqual([
+      ["管理 Manage", "默认"],
+      ["读写 Write", "默认"],
+      ["标注 Annotate", "默认"],
+      ["只读 Read", "默认"],
+    ]);
+  });
+});
+
+describe("US-ROLE-01 AC-2: members and workspaces are counted by membership", () => {
+  it.each([
+    ["管理 Manage", "3", "3"],
+    ["读写 Write", "2", "2"],
+    ["标注 Annotate", "1", "1"],
+    ["只读 Read", "1", "1"],
+  ])(
+    "the %s row shows %s members in %s workspaces",
+    async (label, members, workspaces) => {
+      managementService(ZHANG_WEI);
+      await openInBrowser("/admin/roles");
+
+      const cells = cellsOf(await rowOf(label));
+      expect(cells[4]).toBe(members);
+      expect(cells[5]).toBe(workspaces);
+    },
+  );
+});
