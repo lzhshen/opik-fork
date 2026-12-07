@@ -3,11 +3,13 @@ import { useQuery } from "@tanstack/react-query";
 import dayjs from "dayjs";
 
 import { useActiveWorkspaceName } from "@/store/AppStore";
+import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
 import { Tag } from "@/ui/tag";
 import { WorkspaceMember, fetchWorkspaceMembers } from "../api";
 import { formatRoleLabel, useLocale, useMessages } from "../i18n";
 import { usePrincipal } from "../principal";
+import AddMembersDialog from "./AddMembersDialog";
 
 const formatDate = (value: string | null) =>
   value ? dayjs(value).format("YYYY-MM-DD") : "—";
@@ -21,17 +23,19 @@ const matches = (member: WorkspaceMember, roleLabel: string, query: string) =>
 
 /**
  * Access management (US-MEM-01): who can reach this workspace's data and with which role. Platform admins are not
- * listed; adding, changing roles and removing arrive with US-MEM-02/03.
+ * listed. Adding members (US-MEM-02) opens a dialog; changing roles and removing arrive with US-MEM-03.
  */
 const AccessManagementPage: React.FC = () => {
   const workspaceName = useActiveWorkspaceName();
   const principal = usePrincipal();
   const { locale } = useLocale();
-  const { access } = useMessages();
+  const { access, addMembers } = useMessages();
   const [query, setQuery] = useState("");
+  const [adding, setAdding] = useState(false);
+  const membersQueryKey = ["enterprise", "members", workspaceName] as const;
 
   const { data: members, isPending } = useQuery({
-    queryKey: ["enterprise", "members", workspaceName],
+    queryKey: membersQueryKey,
     queryFn: () => fetchWorkspaceMembers(workspaceName),
     enabled: Boolean(workspaceName),
   });
@@ -76,12 +80,19 @@ const AccessManagementPage: React.FC = () => {
             {access.callout}
           </div>
 
-          <Input
-            className="mb-3 w-72"
-            placeholder={access.searchPlaceholder}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <Input
+              className="w-72"
+              placeholder={access.searchPlaceholder}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            {members && (
+              <Button type="button" size="sm" onClick={() => setAdding(true)}>
+                {addMembers.open}
+              </Button>
+            )}
+          </div>
 
           <table className="comet-body-s w-full rounded-md border bg-background">
             <thead>
@@ -134,6 +145,15 @@ const AccessManagementPage: React.FC = () => {
               )}
             </tbody>
           </table>
+          {members && (
+            <AddMembersDialog
+              open={adding}
+              onOpenChange={setAdding}
+              workspaceName={workspaceName}
+              members={members}
+              membersQueryKey={membersQueryKey}
+            />
+          )}
         </>
       )}
     </div>

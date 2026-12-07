@@ -7,19 +7,23 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import dayjs from "dayjs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import useAppStore from "@/store/AppStore";
 import { useLocale } from "./i18n";
 import usePluginsStore from "@/store/PluginsStore";
+import { toast } from "@/ui/use-toast";
 import {
   LI_NA,
   RD_MEMBERS,
   WANG_LEI,
   XU_LI_MEMBER,
   fakeEnterpriseApi,
+  DIRECTORY,
   myPermissions,
   myWorkspaces,
+  searchDirectory,
 } from "./testing/fakeEnterpriseApi";
 import {
   OpikRequest,
@@ -48,6 +52,8 @@ const switchTo = (target: "zh" | "en") => {
 
 afterEach(() => {
   cleanup();
+  // Opik's toasts live in a module-wide store; close the last one so the next page starts without it.
+  toast({}).dismiss();
   switchTo("zh");
   restoreOpik();
   usePluginsStore.setState({
@@ -268,5 +274,95 @@ describe("US-MEM-01: access management in English (rule 8)", () => {
       { target: { value: "risk" } },
     );
     expect(memberRows()).toEqual(["No members found"]);
+  });
+});
+
+type AddRequest = { accounts: string[]; roleId: string };
+
+/**
+ * 李娜 manages rd-agent-platform; the management service keeps its member list and adds whoever is posted, as the
+ * built-in role posted, joining now. `directory` answers the add dialog's searches.
+ */
+const managingRd = (
+  directory: Parameters<typeof fakeEnterpriseApi>[0][string] = searchDirectory,
+) => {
+  const members: object[] = [...RD_MEMBERS];
+  const added: AddRequest[] = [];
+  const roleNames: Record<string, string> = {
+    manage: "Manage",
+    write: "Write",
+    annotate: "Annotate",
+    read: "Read",
+  };
+  const fetchSpy = fakeEnterpriseApi({
+    "/enterprise-api/auth/me": { status: 200, body: LI_NA },
+    "/enterprise-api/workspaces/mine": myWorkspaces(RD),
+    [`/enterprise-api/workspaces/${RD}/my-permissions`]:
+      myPermissions("Manage"),
+    "/enterprise-api/directory/employees": directory,
+    [`/enterprise-api/workspaces/${RD}/members`]: (init) => {
+      if (init?.method !== "POST") return { status: 200, body: members };
+      const request = JSON.parse(String(init.body)) as AddRequest;
+      added.push(request);
+      const joined = request.accounts.map((account) => {
+        const person = DIRECTORY.find((entry) => entry.account === account)!;
+        return {
+          account,
+          name: person.name,
+          department: person.department,
+          roleId: request.roleId,
+          roleName: roleNames[request.roleId],
+          joinedAt: new Date().toISOString(),
+          neverSignedIn: person.neverSignedIn,
+        };
+      });
+      members.push(...joined);
+      return { status: 201, body: joined };
+    },
+  });
+  return { fetchSpy, added };
+};
+
+const openAddDialog = async () => {
+  await openInBrowser(`/${RD}/access`);
+  await waitFor(() => expect(memberRows()).toHaveLength(3));
+  fireEvent.click(screen.getByRole("button", { name: "添加成员" }));
+  return screen.findByRole("dialog", { name: "添加成员到 rd-agent-platform" });
+};
+
+const searchEmployees = (dialog: HTMLElement, keyword: string) =>
+  fireEvent.change(
+    within(dialog).getByPlaceholderText("按姓名、账号或部门搜索员工"),
+    { target: { value: keyword } },
+  );
+
+describe("US-MEM-02 AC-1: finding a colleague and adding them", () => {
+  it("李娜 adds 高鹏 as the default 读写 and sees him listed from today", async () => {
+    const { added } = managingRd();
+    const dialog = await openAddDialog();
+
+    searchEmployees(dialog, "高鹏");
+    fireEvent.click(await within(dialog).findByRole("checkbox", { name: /高鹏/ }));
+    expect(within(dialog).getByLabelText("工作区角色")).toHaveDisplayValue(
+      "读写",
+    );
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "添加 1 名成员" }),
+    );
+
+    expect(
+      await screen.findByText("已添加 1 名成员，角色：读写"),
+    ).toBeInTheDocument();
+    expect(added).toEqual([{ accounts: ["gao.peng"], roleId: "write" }]);
+    await waitFor(() => expect(memberRows()).toHaveLength(4));
+    const gaoPeng = screen.getAllByRole("row")[4];
+    expect(within(gaoPeng).getByText("高鹏")).toBeInTheDocument();
+    expect(within(gaoPeng).getByText("读写")).toBeInTheDocument();
+    expect(
+      within(gaoPeng).getByText(dayjs().format("YYYY-MM-DD")),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("dialog", { name: "添加成员到 rd-agent-platform" }),
+    ).not.toBeInTheDocument();
   });
 });
