@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 
-import { type BrowserContext, type Page, expect, test } from "@playwright/test";
+import { type BrowserContext, expect, test } from "@playwright/test";
 
-import { type RunningApp, ensureBuilt, startApp } from "../lib/agent-chat";
+import { type RunningApp, chat, ensureBuilt, otlpEndpoint, startApp } from "../lib/agent-chat";
 import { RD, opik, seedWorkspaces, signedInAs } from "../lib/people";
 import { keyOfServiceAccount } from "../lib/service-accounts";
 
@@ -22,8 +22,6 @@ type OpikTrace = { id: string; input?: unknown; output?: unknown; thread_id?: st
 const people = {} as Record<"zhang.wei" | "li.na" | "wang.lei", BrowserContext>;
 const keys: Record<string, string> = {};
 
-const otlpEndpoint = () => `${process.env.OPIK_BASE_URL}/api/v1/private/otel/v1/traces`;
-
 const appReportingWith = (serviceAccount: string) =>
   startApp({
     OPIK_OTLP_ENDPOINT: otlpEndpoint(),
@@ -31,16 +29,6 @@ const appReportingWith = (serviceAccount: string) =>
     OPIK_WORKSPACE: RD,
     OPIK_PROJECT_NAME: PROJECT,
   });
-
-/** Sends one message on the app's chat page and returns the answer the page shows for it. */
-const chat = async (page: Page, message: string): Promise<string> => {
-  const answers = page.locator("#messages article.message.assistant[data-status='completed'] .text");
-  const before = await answers.count();
-  await page.locator("#prompt").fill(message);
-  await page.locator("#send").click();
-  await expect(answers).toHaveCount(before + 1, { timeout: 30_000 });
-  return (await answers.last().textContent()) ?? "";
-};
 
 /** wang.lei's view of rd-agent-platform's traces in agent-chat (none while the project does not exist). */
 const tracesInAgentChat = async (): Promise<OpikTrace[]> => {

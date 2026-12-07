@@ -1,7 +1,7 @@
 import { type Browser, expect } from "@playwright/test";
 
 import { CS, RD, opik, seedWorkspaces, signedInAs } from "./people";
-import { compose } from "./stack";
+import { managementSql } from "./stack";
 
 export const SEARCH_TEAM = "rd-search-team";
 export const AGENT_CHAT = "agent-chat";
@@ -24,12 +24,6 @@ export type SampleProject = { workspace: string; projectId: string; traceId: str
 
 /** People 场景一 brings in: they start with no workspace and, but for 赵敏, have never signed in (fixtures.md). */
 const NEWCOMERS = ["zhao.min", "gao.peng", "he.fang"];
-
-const sql = (statement: string) =>
-  compose(
-    "exec", "-T", "mysql",
-    "mysql", "-uroot", "-popik", "--default-character-set=utf8mb4", "opik_enterprise", "-e", statement,
-  );
 
 /** Opik data left in rd-search-team by an earlier run, removed by the platform admin who can manage every workspace. */
 const emptySearchTeam = async (browser: Browser) => {
@@ -135,7 +129,7 @@ export const resetOnboardingFixture = async (browser: Browser): Promise<{ rd: Sa
   await emptySearchTeam(browser);
   const newcomers = NEWCOMERS.map((account) => `'${account}'`).join(", ");
   const searchTeam = `SELECT id FROM workspace WHERE name = '${SEARCH_TEAM}'`;
-  sql(
+  managementSql(
     [
       "DELETE k FROM service_account_api_key k JOIN service_account a ON a.id = k.service_account_id " +
         `WHERE a.workspace_id IN (${searchTeam})`,
