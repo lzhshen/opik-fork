@@ -1,0 +1,177 @@
+package com.opik.enterprise.workspace.north.remote;
+
+import static com.opik.enterprise.workspace.north.remote.AccessFixtures.CS;
+import static com.opik.enterprise.workspace.north.remote.AccessFixtures.RD;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.opik.enterprise.MySqlTestcontainer;
+import com.opik.enterprise.identity.north.local.IdentityAppService;
+import jakarta.servlet.http.Cookie;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+
+/**
+ * US-SA-04 through Opik's API-key callback ({@code POST /opik/auth}, {@code authorizeApiKey}): the key Opik forwards
+ * in the {@code Authorization} header is only good in its own workspace and by its Read or Write role. The service
+ * accounts and keys are made through the real management endpoints; real MySQL, fixtures.md data.
+ */
+@SpringBootTest(properties = {"enterprise.identity.initial-platform-admins=zhang.wei",
+        "enterprise.identity.directory=stub"})
+@AutoConfigureMockMvc
+@Import(MySqlTestcontainer.class)
+class OpikApiKeyCallbackTest {
+
+    static final String OTLP_TRACES = "/v1/private/otel/v1/traces";
+
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    @Autowired
+    MockMvc mockMvc;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Autowired
+    IdentityAppService identity;
+
+    AccessFixtures fixtures;
+
+    String liNa;
+    String ciRegressionId;
+    String ciRegressionKey;
+    String ciRegressionOtherKey;
+    String supportAgentId;
+    String supportAgentKey;
+
+    @BeforeEach
+    void seed() throws Exception {
+        // One Spring context shares the schema: start every case from fixtures.md as written.
+        jdbc.update("DELETE FROM service_account_api_key");
+        jdbc.update("DELETE FROM service_account");
+        jdbc.update("DELETE FROM workspace_member");
+        jdbc.update("DELETE FROM workspace");
+        fixtures = new AccessFixtures(jdbc, identity);
+        fixtures.seedWorkspaces();
+        liNa = fixtures.signIn("li.na", "李娜", "研发 · Agent 组");
+        String zhangWei = fixtures.signIn("zhang.wei", "张伟", "AI 平台部");
+        JsonNode ci = createInEffect(zhangWei, RD, "ci-regression-eval", "Write",
+                "CI 流水线跑回归评测，写入实验结果");
+        ciRegressionId = ci.get("id").asText();
+        ciRegressionKey = ci.get("initialKey").get("secret").asText();
+        ciRegressionOtherKey = issueKey(liNa, RD, ciRegressionId).get("secret").asText();
+        JsonNode support = createInEffect(zhangWei, RD, "support-agent-prod", "Read",
+                "客服 Agent 线上服务运行时读取提示词");
+        supportAgentId = support.get("id").asText();
+        supportAgentKey = support.get("initialKey").get("secret").asText();
+    }
+
+    @AfterEach
+    void cleanServiceAccounts() {
+        // Other workspace tests share this schema and delete from workspace without knowing about service_account.
+        jdbc.update("DELETE FROM service_account_api_key");
+        jdbc.update("DELETE FROM service_account");
+    }
+
+    @ParameterizedTest(name = "AC-1: the key of {0} in {1}: {2} -> {4}")
+    @CsvSource({
+            "ci-regression-eval, rd-agent-platform, create an experiment,       experiment_create,  200",
+            "ci-regression-eval, rd-agent-platform, report traces over OTLP,    '',                 200",
+            "support-agent-prod, rd-agent-platform, read prompts,               prompt_view,        200",
+            "support-agent-prod, rd-agent-platform, report traces over OTLP,    '',                 403",
+            "support-agent-prod, rd-agent-platform, create a prompt,            prompt_create,      403",
+            "ci-regression-eval, cs-chatbot,        read the project list,      project_data_view,  403",
+            "ci-regression-eval, rd-agent-platform, change an AI provider,      ai_provider_update, 403"})
+    void ac1AKeyIsAllowedOnlyInItsWorkspaceAndByItsRole(String serviceAccount, String workspace, String operation,
+            String permission, int expected) throws Exception {
+        String key = serviceAccount.equals("ci-regression-eval") ? ciRegressionKey : supportAgentKey;
+        ResultActions result = permission.isEmpty()
+                ? callback(key, workspace, OTLP_TRACES)
+                : callback(key, workspace, "/v1/private/any", permission);
+
+        if (expected == 200) {
+            allowedAs(result, serviceAccount, workspace);
+        } else {
+            refused(result, expected);
+        }
+    }
+
+    @ParameterizedTest(name = "AC-1: an unrecognised request ({0}) is refused even to a Write key")
+    @CsvSource({"a permission name outside the catalog, not_a_permission", "an address outside the address table, ''"})
+    void ac1AnUnrecognisedRequestIsRefused(String situation, String permission) throws Exception {
+        ResultActions result = permission.isEmpty()
+                ? callback(ciRegressionKey, RD, "/v1/private/not-an-opik-address")
+                : callback(ciRegressionKey, RD, "/v1/private/any", permission);
+
+        refused(result, 403);
+    }
+
+    void allowedAs(ResultActions result, String account, String workspaceName) throws Exception {
+        result.andExpect(status().isOk())
+                .andExpect(jsonPath("$.user").value(account))
+                .andExpect(jsonPath("$.workspaceId").value(fixtures.workspaceId(workspaceName)))
+                .andExpect(jsonPath("$.workspaceName").value(workspaceName));
+    }
+
+    void refused(ResultActions result, int code) throws Exception {
+        result.andExpect(status().is(code))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value(code))
+                .andExpect(jsonPath("$.msg").isNotEmpty())
+                .andExpect(jsonPath("$.user").doesNotExist())
+                .andExpect(jsonPath("$.workspaceId").doesNotExist());
+    }
+
+    /** Opik's {@code RemoteAuthService} callback: the key as is in {@code Authorization}, no names for addresses. */
+    ResultActions callback(String key, String workspaceName, String path, String... permissions) throws Exception {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("workspaceName", workspaceName);
+        body.put("path", path);
+        if (permissions.length > 0) {
+            body.put("requiredPermissions", List.of(permissions));
+        }
+        var request = post("/opik/auth").contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(body));
+        if (key != null) {
+            request.header(HttpHeaders.AUTHORIZATION, key);
+        }
+        return mockMvc.perform(request);
+    }
+
+    private JsonNode createInEffect(String platformAdmin, String workspace, String name, String role, String purpose)
+            throws Exception {
+        String json = JSON.writeValueAsString(Map.of("name", name, "role", role, "purpose", purpose));
+        return body(mockMvc.perform(post("/enterprise-api/workspaces/{name}/service-accounts", workspace)
+                .cookie(new Cookie("sessionToken", platformAdmin))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json))
+                .andExpect(status().isCreated()));
+    }
+
+    JsonNode issueKey(String sessionToken, String workspace, String id) throws Exception {
+        return body(mockMvc.perform(post("/enterprise-api/workspaces/{name}/service-accounts/{id}/keys", workspace, id)
+                .cookie(new Cookie("sessionToken", sessionToken)))
+                .andExpect(status().isCreated()));
+    }
+
+    private static JsonNode body(ResultActions result) throws Exception {
+        return JSON.readTree(result.andReturn().getResponse().getContentAsString());
+    }
+}

@@ -29,6 +29,11 @@ interface ServiceAccountMapper {
             + " WHERE id = #{id}")
     Optional<ServiceAccountRow> findById(@Param("id") String id);
 
+    @Select("SELECT a.id, a.workspace_id, a.name, a.role_id, a.purpose, a.status, a.requested_by, a.created_at"
+            + " FROM service_account a JOIN service_account_api_key k ON k.service_account_id = a.id"
+            + " WHERE k.secret_hash = #{secretHash}")
+    Optional<ServiceAccountRow> findByKeyDigest(@Param("secretHash") String secretHash);
+
     @Select("SELECT id, prefix, secret_hash, created_at, last_used_at FROM service_account_api_key"
             + " WHERE service_account_id = #{serviceAccountId} ORDER BY created_at, prefix")
     List<ApiKeyRow> findKeys(@Param("serviceAccountId") String serviceAccountId);

@@ -20,6 +20,9 @@ public interface ServiceAccountRepository {
     /** The service account with this id, in whichever workspace; empty when there is none such. */
     Optional<ServiceAccount> findById(String id);
 
+    /** The service account holding the key kept under this digest; empty when no key is (made up or deleted). */
+    Optional<ServiceAccount> findByKeyDigest(String secretHash);
+
     /** Whether a service account of this workspace already has this name. */
     boolean nameTaken(String workspaceId, String name);
 

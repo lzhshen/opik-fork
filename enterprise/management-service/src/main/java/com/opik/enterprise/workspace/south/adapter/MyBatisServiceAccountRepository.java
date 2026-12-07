@@ -42,6 +42,11 @@ class MyBatisServiceAccountRepository implements ServiceAccountRepository {
     }
 
     @Override
+    public Optional<ServiceAccount> findByKeyDigest(String secretHash) {
+        return mapper.findByKeyDigest(secretHash).map(this::rebuild);
+    }
+
+    @Override
     public boolean nameTaken(String workspaceId, String name) {
         return mapper.nameTaken(workspaceId, name);
     }
