@@ -397,3 +397,45 @@ describe("US-ADM-02 AC-6: spans yesterday and the workspace cards", () => {
     await waitFor(() => expect(tile).toHaveTextContent("110.2 万"));
   });
 });
+
+describe("US-ADM-02 AC-7: usage not available", () => {
+  it("the trend, the usage table and the span cards say 暂无数据 while the to-do list and other cards show as usual", async () => {
+    managementService({ usage: false });
+    await openInBrowser("/admin/overview");
+
+    expect(
+      await (await region("每日 span 数")).findByText("暂无数据"),
+    ).toBeInTheDocument();
+    expect(
+      await (await region("各工作区用量")).findByText("暂无数据"),
+    ).toBeInTheDocument();
+    expect(
+      await (await region("昨日 span 数")).findByText("暂无数据"),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "每日 span 数趋势" })).toBeNull();
+    expect(
+      await (await region("待办事项")).findByText("1 个服务账号申请等待审批"),
+    ).toBeInTheDocument();
+    expect(await (await region("工作区")).findByText("3")).toBeInTheDocument();
+    expect(await (await region("用户")).findByText("9")).toBeInTheDocument();
+    expect(
+      await (await region("服务账号")).findByText("3"),
+    ).toBeInTheDocument();
+  });
+
+  it("rd-agent-platform's overview and detail show 暂无数据 on the 近 30 日 span 数 card", async () => {
+    liNaInRd({ usage: false });
+    await openInBrowser(`/${RD}/overview`);
+    await waitFor(() => expect(numberCard("近 30 日 span 数")).toBe("暂无数据"));
+    expect(numberCard("成员数")).toBe("3");
+    cleanup();
+
+    managementService({ usage: false });
+    await openInBrowser(`/admin/workspaces/${RD}`);
+    const tiles = await screen.findByRole("list", { name: "概况" });
+    const tile = (await within(tiles).findByText("近 30 日 span 数")).closest(
+      "li",
+    ) as HTMLElement;
+    await waitFor(() => expect(tile).toHaveTextContent("暂无数据"));
+  });
+});

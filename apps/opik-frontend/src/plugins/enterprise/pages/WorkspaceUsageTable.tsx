@@ -16,7 +16,7 @@ import { ProjectCount, WORKSPACES_QUERY_KEY } from "./AdminWorkspacesPage";
 const WorkspaceUsageTable: React.FC = () => {
   const { usage: messages } = useMessages();
   const { locale } = useLocale();
-  const { data: usage } = useQuery({
+  const { data: usage, isPending } = useQuery({
     queryKey: ["enterprise", "admin-overview", "workspace-usage"],
     queryFn: fetchWorkspaceUsage,
   });
@@ -56,6 +56,11 @@ const WorkspaceUsageTable: React.FC = () => {
           {messages.byWorkspaceHint}
         </p>
       </div>
+      {!isPending && !usage?.available && (
+        <p className="comet-body-s px-4 pb-4 text-center text-muted-slate">
+          {messages.noData}
+        </p>
+      )}
       {usage?.available && workspaces && (
         <table className="comet-body-s w-full">
           <thead>

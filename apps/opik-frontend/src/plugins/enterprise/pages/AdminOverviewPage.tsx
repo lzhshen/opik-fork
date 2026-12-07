@@ -167,7 +167,12 @@ const AdminOverviewPage: React.FC = () => {
         />
         <NumberCard
           label={usageMessages.yesterdayCard}
-          value={dailySpans?.yesterday?.spans.toLocaleString("en-US")}
+          value={
+            dailySpans === undefined
+              ? undefined
+              : (dailySpans?.yesterday?.spans.toLocaleString("en-US") ??
+                usageMessages.noData)
+          }
           note={changeNote(
             usageMessages.changeVsDayBefore,
             dailySpans?.yesterday?.changePercent,

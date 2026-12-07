@@ -158,6 +158,11 @@ const SpansTrend: React.FC<{
           )}
         </div>
       )}
+      {data !== undefined && points.length === 0 && (
+        <p className="comet-body-s py-10 text-center text-muted-slate">
+          {messages.noData}
+        </p>
+      )}
       {showTable && points.length > 0 && (
         <div className="mt-2 max-h-52 overflow-y-auto">
           <table className="comet-body-s w-full">
