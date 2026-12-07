@@ -172,7 +172,7 @@ describe("US-OVW-01 AC-1: number cards", () => {
       screen
         .getAllByRole("group")
         .map((group) => group.getAttribute("aria-label")),
-    ).toEqual(["项目数", "成员数", "创建时间"]);
+    ).toEqual(["项目数", "成员数", "近 30 日 span 数", "创建时间"]);
   });
 });
 
@@ -479,7 +479,7 @@ describe("US-OVW-02 AC-1: what a manager sees beyond other members", () => {
       screen
         .getAllByRole("group")
         .map((group) => group.getAttribute("aria-label")),
-    ).toEqual(["项目数", "成员数", "服务账号", "创建时间"]);
+    ).toEqual(["项目数", "成员数", "服务账号", "近 30 日 span 数", "创建时间"]);
 
     const members = await screen.findByRole("region", { name: "成员 (3)" });
     await waitFor(() =>
@@ -710,7 +710,7 @@ describe("US-OVW-02 AC-5: other members see none of it", () => {
         screen
           .getAllByRole("group")
           .map((group) => group.getAttribute("aria-label")),
-      ).toEqual(["项目数", "成员数", "创建时间"]);
+      ).toEqual(["项目数", "成员数", "近 30 日 span 数", "创建时间"]);
       expect(screen.queryByText("待办事项")).not.toBeInTheDocument();
       expect(
         screen.queryByRole("region", { name: "服务账号" }),

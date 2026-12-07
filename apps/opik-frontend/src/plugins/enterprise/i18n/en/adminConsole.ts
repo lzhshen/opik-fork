@@ -6,6 +6,7 @@ const adminConsole: Record<keyof typeof zh, string> = {
   workspaces: "Workspaces",
   users: "Users",
   serviceAccounts: "Service accounts",
+  settings: "Settings",
 };
 
 export default adminConsole;

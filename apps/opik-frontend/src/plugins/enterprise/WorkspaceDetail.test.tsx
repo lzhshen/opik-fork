@@ -220,7 +220,14 @@ describe("US-WS-03 AC-1: what the detail page shows", () => {
         within(tiles)
           .getAllByRole("listitem")
           .map((tile) => tile.textContent),
-      ).toEqual(["成员数3", "项目数3", "服务账号3", "创建时间2026-11-03"]),
+      ).toEqual([
+        "成员数3",
+        "项目数3",
+        "服务账号3",
+        // US-ADM-02: this management service has no usage to give.
+        "近 30 日 span 数暂无数据",
+        "创建时间2026-11-03",
+      ]),
     );
     expect(opikRequests.map(({ workspace }) => workspace)).toContain(RD);
 
@@ -250,9 +257,6 @@ describe("US-WS-03 AC-1: what the detail page shows", () => {
         expect(within(serviceAccounts).getByText(name)).toBeInTheDocument(),
     );
     const main = screen.getByRole("main");
-    expect(
-      within(main).queryByText("近 30 日 span 数"),
-    ).not.toBeInTheDocument();
     expect(within(main).queryByText("最近操作")).not.toBeInTheDocument();
     expect(
       within(main).queryByRole("button", { name: "进入工作区" }),
@@ -414,7 +418,13 @@ describe("US-WS-03: the detail page in English", () => {
       within(tiles)
         .getAllByRole("listitem")
         .map((tile) => tile.firstChild?.textContent),
-    ).toEqual(["Members", "Projects", "Service accounts", "Created"]);
+    ).toEqual([
+      "Members",
+      "Projects",
+      "Service accounts",
+      "Spans, last 30 days",
+      "Created",
+    ]);
     const members = await section("Members (2)");
     expect(
       within(members)
