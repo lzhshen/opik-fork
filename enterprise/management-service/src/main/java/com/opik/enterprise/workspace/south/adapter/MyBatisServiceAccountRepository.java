@@ -38,6 +38,16 @@ class MyBatisServiceAccountRepository implements ServiceAccountRepository {
     }
 
     @Override
+    public int countActiveInUsableWorkspaces() {
+        return mapper.countActiveInActiveWorkspaces();
+    }
+
+    @Override
+    public int countPendingApproval() {
+        return mapper.countPendingApproval();
+    }
+
+    @Override
     public Optional<ServiceAccount> findById(String id) {
         return mapper.findById(id).map(this::rebuild);
     }
