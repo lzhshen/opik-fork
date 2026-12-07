@@ -300,3 +300,35 @@ describe("US-WS-05 AC-3: back to the admin console", () => {
     ).toBeInTheDocument();
   });
 });
+
+/** Clicks the workspace name at the top left and returns the opened switcher. */
+const openSwitcher = async () => openDropdown(await workspaceButton());
+
+describe("US-WS-05 AC-4: the switcher lists every workspace not archived", () => {
+  it("张伟 sees rd-agent-platform and cs-chatbot, no risk-llm-eval, and 管理全部工作区 at the bottom", async () => {
+    zhangWeiSignedIn();
+    await openInBrowser(`/${CS}/overview`);
+
+    const switcher = await openSwitcher();
+    expect(await switcher.findByText(RD)).toBeInTheDocument();
+    expect(switcher.getByText(CS)).toBeInTheDocument();
+    expect(switcher.queryByText(RISK)).not.toBeInTheDocument();
+    const items = switcher.getAllByRole("menuitem");
+    const manageAll = items[items.length - 1];
+    expect(manageAll).toHaveTextContent("管理全部工作区");
+
+    fireEvent.click(manageAll);
+    await landsOn("/admin/workspaces");
+  });
+
+  it("reads Manage workspaces in English", async () => {
+    switchLanguageTo("en");
+    zhangWeiSignedIn();
+    await openInBrowser(`/${CS}/overview`);
+
+    const switcher = await openSwitcher();
+    expect(
+      await switcher.findByRole("menuitem", { name: "Manage workspaces" }),
+    ).toBeInTheDocument();
+  });
+});
