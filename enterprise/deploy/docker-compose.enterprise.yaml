@@ -12,6 +12,8 @@ services:
       DB_URL: "jdbc:mysql://mysql:3306/opik_enterprise?createDatabaseIfNotExist=true&connectionTimeZone=UTC"
       DB_USER: root
       DB_PASS: opik
+      # Q5: comma-separated accounts that become platform admins at their first sign-in (e.g. zhang.wei).
+      INITIAL_PLATFORM_ADMINS: ${INITIAL_PLATFORM_ADMINS:-}
     depends_on:
       mysql:
         condition: service_healthy
