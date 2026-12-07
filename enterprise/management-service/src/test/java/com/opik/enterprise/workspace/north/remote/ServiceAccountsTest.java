@@ -20,6 +20,7 @@ import jakarta.servlet.http.Cookie;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -89,6 +90,13 @@ class ServiceAccountsTest {
         apiKey(onlineAssistantId, "opik_sa_55a0", null);
         ragSearchId = serviceAccount(RD, "rag-search-prompts", "read", "搜索服务运行时从提示词库读取提示词",
                 "PENDING_APPROVAL", "li.na", "2026-12-01 09:00:00");
+    }
+
+    @AfterEach
+    void cleanServiceAccounts() {
+        // Other workspace tests share this schema and delete from workspace without knowing about service_account.
+        jdbc.update("DELETE FROM service_account_api_key");
+        jdbc.update("DELETE FROM service_account");
     }
 
     @Test
