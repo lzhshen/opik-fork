@@ -1,20 +1,38 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import en from "./i18n/en/userMenu";
-import zh from "./i18n/zh/userMenu";
+import enLanguage from "./i18n/en/language";
+import enUserMenu from "./i18n/en/userMenu";
+import zhLanguage from "./i18n/zh/language";
+import zhUserMenu from "./i18n/zh/userMenu";
 import { ADMIN, LI_NA, fakeEnterpriseApi } from "./testing/fakeEnterpriseApi";
 import UserMenu from "./UserMenu";
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
-
-const openMenu = async () => {
-  fireEvent.click(await screen.findByRole("button", { name: /.+/ }));
+// Re-evaluating the plugin modules is what refreshing the page (or signing in again) does.
+const openPage = async () => {
+  vi.resetModules();
+  const [{ default: FreshUserMenu }, { default: LoginPage }] =
+    await Promise.all([import("./UserMenu"), import("./login/LoginPage")]);
+  return { UserMenu: FreshUserMenu, LoginPage };
 };
 
+const openMenu = async () =>
+  fireEvent.keyDown(
+    await screen.findByRole("button", { name: /用户菜单|user menu/i }),
+    {
+      key: "Enter",
+    },
+  );
+
 describe("enterprise user menu", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it("shows the built-in admin as platform admin (AC-3)", async () => {
     fakeEnterpriseApi({
       "/enterprise-api/auth/me": { status: 200, body: ADMIN },
@@ -23,7 +41,7 @@ describe("enterprise user menu", () => {
 
     await openMenu();
 
-    expect(screen.getByText(zh.platformAdmin)).toBeInTheDocument();
+    expect(screen.getByText(zhUserMenu.platformAdmin)).toBeInTheDocument();
   });
 
   it("uses the English label under the English locale", async () => {
@@ -47,8 +65,10 @@ describe("enterprise user menu", () => {
 
     expect(screen.getAllByText("李娜").length).toBeGreaterThan(0);
     expect(screen.getByText("li.na · 研发 · Agent 组")).toBeInTheDocument();
-    expect(screen.getByText(zh.member)).toBeInTheDocument();
-    expect(screen.queryByText(zh.platformAdmin)).not.toBeInTheDocument();
+    expect(screen.getByText(zhUserMenu.member)).toBeInTheDocument();
+    expect(
+      screen.queryByText(zhUserMenu.platformAdmin),
+    ).not.toBeInTheDocument();
   });
 
   it("renders nothing without a session", async () => {
@@ -61,7 +81,88 @@ describe("enterprise user menu", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it("offers 语言 in Chinese and switches the whole plugin UI to English", async () => {
+    fakeEnterpriseApi({
+      "/enterprise-api/auth/me": { status: 200, body: LI_NA },
+      "/enterprise-api/auth/sign-in-options": {
+        status: 200,
+        body: { builtInAdminEnabled: false },
+      },
+    });
+    const { UserMenu: FreshUserMenu, LoginPage } = await openPage();
+    render(
+      <>
+        <FreshUserMenu />
+        <LoginPage />
+      </>,
+    );
+
+    await openMenu();
+    fireEvent.click(await screen.findByRole("menuitem", { name: /语言/ }));
+
+    expect(
+      screen.getByRole("button", { name: "Sign in with company account" }),
+    ).toBeInTheDocument();
+    await openMenu();
+    expect(
+      await screen.findByRole("menuitem", { name: /Language/ }),
+    ).toHaveTextContent("English");
+  });
+
+  it("is still English after refreshing the page and signing in again", async () => {
+    fakeEnterpriseApi({
+      "/enterprise-api/auth/me": { status: 200, body: LI_NA },
+    });
+    const first = await openPage();
+    const { unmount } = render(<first.UserMenu />);
+    await openMenu();
+    fireEvent.click(await screen.findByRole("menuitem", { name: /语言/ }));
+    unmount();
+
+    const { UserMenu: ReloadedUserMenu } = await openPage();
+    render(<ReloadedUserMenu />);
+    await openMenu();
+
+    expect(
+      await screen.findByRole("menuitem", { name: /Language/ }),
+    ).toHaveTextContent("English");
+  });
+
+  it.each([
+    ["zh", [zhLanguage, zhUserMenu], false],
+    ["en", [enLanguage, enUserMenu], true],
+  ] as const)(
+    "shows only dictionary text in the open menu (%s)",
+    async (_locale, dictionaries, english) => {
+      if (english) window.localStorage.setItem("opik.enterprise.locale", "en");
+      fakeEnterpriseApi({
+        "/enterprise-api/auth/me": { status: 200, body: LI_NA },
+      });
+      const { UserMenu: FreshUserMenu } = await openPage();
+      render(<FreshUserMenu />);
+      await openMenu();
+
+      const menu = await screen.findByRole("menu");
+      // The signed-in person's name and account/department are directory data (rule 8), not UI copy.
+      const allowed = [
+        ...dictionaries.flatMap((d) => Object.values(d)),
+        LI_NA.name,
+        `${LI_NA.account} · ${LI_NA.department}`,
+      ];
+      menu.querySelectorAll("span, div").forEach((element) => {
+        const ownText = [...element.childNodes]
+          .filter((node) => node.nodeType === Node.TEXT_NODE)
+          .map((node) => node.textContent?.trim())
+          .join(" ")
+          .trim();
+        if (ownText) expect(allowed).toContain(ownText);
+      });
+    },
+  );
+
   it("has an English entry for every Chinese entry and vice versa", () => {
-    expect(Object.keys(en).sort()).toEqual(Object.keys(zh).sort());
+    expect(Object.keys(enUserMenu).sort()).toEqual(
+      Object.keys(zhUserMenu).sort(),
+    );
   });
 });

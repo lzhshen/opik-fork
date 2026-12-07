@@ -9,7 +9,7 @@ import {
   fetchSignInOptions,
   signInAsBuiltInAdmin,
 } from "../api";
-import { Locale, useMessages } from "../i18n";
+import { Locale, useLocale, useMessages } from "../i18n";
 
 type LoginPageProps = {
   locale?: Locale;
@@ -25,13 +25,14 @@ const accountHintFromUrl = () =>
 
 /**
  * Login page (prototype `vLogin()`): company sign-in through the identity source, plus the built-in admin
- * sign-in when the deployment enables it (EN-02 AC-3 / AC-4).
+ * sign-in when the deployment enables it (EN-02 AC-3 / AC-4) and the personal language switch (rule 8).
  */
 const LoginPage: React.FC<LoginPageProps> = ({
   locale,
   onSignedIn = goHome,
 }) => {
-  const { login } = useMessages(locale);
+  const { language, login } = useMessages(locale);
+  const { toggleLocale } = useLocale();
   const [builtInAdminEnabled, setBuiltInAdminEnabled] = useState(false);
   const accountHint = accountHintFromUrl();
 
@@ -51,6 +52,16 @@ const LoginPage: React.FC<LoginPageProps> = ({
   return (
     <main className="flex min-h-screen items-center justify-center bg-soft-background p-6">
       <section className="flex w-full max-w-sm flex-col gap-4 rounded-md border bg-background p-8">
+        <div className="flex justify-end">
+          <Button
+            variant="link"
+            size="sm"
+            className="h-auto p-0"
+            onClick={toggleLocale}
+          >
+            {language.switchTo}
+          </Button>
+        </div>
         <h1 className="comet-title-m text-center">{login.title}</h1>
         <p className="comet-body-s text-center text-muted-slate">
           {login.subtitle}

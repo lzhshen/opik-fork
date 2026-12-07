@@ -1,21 +1,33 @@
 import React, { useEffect, useState } from "react";
+import { ArrowLeftRight } from "lucide-react";
 
+import { APP_VERSION } from "@/constants/app";
+import { Button } from "@/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/ui/dropdown-menu";
 import { Tag } from "@/ui/tag";
 import { Principal, fetchCurrentPrincipal } from "./api";
-import { Locale, useMessages } from "./i18n";
+import { Locale, useLocale, useMessages } from "./i18n";
 
 type UserMenuProps = {
   locale?: Locale;
 };
 
 /**
- * Opik's top-bar `UserMenu` slot (prototype `userMenuBtn()`): the avatar opens a card with who is signed in and
- * their platform role. Sign-out and the rest of the menu belong to US-AUTH-01.
+ * Avatar menu in Opik's top-bar `UserMenu` slot (CAP-OPIK-FE, prototype `userMenuBtn()`):
+ * shows the signed-in person and their platform role (EN-02), the personal language switch (rule 8),
+ * and the deployed version. Sign-out arrives with US-AUTH-01.
  */
 const UserMenu: React.FC<UserMenuProps> = ({ locale }) => {
-  const { userMenu } = useMessages(locale);
+  const { language, userMenu } = useMessages(locale);
+  const { toggleLocale } = useLocale();
   const [principal, setPrincipal] = useState<Principal | null>(null);
-  const [open, setOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -35,26 +47,45 @@ const UserMenu: React.FC<UserMenuProps> = ({ locale }) => {
     .join(" · ");
 
   return (
-    <div className="relative">
-      <button
-        type="button"
-        aria-label={principal.name}
-        aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
-        className="flex size-8 items-center justify-center rounded-full bg-primary-100 text-primary-hover"
-      >
-        {principal.name.charAt(0).toUpperCase()}
-      </button>
-      {open && (
-        <div className="absolute right-0 top-10 z-50 w-64 rounded-md border bg-background p-3 shadow-md">
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="outline"
+          size="icon-sm"
+          className="rounded-full bg-primary-100 text-primary-hover"
+          aria-label={userMenu.open}
+        >
+          {principal.name.charAt(0).toUpperCase()}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent className="w-64" align="end">
+        <div className="px-2 py-1.5">
           <div className="comet-body-s-accented">{principal.name}</div>
-          <div className="comet-body-xs text-muted-slate">{details}</div>
+          {details && (
+            <div className="comet-body-xs text-muted-slate">{details}</div>
+          )}
           <Tag className="mt-2" variant={isPlatformAdmin ? "primary" : "gray"}>
             {isPlatformAdmin ? userMenu.platformAdmin : userMenu.member}
           </Tag>
         </div>
-      )}
-    </div>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem className="cursor-pointer" onSelect={toggleLocale}>
+          <span className="grow">{userMenu.language}</span>
+          <span className="flex items-center gap-1 text-light-slate">
+            {language.current}
+            <ArrowLeftRight className="size-3" />
+          </span>
+        </DropdownMenuItem>
+        {APP_VERSION && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel className="comet-body-xs text-light-slate">
+              {userMenu.product} {APP_VERSION}
+            </DropdownMenuLabel>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 };
 

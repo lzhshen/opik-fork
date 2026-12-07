@@ -1,7 +1,9 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import enLanguage from "../i18n/en/language";
 import en from "../i18n/en/login";
+import zhLanguage from "../i18n/zh/language";
 import zh from "../i18n/zh/login";
 import { ADMIN, fakeEnterpriseApi } from "../testing/fakeEnterpriseApi";
 import LoginPage from "./LoginPage";
@@ -23,17 +25,53 @@ const builtInAdmin = (enabled: boolean) => ({
   },
 });
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
+// Re-evaluating the plugin modules is what opening the page in the browser does.
+const openLoginPage = async () => {
+  vi.resetModules();
+  const { default: FreshLoginPage } = await import("./LoginPage");
+  return render(<FreshLoginPage />);
+};
+
+const switchToEnglish = () =>
+  fireEvent.click(screen.getByRole("button", { name: "English" }));
 
 describe("enterprise login page", () => {
-  it("shows the Chinese copy by default", async () => {
-    fakeEnterpriseApi(builtInAdmin(false));
-    render(<LoginPage />);
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
 
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("defaults to Chinese with an English switch in a fresh browser", async () => {
+    fakeEnterpriseApi(builtInAdmin(false));
+    await openLoginPage();
+
+    expect(
+      screen.getByRole("button", { name: "使用企业账号登录" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "English" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: zh.title })).toBeInTheDocument();
     expect(screen.getByText(zh.redirectHint)).toBeInTheDocument();
+  });
+
+  it("switches to English from the top-right link and offers 中文 back", async () => {
+    fakeEnterpriseApi(builtInAdmin(false));
+    await openLoginPage();
+
+    switchToEnglish();
+
+    expect(
+      screen.getByRole("button", { name: "Sign in with company account" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "中文" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "中文" }));
+
+    expect(
+      screen.getByRole("button", { name: "使用企业账号登录" }),
+    ).toBeInTheDocument();
   });
 
   it("sends 'Sign in with company account' to the identity-source entry (AC-1)", async () => {
@@ -112,13 +150,27 @@ describe("enterprise login page", () => {
     expect(screen.queryByLabelText(zh.password)).not.toBeInTheDocument();
   });
 
+  it("shows the English heading and only English dictionary text after switching", async () => {
+    fakeEnterpriseApi(builtInAdmin(true));
+    const { container } = await openLoginPage();
+
+    switchToEnglish();
+
+    fireEvent.click(await screen.findByText(en.builtInAdminSignIn));
+    expect(screen.getByRole("heading", { name: en.title })).toBeInTheDocument();
+    const dictionary = [...Object.values(en), ...Object.values(enLanguage)];
+    visibleTexts(container).forEach((text) =>
+      expect(dictionary).toContain(text),
+    );
+  });
+
   it("shows the English copy under the English locale, built-in admin included", async () => {
     fakeEnterpriseApi(builtInAdmin(true));
     const { container } = render(<LoginPage locale="en" />);
 
     fireEvent.click(await screen.findByText(en.builtInAdminSignIn));
     expect(screen.getByRole("heading", { name: en.title })).toBeInTheDocument();
-    const dictionary = Object.values(en);
+    const dictionary = [...Object.values(en), ...Object.values(enLanguage)];
     visibleTexts(container).forEach((text) =>
       expect(dictionary).toContain(text),
     );
@@ -126,10 +178,11 @@ describe("enterprise login page", () => {
 
   it("renders no text outside the Chinese dictionary", async () => {
     fakeEnterpriseApi(builtInAdmin(true));
-    const { container } = render(<LoginPage />);
+    const { container } = await openLoginPage();
 
     fireEvent.click(await screen.findByText(zh.builtInAdminSignIn));
-    const dictionary = Object.values(zh);
+    expect(screen.getByRole("heading", { name: zh.title })).toBeInTheDocument();
+    const dictionary = [...Object.values(zh), ...Object.values(zhLanguage)];
     visibleTexts(container).forEach((text) =>
       expect(dictionary).toContain(text),
     );
