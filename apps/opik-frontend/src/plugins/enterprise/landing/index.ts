@@ -36,8 +36,15 @@ export const workspaceInPath = (pathname: string): string | null => {
 const overviewOf = (workspace: string) =>
   `/${encodeURIComponent(workspace)}/overview`;
 
+/** One workspace's page in the admin console (US-WS-03). */
+export const adminWorkspacePath = (workspace: string) =>
+  `${ADMIN_CONSOLE_PATH}/${encodeURIComponent(workspace)}`;
+
 /** The admin console's pages; any other admin address goes to the first, its workspace list. */
 const ADMIN_CONSOLE_PAGES = [ADMIN_CONSOLE_PATH, ADMIN_SERVICE_ACCOUNTS_PATH];
+
+const isWorkspaceDetailPath = (pathname: string) =>
+  /^\/admin\/workspaces\/[^/]+$/.test(pathname);
 
 /** A page of its own, with a redirect to the first of its addresses unless the address is already one of them. */
 const page = (
@@ -45,7 +52,8 @@ const page = (
   paths: string[],
   pathname: string,
 ): Landing =>
-  paths.includes(pathname)
+  paths.includes(pathname) ||
+  (name === "admin" && isWorkspaceDetailPath(pathname))
     ? { page: name }
     : { page: name, redirectTo: paths[0] };
 
