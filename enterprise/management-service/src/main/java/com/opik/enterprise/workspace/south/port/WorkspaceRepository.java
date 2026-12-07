@@ -1,10 +1,18 @@
 package com.opik.enterprise.workspace.south.port;
 
 import com.opik.enterprise.workspace.domain.workspace.Workspace;
+import com.opik.enterprise.workspace.domain.workspace.WorkspaceName;
+import java.util.List;
 import java.util.Optional;
 
 /** Where workspaces and their memberships are kept. */
 public interface WorkspaceRepository {
 
     Optional<Workspace> findByName(String name);
+
+    /** Every workspace that is not archived, oldest first (ties by name). */
+    List<WorkspaceName> findUsableNames();
+
+    /** The workspaces this account is a member of that are not archived, oldest first (ties by name). */
+    List<WorkspaceName> findUsableNamesWithMember(String account);
 }
