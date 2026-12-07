@@ -7,4 +7,6 @@ const messages = {
   en: { login: enLogin },
 };
 
-export const useMessages = () => messages.zh;
+export type Locale = keyof typeof messages;
+
+export const useMessages = (locale: Locale = "zh") => messages[locale];

@@ -1,14 +1,18 @@
 import React from "react";
 
 import { Button } from "@/ui/button";
-import { useMessages } from "../i18n";
+import { Locale, useMessages } from "../i18n";
 
 /**
  * EN-01 login page shell: proves the plugin can own a page outside any workspace (ADR-0003).
  * The real sign-in flow arrives with US-AUTH-01 / EN-02, so the button stays disabled.
  */
-const LoginPage: React.FC = () => {
-  const { login } = useMessages();
+type LoginPageProps = {
+  locale?: Locale;
+};
+
+const LoginPage: React.FC<LoginPageProps> = ({ locale }) => {
+  const { login } = useMessages(locale);
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-soft-background p-6">

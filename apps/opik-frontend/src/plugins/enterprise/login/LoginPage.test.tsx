@@ -25,6 +25,28 @@ describe("enterprise login page shell", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows the English copy under the English locale", () => {
+    const { container } = render(<LoginPage locale="en" />);
+
+    expect(screen.getByRole("heading", { name: en.title })).toBeInTheDocument();
+    const dictionary = Object.values(en);
+    visibleTexts(container).forEach((text) =>
+      expect(dictionary).toContain(text),
+    );
+  });
+
+  it.each(["zh", "en"] as const)(
+    "keeps sign-in disabled until real login exists (%s)",
+    (locale) => {
+      render(<LoginPage locale={locale} />);
+
+      const messages = locale === "zh" ? zh : en;
+      expect(
+        screen.getByRole("button", { name: messages.signInWithCompanyAccount }),
+      ).toBeDisabled();
+    },
+  );
+
   it("renders no text outside the Chinese dictionary", () => {
     const { container } = render(<LoginPage />);
 
