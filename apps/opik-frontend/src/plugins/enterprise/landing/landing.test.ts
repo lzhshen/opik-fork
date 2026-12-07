@@ -301,3 +301,31 @@ describe("the admin console overview (US-ADM-01)", () => {
     ).toEqual({ page: "no-workspace", redirectTo: "/no-workspace" });
   });
 });
+
+describe("the admin console's settings page (US-SET-01)", () => {
+  it("a platform admin opening it stays there", () => {
+    expect(
+      decideLanding({
+        principal: ZHANG_WEI,
+        myWorkspaces: [RD],
+        pathname: "/admin/settings",
+        lastWorkspace: null,
+      }),
+    ).toEqual({ page: "admin" });
+  });
+
+  it("AC-5: 李娜 opening it is sent to her workspace", () => {
+    expect(
+      decideLanding({
+        principal: LI_NA,
+        myWorkspaces: [RD, CS],
+        pathname: "/admin/settings",
+        lastWorkspace: null,
+      }),
+    ).toEqual({
+      page: "workspace",
+      workspace: RD,
+      redirectTo: `/${RD}/overview`,
+    });
+  });
+});
