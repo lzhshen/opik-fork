@@ -3,8 +3,12 @@ package com.opik.enterprise.workspace.north.remote;
 import static com.opik.enterprise.workspace.north.remote.AccessFixtures.CS;
 import static com.opik.enterprise.workspace.north.remote.AccessFixtures.RD;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -13,11 +17,14 @@ import com.opik.enterprise.identity.north.local.IdentityAppService;
 import com.opik.enterprise.workspace.pl.ServiceAccountApproved;
 import com.opik.enterprise.workspace.pl.ServiceAccountRejected;
 import jakarta.servlet.http.Cookie;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -170,6 +177,132 @@ class ReviewServiceAccountsTest {
             assertThat(rejected.comment()).isEqualTo("请说明是线上还是调试用");
             assertThat(rejected.operatorAccount()).isEqualTo("zhang.wei");
         });
+    }
+
+    @ParameterizedTest(name = "body {0}")
+    @NullSource
+    @ValueSource(strings = {"{}", "{\"comment\":\"\"}", "{\"comment\":null}"})
+    void ac5ApprovingWithoutACommentSucceeds(String body) throws Exception {
+        approve(zhangWei, ragSearchId, body)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACTIVE"));
+
+        assertThat(statusOf(ragSearchId)).isEqualTo("ACTIVE");
+        assertThat(events.stream(ServiceAccountApproved.class)).singleElement()
+                .satisfies(approved -> assertThat(approved.comment()).isNullOrEmpty());
+    }
+
+    @ParameterizedTest(name = "body {0}")
+    @NullSource
+    @ValueSource(strings = {"{}", "{\"comment\":\"\"}"})
+    void ac5RejectingWithoutACommentSucceeds(String body) throws Exception {
+        reject(zhangWei, ragSearchId, body).andExpect(status().isNoContent());
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM service_account WHERE id = ?", Integer.class,
+                ragSearchId)).isZero();
+        assertThat(events.stream(ServiceAccountRejected.class)).singleElement()
+                .satisfies(rejected -> assertThat(rejected.comment()).isNullOrEmpty());
+    }
+
+    @Test
+    void ac6AnApplicationWithdrawnMeanwhileIsNoLongerThereToApproveOrReject() throws Exception {
+        mockMvc.perform(delete("/enterprise-api/workspaces/{name}/service-accounts/{id}", RD, ragSearchId)
+                .cookie(new Cookie("sessionToken", liNa))).andExpect(status().isNoContent());
+
+        approve(zhangWei, ragSearchId, null)
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("SERVICE_ACCOUNT_NOT_FOUND"));
+        reject(zhangWei, ragSearchId, "{\"comment\":\"请说明是线上还是调试用\"}")
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("SERVICE_ACCOUNT_NOT_FOUND"));
+
+        allServiceAccounts(zhangWei).andExpect(jsonPath("$[?(@.name == 'rag-search-prompts')]").isEmpty());
+        list(liNa, RD).andExpect(jsonPath("$[?(@.name == 'rag-search-prompts')]").isEmpty());
+        assertThat(events.stream(ServiceAccountApproved.class)).isEmpty();
+        assertThat(events.stream(ServiceAccountRejected.class)).isEmpty();
+    }
+
+    @Test
+    void aServiceAccountInEffectIsNeitherApprovedNorRejectedAgain() throws Exception {
+        Snapshot before = snapshot();
+
+        approve(zhangWei, supportAgentId, null)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("SERVICE_ACCOUNT_NOT_PENDING"));
+        reject(zhangWei, supportAgentId, null)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("SERVICE_ACCOUNT_NOT_PENDING"));
+
+        assertThat(snapshot()).isEqualTo(before);
+        assertThat(events.stream(ServiceAccountApproved.class)).isEmpty();
+        assertThat(events.stream(ServiceAccountRejected.class)).isEmpty();
+    }
+
+    @Test
+    void anApplicationInAnArchivedWorkspaceIsNotApprovedAndStaysPending() throws Exception {
+        fixtures.setStatus(RD, "ARCHIVED");
+        Snapshot before = snapshot();
+
+        approve(zhangWei, ragSearchId, null)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("WORKSPACE_ARCHIVED"));
+
+        assertThat(snapshot()).isEqualTo(before);
+        assertThat(statusOf(ragSearchId)).isEqualTo("PENDING_APPROVAL");
+        assertThat(events.stream(ServiceAccountApproved.class)).isEmpty();
+    }
+
+    @Test
+    void ac7AWorkspaceManagerOrMemberAskingDirectlyIsRefusedWith403AndNothingChanges() throws Exception {
+        String wangLei = fixtures.signIn("wang.lei", "王磊", "研发 · Agent 组");
+        Snapshot before = snapshot();
+
+        for (String refused : List.of(liNa, wangLei)) {
+            expectForbidden(allServiceAccounts(refused));
+            expectForbidden(approve(refused, ragSearchId, "{\"comment\":\"自己批\"}"));
+            expectForbidden(reject(refused, ragSearchId, null));
+        }
+
+        assertThat(snapshot()).isEqualTo(before);
+        assertThat(statusOf(ragSearchId)).isEqualTo("PENDING_APPROVAL");
+        assertThat(events.stream(ServiceAccountApproved.class)).isEmpty();
+        assertThat(events.stream(ServiceAccountRejected.class)).isEmpty();
+    }
+
+    @Test
+    void ac7WithoutALiveSessionReviewingAnswers401AndNothingChanges() throws Exception {
+        String signedOut = fixtures.signIn("zhang.wei", "张伟", "AI 平台部");
+        identity.signOut(signedOut);
+        Snapshot before = snapshot();
+
+        mockMvc.perform(post("/enterprise-api/service-accounts/{id}/approve", ragSearchId))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/enterprise-api/service-accounts/{id}/reject", ragSearchId))
+                .andExpect(status().isUnauthorized());
+        for (String session : List.of("not-a-session", signedOut)) {
+            approve(session, ragSearchId, null).andExpect(status().isUnauthorized());
+            reject(session, ragSearchId, null).andExpect(status().isUnauthorized());
+            allServiceAccounts(session).andExpect(status().isUnauthorized());
+        }
+
+        assertThat(snapshot()).isEqualTo(before);
+        assertThat(events.stream(ServiceAccountApproved.class)).isEmpty();
+        assertThat(events.stream(ServiceAccountRejected.class)).isEmpty();
+    }
+
+    private void expectForbidden(ResultActions result) throws Exception {
+        result.andExpect(status().isForbidden())
+                .andExpect(content().string(not(containsString("rag-search-prompts"))));
+    }
+
+    private Snapshot snapshot() {
+        return new Snapshot(
+                jdbc.queryForList("SELECT id, workspace_id, name, role_id, purpose, status, requested_by"
+                        + " FROM service_account ORDER BY id"),
+                jdbc.queryForList("SELECT id, service_account_id, prefix FROM service_account_api_key ORDER BY id"));
+    }
+
+    private record Snapshot(List<Map<String, Object>> serviceAccounts, List<Map<String, Object>> keys) {
     }
 
     private String statusOf(String serviceAccountId) {
