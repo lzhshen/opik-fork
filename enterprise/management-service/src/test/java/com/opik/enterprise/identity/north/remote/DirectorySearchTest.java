@@ -2,6 +2,7 @@ package com.opik.enterprise.identity.north.remote;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
@@ -20,9 +21,13 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 
-/** EN-02 AC-5: the local employee directory (seeded from the sample people) is searched by name, account or department. */
+/**
+ * EN-02 AC-5: the local employee directory (seeded from the sample people) is searched by name, account or department.
+ * US-MEM-02 AC-4/AC-5: each hit tells whether they are a platform admin and whether they ever signed in.
+ */
 @SpringBootTest(properties = {
         "enterprise.identity.provider=stub",
+        "enterprise.identity.initial-platform-admins=zhang.wei",
         "enterprise.identity.directory=local",
         "enterprise.identity.directory-seed=classpath:directory/sample-employees.csv"})
 @AutoConfigureMockMvc
@@ -63,5 +68,20 @@ class DirectorySearchTest {
     void refusesSearchingWithoutASession() throws Exception {
         mockMvc.perform(get("/enterprise-api/directory/employees").param("q", "gao"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @ParameterizedTest(name = "US-MEM-02: searching \"{0}\" finds {1} with platformAdmin={2}, neverSignedIn={3}")
+    @org.junit.jupiter.params.provider.CsvSource({
+            "张伟, zhang.wei, true,  true",
+            "高鹏, gao.peng,  false, true",
+            "李娜, li.na,     false, false"})
+    void usMem02EachHitTellsWhetherAPlatformAdminAndWhetherEverSignedIn(String keyword, String account,
+            boolean platformAdmin, boolean neverSignedIn) throws Exception {
+        mockMvc.perform(get("/enterprise-api/directory/employees").param("q", keyword).cookie(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].account").value(account))
+                .andExpect(jsonPath("$[0].platformAdmin").value(platformAdmin))
+                .andExpect(jsonPath("$[0].neverSignedIn").value(neverSignedIn));
     }
 }

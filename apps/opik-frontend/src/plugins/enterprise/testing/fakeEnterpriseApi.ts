@@ -1,19 +1,21 @@
 import { vi } from "vitest";
 
 type Reply = { status: number; body?: unknown };
-type Route = (init?: RequestInit) => Reply;
+type Route = (init: RequestInit | undefined, url: URL) => Reply;
 
 /**
  * Stands in for the management service at the fetch boundary: each `/enterprise-api/...` path answers with the
- * given reply. Unknown paths answer 404. Returns the spy so tests can inspect what was sent.
+ * given reply (a function is also handed the full URL, query included). Unknown paths answer 404. Returns the spy so tests can inspect what was sent.
  */
 export const fakeEnterpriseApi = (routes: Record<string, Reply | Route>) => {
   const fetchSpy = vi.fn(
     async (input: RequestInfo | URL, init?: RequestInit) => {
-      const path = new URL(String(input), "http://localhost").pathname;
-      const route = routes[path];
+      const url = new URL(String(input), "http://localhost");
+      const route = routes[url.pathname];
       const reply: Reply =
-        typeof route === "function" ? route(init) : (route ?? { status: 404 });
+        typeof route === "function"
+          ? route(init, url)
+          : (route ?? { status: 404 });
       return new Response(
         reply.body === undefined ? null : JSON.stringify(reply.body),
         {
@@ -254,3 +256,37 @@ export const RD_SERVICE_ACCOUNTS = [
     requestedByName: "李娜",
   },
 ];
+
+const employee = (
+  account: string,
+  name: string,
+  department: string,
+  platformAdmin = false,
+  neverSignedIn = false,
+) => ({ account, name, department, platformAdmin, neverSignedIn });
+
+/** The employee directory as `GET /enterprise-api/directory/employees` describes it (fixtures.md, 替身样例). */
+export const DIRECTORY = [
+  employee("zhang.wei", "张伟", "AI 平台部", true),
+  employee("li.na", "李娜", "研发 · Agent 组"),
+  employee("wang.lei", "王磊", "研发 · Agent 组"),
+  employee("liu.yang", "刘洋", "产品部"),
+  employee("zhou.ting", "周婷", "客服部"),
+  employee("xu.li", "徐丽", "数据科学部", false, true),
+  employee("he.fang", "何芳", "测试部", false, true),
+  employee("gao.peng", "高鹏", "研发 · Agent 组", false, true),
+  employee("ma.chao", "马超", "运营部", false, true),
+];
+
+/** Answers a directory search the way the management service does: by name, account or department. */
+export const searchDirectory = (_init: RequestInit | undefined, url: URL) => {
+  const needle = (url.searchParams.get("q") ?? "").trim().toLowerCase();
+  return {
+    status: 200,
+    body: needle
+      ? DIRECTORY.filter(({ account, name, department }) =>
+          `${account} ${name} ${department}`.toLowerCase().includes(needle),
+        )
+      : [],
+  };
+};

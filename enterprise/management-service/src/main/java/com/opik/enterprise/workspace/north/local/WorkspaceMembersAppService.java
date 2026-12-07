@@ -4,34 +4,58 @@ import com.opik.enterprise.workspace.domain.AccessDecision;
 import com.opik.enterprise.workspace.domain.Requirement;
 import com.opik.enterprise.workspace.domain.role.Permission;
 import com.opik.enterprise.workspace.domain.role.Role;
+import com.opik.enterprise.workspace.domain.role.UnknownRoleException;
+import com.opik.enterprise.workspace.domain.workspace.Candidate;
 import com.opik.enterprise.workspace.domain.workspace.Membership;
+import com.opik.enterprise.workspace.domain.workspace.Workspace;
+import com.opik.enterprise.workspace.pl.MembersAdded;
 import com.opik.enterprise.workspace.pl.MyPermissions;
 import com.opik.enterprise.workspace.pl.WorkspaceMember;
+import com.opik.enterprise.workspace.pl.WorkspaceOverview;
 import com.opik.enterprise.workspace.south.port.MemberProfiles;
 import com.opik.enterprise.workspace.south.port.MemberProfiles.MemberProfile;
+import com.opik.enterprise.workspace.south.port.People;
 import com.opik.enterprise.workspace.south.port.RoleRepository;
+import com.opik.enterprise.workspace.south.port.WorkspaceRepository;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** {@code listMembers} and {@code getMyPermissions} (US-MEM-01): who can reach a workspace, and what I may do there. */
+/**
+ * {@code listMembers} and {@code getMyPermissions} (US-MEM-01): who can reach a workspace, and what I may do there;
+ * {@code addMembers} (US-MEM-02): putting people from the employee directory into it; {@code getWorkspaceSummary}
+ * (US-OVW-01): what any member sees about it on the overview.
+ */
 @Service
 public class WorkspaceMembersAppService {
 
     private static final Requirement MANAGE_MEMBERS = Requirement.permissions(Set.of(Permission.MEMBER_MANAGE));
 
     private final WorkspaceGate gate;
+    private final WorkspaceRepository workspaces;
     private final RoleRepository roles;
     private final MemberProfiles profiles;
+    private final People people;
+    private final ApplicationEventPublisher events;
+    private final Clock clock;
     private final AccessDecision accessDecision;
 
-    WorkspaceMembersAppService(WorkspaceGate gate, RoleRepository roles, MemberProfiles profiles) {
+    WorkspaceMembersAppService(WorkspaceGate gate, WorkspaceRepository workspaces, RoleRepository roles,
+            MemberProfiles profiles, People people, ApplicationEventPublisher events, Clock clock) {
         this.gate = gate;
+        this.workspaces = workspaces;
         this.roles = roles;
         this.profiles = profiles;
+        this.people = people;
+        this.events = events;
+        this.clock = clock;
         this.accessDecision = new AccessDecision(roles);
     }
 
@@ -47,6 +71,37 @@ public class WorkspaceMembersAppService {
         });
     }
 
+    /**
+     * {@code addMembers}: whoever holds {@code member_manage} here puts these accounts into the workspace, all with
+     * the same role, from now on. {@link MembersAdded} is published in the same transaction. Returns the new members.
+     *
+     * @throws UnknownRoleException when no role has this id
+     * @throws com.opik.enterprise.workspace.south.port.PeopleUnavailableException when the employee directory cannot
+     *         be reached, so nobody is added
+     * @throws com.opik.enterprise.workspace.domain.workspace.NoOneToAddException and the other refusals of
+     *         {@link Workspace#addMembers}; any refusal adds nobody
+     */
+    @Transactional
+    public Guarded<List<WorkspaceMember>> addMembers(String sessionToken, String workspaceName, List<String> accounts,
+            String roleId) {
+        return gate.inWorkspace(sessionToken, workspaceName, MANAGE_MEMBERS, (subject, workspace) -> {
+            Role role = Optional.ofNullable(roleId).flatMap(roles::findById)
+                    .orElseThrow(() -> new UnknownRoleException(roleId));
+            List<Candidate> candidates = accounts == null || accounts.isEmpty() ? List.of()
+                    : people.lookup(accounts).stream()
+                            .map(person -> new Candidate(person.account(), person.employee(), person.platformAdmin()))
+                            .toList();
+            Instant now = clock.instant();
+            List<Membership> added = workspace.addMembers(candidates, role.id(), now);
+            workspaces.addMembers(workspace, added);
+            List<String> addedAccounts = added.stream().map(Membership::account).toList();
+            events.publishEvent(new MembersAdded(workspace.id(), workspace.name().value(), addedAccounts, role.id(),
+                    subject.account(), now));
+            Map<String, MemberProfile> known = profiles.of(addedAccounts);
+            return added.stream().map(membership -> toMember(membership, known.get(membership.account()))).toList();
+        });
+    }
+
     /** The role I act with in the workspace and its permission names; for anyone who can enter it. */
     @Transactional(readOnly = true)
     public Guarded<MyPermissions> getMyPermissions(String sessionToken, String workspaceName) {
@@ -59,6 +114,26 @@ public class WorkspaceMembersAppService {
         });
     }
 
+    /**
+     * The workspace's creation date, number of members and its managers by name and department; for anyone who can
+     * enter it. Managers are described like the member list, so the directory being down does not fail the overview.
+     */
+    @Transactional(readOnly = true)
+    public Guarded<WorkspaceOverview> getWorkspaceSummary(String sessionToken, String workspaceName) {
+        return gate.inWorkspace(sessionToken, workspaceName, Requirement.member(), (subject, workspace) -> {
+            Map<String, MemberProfile> known = profiles.of(workspace.managers());
+            return new WorkspaceOverview(workspace.name().value(), workspace.createdAt(), workspace.members().size(),
+                    workspace.managers().stream()
+                            .map(account -> toManager(account, known.get(account)))
+                            .toList());
+        });
+    }
+
+    private static WorkspaceOverview.Manager toManager(String account, MemberProfile profile) {
+        return profile == null
+                ? new WorkspaceOverview.Manager(account, null, null)
+                : new WorkspaceOverview.Manager(account, profile.name(), profile.department());
+    }
     private WorkspaceMember toMember(Membership membership, MemberProfile profile) {
         String roleName = roles.findById(membership.roleId()).map(Role::name).orElse(membership.roleId());
         return new WorkspaceMember(membership.account(), profile.name(), profile.department(), membership.roleId(),

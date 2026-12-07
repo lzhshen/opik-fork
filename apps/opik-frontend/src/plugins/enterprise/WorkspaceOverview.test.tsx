@@ -1,0 +1,425 @@
+import {
+  act,
+  cleanup,
+  fireEvent,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import useAppStore from "@/store/AppStore";
+import usePluginsStore from "@/store/PluginsStore";
+import { useLocale } from "./i18n";
+import {
+  CHEN_JING,
+  LIU_YANG,
+  WANG_LEI,
+  ZHAO_MIN,
+  fakeEnterpriseApi,
+  myPermissions,
+  myWorkspaces,
+} from "./testing/fakeEnterpriseApi";
+import {
+  OpikRequest,
+  fakeOpikBackend,
+  openInBrowser,
+} from "./testing/openInBrowser";
+
+const RD = "rd-agent-platform";
+
+type OpikProject = {
+  id: string;
+  name: string;
+  last_updated_at: string;
+  last_updated_trace_at?: string;
+  traces: number;
+};
+
+// rd-agent-platform's projects in Opik (fixtures.md), most recently updated first as Opik lists them.
+const RD_PROJECTS: OpikProject[] = [
+  {
+    id: "p-support-agent",
+    name: "support-agent",
+    last_updated_at: "2026-12-01T08:00:00Z",
+    last_updated_trace_at: "2026-12-06T08:00:00Z",
+    traces: 1284,
+  },
+  {
+    id: "p-rag-search",
+    name: "rag-search",
+    last_updated_at: "2026-12-05T08:00:00Z",
+    traces: 312,
+  },
+  {
+    id: "p-code-review-bot",
+    name: "code-review-bot",
+    last_updated_at: "2026-11-28T08:00:00Z",
+    last_updated_trace_at: "2026-12-02T08:00:00Z",
+    traces: 45,
+  },
+];
+
+/** rd-agent-platform as `GET /enterprise-api/workspaces/{name}/summary` answers it (fixtures.md). */
+const RD_SUMMARY = {
+  name: RD,
+  createdAt: "2026-11-03T09:00:00Z",
+  memberCount: 3,
+  managers: [{ account: "li.na", name: "李娜", department: "研发 · Agent 组" }],
+};
+
+let opikRequests: OpikRequest[] = [];
+let restoreOpik: () => void;
+
+/** Opik answers with these projects: the first `size` of them for a page, a project by id, its trace counts. */
+const opikHas = (projects: OpikProject[]) => {
+  restoreOpik();
+  restoreOpik = fakeOpikBackend(opikRequests, undefined, (url) => {
+    const byId = projects.find(({ id }) => url.endsWith(`/${id}`));
+    if (byId) return byId;
+    if (url.endsWith("/projects/stats")) {
+      return {
+        content: projects.map(({ id, traces }) => ({
+          project_id: id,
+          trace_count: traces,
+        })),
+        total: projects.length,
+      };
+    }
+    if (url.endsWith("/projects/")) {
+      return { content: projects, total: projects.length, page: 1, size: 5 };
+    }
+    return undefined;
+  });
+};
+
+beforeEach(() => {
+  window.localStorage.clear();
+  opikRequests = [];
+  restoreOpik = fakeOpikBackend(opikRequests);
+  useAppStore.getState().setActiveWorkspaceName("");
+  useAppStore.getState().setActiveProjectId(null);
+});
+
+/** Switches the page language the way the language toggle does (rule 8). */
+const switchTo = (target: "zh" | "en") => {
+  const { result, unmount } = renderHook(() => useLocale());
+  if (result.current.locale !== target)
+    act(() => result.current.toggleLocale());
+  unmount();
+};
+
+afterEach(() => {
+  cleanup();
+  switchTo("zh");
+  restoreOpik();
+  usePluginsStore.setState({
+    UserMenu: null,
+    SidebarWorkspaceSelector: null,
+    sidebarSections: [],
+  });
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  window.history.replaceState(null, "", "/");
+});
+
+/** Signs the person in to `workspace` acting with `role`; the management service summarises it as `summary`. */
+const signedIn = (
+  principal: object,
+  workspace: string,
+  role: "Manage" | "Write" | "Annotate" | "Read",
+  summary: object,
+) =>
+  fakeEnterpriseApi({
+    "/enterprise-api/auth/me": { status: 200, body: principal },
+    "/enterprise-api/workspaces/mine": myWorkspaces(workspace),
+    [`/enterprise-api/workspaces/${workspace}/my-permissions`]:
+      myPermissions(role),
+    [`/enterprise-api/workspaces/${workspace}/summary`]: {
+      status: 200,
+      body: summary,
+    },
+  });
+
+const cellsOf = (row: HTMLElement) =>
+  within(row)
+    .getAllByRole("cell")
+    .map((cell) => cell.textContent);
+
+/** The value shown on the number card labelled `label`. */
+const card = (label: string) =>
+  screen.getByRole("group", { name: label }).textContent?.replace(label, "");
+
+describe("US-OVW-01 AC-1: number cards", () => {
+  it("刘洋 sees 3 projects, 3 members and the creation date 2026-11-03", async () => {
+    opikHas(RD_PROJECTS);
+    signedIn(LIU_YANG, RD, "Read", RD_SUMMARY);
+    await openInBrowser(`/${RD}/overview`);
+
+    expect(
+      await screen.findByRole("heading", { name: "概览" }),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(card("项目数")).toBe("3"));
+    await waitFor(() => expect(card("成员数")).toBe("3"));
+    expect(card("创建时间")).toBe("2026-11-03");
+    expect(
+      screen
+        .getAllByRole("group")
+        .map((group) => group.getAttribute("aria-label")),
+    ).toEqual(["项目数", "成员数", "创建时间"]);
+  });
+});
+
+describe("US-OVW-01 AC-2: project list", () => {
+  it("刘洋 sees the three projects with their traces and last update, and opens one", async () => {
+    opikHas(RD_PROJECTS);
+    signedIn(LIU_YANG, RD, "Read", RD_SUMMARY);
+    await openInBrowser(`/${RD}/overview`);
+
+    const section = await screen.findByRole("region", { name: "项目 (3)" });
+    await waitFor(() =>
+      expect(within(section).getAllByRole("row").slice(1).map(cellsOf)).toEqual(
+        [
+          ["support-agent", "1,284", "2026-12-06"],
+          ["rag-search", "312", "2026-12-05"],
+          ["code-review-bot", "45", "2026-12-02"],
+        ],
+      ),
+    );
+    expect(
+      within(section)
+        .getAllByRole("columnheader")
+        .map((cell) => cell.textContent),
+    ).toEqual(["名称", "Trace 数", "最近更新"]);
+
+    fireEvent.click(within(section).getByText("support-agent"));
+
+    await waitFor(() =>
+      expect(window.location.pathname).toBe(
+        `/${RD}/projects/p-support-agent/home`,
+      ),
+    );
+  });
+
+  it("「全部项目 →」 opens the Projects page", async () => {
+    opikHas(RD_PROJECTS);
+    signedIn(LIU_YANG, RD, "Read", RD_SUMMARY);
+    await openInBrowser(`/${RD}/overview`);
+
+    fireEvent.click(await screen.findByRole("link", { name: "全部项目 →" }));
+
+    await waitFor(() =>
+      expect(window.location.pathname).toBe(`/${RD}/projects`),
+    );
+  });
+});
+
+describe("US-OVW-01 AC-3: only the first 5 of more projects", () => {
+  it("a workspace with 7 projects is titled 项目 (7) and lists 5 rows", async () => {
+    // Opik answers all 7 projects here: only 5 rows may still be shown.
+    const seven = Array.from({ length: 7 }, (_, index) => ({
+      id: `p-${index + 1}`,
+      name: `project-${index + 1}`,
+      last_updated_at: "2026-12-01T08:00:00Z",
+      traces: index,
+    }));
+    opikHas(seven);
+    signedIn(LIU_YANG, RD, "Read", RD_SUMMARY);
+    await openInBrowser(`/${RD}/overview`);
+
+    const section = await screen.findByRole("region", { name: "项目 (7)" });
+    await waitFor(() =>
+      expect(within(section).getAllByRole("row").slice(1)).toHaveLength(5),
+    );
+    expect(within(section).getByText("project-5")).toBeInTheDocument();
+    expect(within(section).queryByText("project-6")).not.toBeInTheDocument();
+    expect(within(section).queryByText("project-7")).not.toBeInTheDocument();
+    expect(card("项目数")).toBe("7");
+  });
+});
+
+/** cs-chatbot as the management service summarises it (fixtures.md). */
+const CS_SUMMARY = {
+  name: "cs-chatbot",
+  createdAt: "2026-11-08T09:00:00Z",
+  memberCount: 3,
+  managers: [{ account: "zhou.ting", name: "周婷", department: "客服部" }],
+};
+
+describe("US-OVW-01 AC-4: my role and what it can do", () => {
+  it.each([
+    [
+      "王磊",
+      RD,
+      "读写",
+      "可创建项目、上报 trace、运行实验。",
+      WANG_LEI,
+      "Write",
+      RD_SUMMARY,
+    ],
+    [
+      "刘洋",
+      RD,
+      "只读",
+      "可查看数据，不能修改。",
+      LIU_YANG,
+      "Read",
+      RD_SUMMARY,
+    ],
+    [
+      "陈静",
+      "cs-chatbot",
+      "标注",
+      "可查看数据并添加标注与反馈。",
+      CHEN_JING,
+      "Annotate",
+      CS_SUMMARY,
+    ],
+  ] as const)(
+    "%s opens %s's overview and sees 我的角色 %s with %s",
+    async (
+      _person,
+      workspace,
+      label,
+      description,
+      principal,
+      role,
+      summary,
+    ) => {
+      opikHas(RD_PROJECTS);
+      signedIn(principal, workspace, role, summary);
+      await openInBrowser(`/${workspace}/overview`);
+
+      const section = await screen.findByRole("region", { name: "我的角色" });
+      expect(within(section).getByText(label)).toBeInTheDocument();
+      expect(within(section).getByText(description)).toBeInTheDocument();
+    },
+  );
+});
+
+describe("US-OVW-01 AC-5: whom to contact for more access", () => {
+  it("刘洋 is told to contact 李娜 (li.na · 研发 · Agent 组)", async () => {
+    opikHas(RD_PROJECTS);
+    signedIn(LIU_YANG, RD, "Read", RD_SUMMARY);
+    await openInBrowser(`/${RD}/overview`);
+
+    const section = await screen.findByRole("region", { name: "我的角色" });
+    expect(
+      within(section).getByText(
+        "需要更多权限或添加同事，请联系本工作区的管理者：",
+      ),
+    ).toBeInTheDocument();
+    expect(await within(section).findByText("李娜")).toBeInTheDocument();
+    expect(
+      within(section).getByText("li.na · 研发 · Agent 组"),
+    ).toBeInTheDocument();
+  });
+
+  it("a manager the directory knows nothing about is shown by account", async () => {
+    opikHas(RD_PROJECTS);
+    signedIn(LIU_YANG, RD, "Read", {
+      ...RD_SUMMARY,
+      managers: [{ account: "xu.li", name: null, department: null }],
+    });
+    await openInBrowser(`/${RD}/overview`);
+
+    const section = await screen.findByRole("region", { name: "我的角色" });
+    expect(await within(section).findAllByText("xu.li")).toHaveLength(2);
+  });
+});
+
+describe("US-OVW-01 AC-6: a workspace without managers", () => {
+  it("王磊 is told there is no manager yet and to contact a platform admin", async () => {
+    opikHas(RD_PROJECTS);
+    signedIn(WANG_LEI, RD, "Write", { ...RD_SUMMARY, managers: [] });
+    await openInBrowser(`/${RD}/overview`);
+
+    const section = await screen.findByRole("region", { name: "我的角色" });
+    expect(
+      await within(section).findByText("暂无管理者，请联系平台管理员"),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("US-OVW-01 AC-7: no projects yet", () => {
+  it("赵敏 opens the new rd-search-team and is told there are no projects yet, with no empty table", async () => {
+    opikHas([]);
+    signedIn(ZHAO_MIN, "rd-search-team", "Write", {
+      name: "rd-search-team",
+      createdAt: "2026-12-02T09:00:00Z",
+      memberCount: 1,
+      managers: [],
+    });
+    await openInBrowser("/rd-search-team/overview");
+
+    const section = await screen.findByRole("region", { name: "项目 (0)" });
+    expect(await within(section).findByText("还没有项目")).toBeInTheDocument();
+    expect(within(section).queryByRole("table")).not.toBeInTheDocument();
+    expect(card("项目数")).toBe("0");
+  });
+});
+
+describe("US-OVW-01: the overview in English (rule 8)", () => {
+  it("王磊 switched to English sees every label in English and names as they are", async () => {
+    switchTo("en");
+    opikHas(RD_PROJECTS);
+    signedIn(WANG_LEI, RD, "Write", RD_SUMMARY);
+    await openInBrowser(`/${RD}/overview`);
+
+    expect(
+      await screen.findByRole("heading", { name: "Overview" }),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(card("Projects")).toBe("3"));
+    expect(card("Members")).toBe("3");
+    expect(card("Created")).toBe("2026-11-03");
+
+    const projects = screen.getByRole("region", { name: "Projects (3)" });
+    expect(
+      within(projects)
+        .getAllByRole("columnheader")
+        .map((cell) => cell.textContent),
+    ).toEqual(["Name", "Traces", "Last updated"]);
+    expect(
+      within(projects).getByRole("link", { name: "All projects →" }),
+    ).toBeInTheDocument();
+    expect(
+      await within(projects).findByText("support-agent"),
+    ).toBeInTheDocument();
+
+    const myRole = screen.getByRole("region", { name: "My role" });
+    expect(within(myRole).getByText("Write")).toBeInTheDocument();
+    expect(
+      within(myRole).getByText("Create projects, log traces, run experiments."),
+    ).toBeInTheDocument();
+    expect(
+      within(myRole).getByText(
+        "Need more access or want to add a colleague? Contact a manager of this workspace:",
+      ),
+    ).toBeInTheDocument();
+    expect(await within(myRole).findByText("李娜")).toBeInTheDocument();
+  });
+
+  it("an empty workspace without managers says so in English", async () => {
+    switchTo("en");
+    opikHas([]);
+    signedIn(ZHAO_MIN, "rd-search-team", "Read", {
+      name: "rd-search-team",
+      createdAt: "2026-12-02T09:00:00Z",
+      memberCount: 1,
+      managers: [],
+    });
+    await openInBrowser("/rd-search-team/overview");
+
+    expect(await screen.findByText("No projects yet")).toBeInTheDocument();
+    expect(
+      screen.getByText("No manager yet. Contact a platform admin"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("View data, cannot make changes."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("region", { name: "Projects (0)" }),
+    ).toBeInTheDocument();
+  });
+});

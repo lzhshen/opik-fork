@@ -1,8 +1,10 @@
 package com.opik.enterprise.workspace.north.local;
 
 import com.opik.enterprise.workspace.domain.workspace.Candidate;
+import com.opik.enterprise.workspace.domain.workspace.Membership;
 import com.opik.enterprise.workspace.domain.workspace.Workspace;
 import com.opik.enterprise.workspace.domain.workspace.WorkspaceName;
+import com.opik.enterprise.workspace.pl.ManagerAssigned;
 import com.opik.enterprise.workspace.pl.WorkspaceCreated;
 import com.opik.enterprise.workspace.pl.WorkspaceSummary;
 import com.opik.enterprise.workspace.south.port.People;
@@ -77,6 +79,36 @@ public class WorkspaceAppService {
                 firstManager.map(Person::account).orElse(null), operatorAccount, now));
         return summaryOf(workspace, firstManager.map(person -> Map.of(person.account(), person.name()))
                 .orElse(Map.of()));
+    }
+
+    /**
+     * {@code assignManager}: a platform admin appoints a manager. Someone who is not a member joins as Manage; a
+     * member holding another role is changed to Manage. Takes effect on the person's next request, no sign-in needed.
+     * {@link ManagerAssigned} is published in the same transaction.
+     *
+     * @throws WorkspaceNotFoundException when there is no workspace with the name
+     * @throws com.opik.enterprise.workspace.domain.workspace.WorkspaceArchivedException when it is archived
+     * @throws com.opik.enterprise.workspace.domain.workspace.CandidateNotAdmissibleException when the person is not an
+     *         employee or is a platform admin
+     * @throws com.opik.enterprise.workspace.domain.workspace.AlreadyManagerException when they already manage it
+     * @throws PeopleUnavailableException when the employee directory cannot be reached; nothing changes
+     */
+    @Transactional
+    public WorkspaceSummary assignManager(String operatorAccount, String workspaceName, String candidateAccount) {
+        Instant now = clock.instant();
+        Workspace workspace = workspaces.findByName(workspaceName)
+                .orElseThrow(() -> new WorkspaceNotFoundException(workspaceName));
+        Person person = people.lookup(List.of(candidateAccount)).get(0);
+        Optional<String> previousRole = workspace.roleOf(person.account());
+        Workspace appointed = workspace.assignManager(
+                new Candidate(person.account(), person.employee(), person.platformAdmin()), now);
+        Membership manager = appointed.members().stream()
+                .filter(member -> member.account().equals(person.account()))
+                .findFirst().orElseThrow();
+        workspaces.saveMember(appointed.id(), manager);
+        events.publishEvent(new ManagerAssigned(appointed.id(), appointed.name().value(), person.account(),
+                previousRole.orElse(null), operatorAccount, now));
+        return summaryOf(appointed, namesOf(appointed.managers()));
     }
 
     private Map<String, String> namesOf(List<String> accounts) {
