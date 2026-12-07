@@ -15,6 +15,8 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -131,6 +133,30 @@ class AssignManagerTest {
         mockMvc.perform(as(wangLei, configureSettings(AccessFixtures.RD)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.user").value("wang.lei"));
+    }
+
+    @Test
+    void withoutASessionAppointingIsRefusedWith401AndNothingChanges() throws Exception {
+        List<Map<String, Object>> before = memberRows();
+
+        mockMvc.perform(assign(SEARCH, "gao.peng")).andExpect(status().isUnauthorized());
+        mockMvc.perform(as("not-a-session", assign(SEARCH, "gao.peng"))).andExpect(status().isUnauthorized());
+
+        assertThat(memberRows()).isEqualTo(before);
+        assertThat(events.stream(ManagerAssigned.class)).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0}, who is not a platform admin, is refused with 403 and nothing changes")
+    @ValueSource(strings = {"li.na", "wang.lei"})
+    void someoneWhoIsNotAPlatformAdminIsRefusedWith403AndNothingChanges(String account) throws Exception {
+        String session = fixtures.signIn(account);
+        List<Map<String, Object>> before = memberRows();
+
+        mockMvc.perform(as(session, assign(AccessFixtures.RD, "wang.lei"))).andExpect(status().isForbidden());
+        mockMvc.perform(as(session, assign(SEARCH, "gao.peng"))).andExpect(status().isForbidden());
+
+        assertThat(memberRows()).isEqualTo(before);
+        assertThat(events.stream(ManagerAssigned.class)).isEmpty();
     }
 
     /** {@code POST /enterprise-api/workspaces/{workspaceName}/managers} with {@code {"account": ...}}. */
