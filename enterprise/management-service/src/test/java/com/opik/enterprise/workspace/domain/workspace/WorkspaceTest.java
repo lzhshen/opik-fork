@@ -250,6 +250,69 @@ class WorkspaceTest {
         assertThat(rd.roleOf("liu.yang")).contains("read");
     }
 
+    @Test
+    void usMem03Ac4ARemovedMemberNoLongerBelongsAndOthersAreUntouched() {
+        Workspace rd = rdAgentPlatform(WorkspaceStatus.ACTIVE);
+
+        rd.removeMember("li.na", false, "liu.yang");
+
+        assertThat(rd.roleOf("liu.yang")).isEmpty();
+        assertThat(rd.members()).extracting(Membership::account).containsExactly("li.na", "wang.lei");
+    }
+
+    @Test
+    void usMem03Ac6AManagerCannotRemoveThemselves() {
+        Workspace rd = withTwoManagers();
+        List<Membership> before = rd.members();
+
+        assertThatThrownBy(() -> rd.removeMember("li.na", false, "li.na"))
+                .isInstanceOf(CannotModifySelfException.class);
+        assertThat(rd.members()).isEqualTo(before);
+    }
+
+    @Test
+    void usMem03Ac7AWorkspaceManagerCannotRemoveTheLastManager() {
+        Workspace rd = rdAgentPlatform(WorkspaceStatus.ACTIVE);
+        List<Membership> before = rd.members();
+
+        assertThatThrownBy(() -> rd.removeMember("wang.lei", false, "li.na"))
+                .isInstanceOf(LastManagerException.class);
+        assertThat(rd.members()).isEqualTo(before);
+    }
+
+    @Test
+    void usMem03Ac7WithTwoManagersOneMayRemoveTheOther() {
+        Workspace rd = withTwoManagers();
+
+        rd.removeMember("li.na", false, "wang.lei");
+
+        assertThat(rd.managers()).containsExactly("li.na");
+        assertThat(rd.roleOf("wang.lei")).isEmpty();
+    }
+
+    @Test
+    void usMem03Ac7APlatformAdminMayRemoveTheLastManager() {
+        Workspace rd = rdAgentPlatform(WorkspaceStatus.ACTIVE);
+
+        rd.removeMember("zhang.wei", true, "li.na");
+
+        assertThat(rd.managers()).isEmpty();
+        assertThat(rd.members()).hasSize(2);
+    }
+
+    @Test
+    void usMem03RemovingSomeoneWhoIsNotAMemberOrFromAnArchivedWorkspaceIsRefused() {
+        Workspace active = rdAgentPlatform(WorkspaceStatus.ACTIVE);
+        Workspace archived = rdAgentPlatform(WorkspaceStatus.ARCHIVED);
+
+        assertThatThrownBy(() -> active.removeMember("li.na", false, "gao.peng"))
+                .isInstanceOf(MemberNotFoundException.class);
+        assertThatThrownBy(() -> archived.removeMember("zhang.wei", true, "liu.yang"))
+                .isInstanceOf(WorkspaceArchivedException.class);
+        assertThat(active.members()).hasSize(3);
+        assertThat(archived.members()).hasSize(3);
+    }
+
     /** rd-agent-platform with 王磊 appointed a second manager. */
     private static Workspace withTwoManagers() {
         return rdAgentPlatform(WorkspaceStatus.ACTIVE).assignManager(new Candidate("wang.lei", true, false), NOW);

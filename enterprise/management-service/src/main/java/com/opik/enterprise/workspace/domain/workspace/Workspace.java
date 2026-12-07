@@ -176,6 +176,23 @@ public final class Workspace {
         return changed;
     }
 
+    /**
+     * {@code removeMember} (rule 3): the person leaves the workspace at once; what they created stays where it is.
+     *
+     * @param byPlatformAdmin whether the operator is a platform admin who entered the workspace (rule 2)
+     * @return the membership that ended
+     * @throws WorkspaceArchivedException when the workspace is archived
+     * @throws MemberNotFoundException when the account is not a member here
+     * @throws CannotModifySelfException when the operator is removing themselves
+     * @throws LastManagerException when this would remove the last manager and the operator is not a platform admin
+     */
+    public Membership removeMember(String operatorAccount, boolean byPlatformAdmin, String account) {
+        Membership leaving = memberToModify(operatorAccount, account);
+        keepAManager(byPlatformAdmin, leaving);
+        members.remove(leaving);
+        return leaving;
+    }
+
     private Membership memberToModify(String operatorAccount, String account) {
         if (!isUsable()) {
             throw new WorkspaceArchivedException(name.value());
