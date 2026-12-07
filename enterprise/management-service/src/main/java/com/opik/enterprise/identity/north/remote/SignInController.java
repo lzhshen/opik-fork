@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -26,6 +27,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 class SignInController {
 
     static final String STATE_COOKIE = "enterpriseSignInState";
+    static final String RETURN_TO_COOKIE = "enterpriseSignInReturnTo";
 
     private final IdentityAppService identity;
     private final SessionCookies cookies;
@@ -36,26 +38,32 @@ class SignInController {
     }
 
     @GetMapping("/sign-in")
-    ResponseEntity<Void> signIn(@RequestParam(name = "account", required = false) String accountHint) {
+    ResponseEntity<Void> signIn(@RequestParam(name = "account", required = false) String accountHint,
+            @RequestParam(name = "returnTo", required = false) String returnTo) {
         String state = UUID.randomUUID().toString();
+        ResponseCookie comeBackTo = ReturnTo.isSafe(returnTo)
+                ? cookies.returnTo(returnTo) : cookies.clearReturnTo();
         return ResponseEntity.status(HttpStatus.FOUND)
                 .location(identity.signInPage(state, accountHint))
                 .header(HttpHeaders.SET_COOKIE, cookies.signInState(state).toString())
+                .header(HttpHeaders.SET_COOKIE, comeBackTo.toString())
                 .build();
     }
 
     @GetMapping("/callback")
     ResponseEntity<Void> callback(@RequestParam Map<String, String> parameters,
-            @CookieValue(name = STATE_COOKIE, required = false) String expectedState) {
+            @CookieValue(name = STATE_COOKIE, required = false) String expectedState,
+            @CookieValue(name = RETURN_TO_COOKIE, required = false) String returnTo) {
         ResponseEntity.BodyBuilder response = ResponseEntity.status(HttpStatus.FOUND)
-                .header(HttpHeaders.SET_COOKIE, cookies.clearSignInState().toString());
+                .header(HttpHeaders.SET_COOKIE, cookies.clearSignInState().toString())
+                .header(HttpHeaders.SET_COOKIE, cookies.clearReturnTo().toString());
         if (!sameState(expectedState, parameters.get("state"))) {
             return response.location(loginPageWithError("state")).build();
         }
         SignInResult result = identity.signIn(parameters);
         if (result instanceof SignInResult.SignedIn signedIn) {
             return response.header(HttpHeaders.SET_COOKIE, cookies.session(signedIn.sessionToken()).toString())
-                    .location(URI.create("/"))
+                    .location(URI.create(ReturnTo.orHome(ReturnTo.fromCookieValue(returnTo))))
                     .build();
         }
         return response.location(loginPageWithError(((SignInResult.Refused) result).reason().name())).build();

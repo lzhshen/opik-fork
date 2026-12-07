@@ -14,8 +14,11 @@ import com.opik.enterprise.identity.pl.SignInFailed;
 import com.opik.enterprise.identity.pl.SignedIn;
 import com.opik.enterprise.identity.pl.SignedOut;
 import jakarta.servlet.http.Cookie;
+import java.net.URI;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -125,6 +128,55 @@ class SignInAndOutTest {
         assertThat(sessions()).isEqualTo(sessionsBefore);
         assertThat(events.stream(SignedOut.class)).isEmpty();
         mockMvc.perform(get("/enterprise-api/auth/me").cookie(someoneElse)).andExpect(status().isOk());
+    }
+
+    @Test
+    void ac6_anExpiredSessionIsRefusedByTheBrowserApiAndByOpik() throws Exception {
+        Cookie session = signIn("li.na");
+        jdbc.update("UPDATE identity_session SET expires_at = NOW(3) - INTERVAL 1 MINUTE WHERE account = 'li.na'");
+
+        mockMvc.perform(get("/enterprise-api/auth/me").cookie(session)).andExpect(status().isUnauthorized());
+        mockMvc.perform(opikCallback(session)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void ac6_signingInAgainReturnsToTheWorkspaceThePersonWasOn() throws Exception {
+        MockHttpServletResponse landed = signInLanding("li.na", "/rd-agent-platform/projects");
+
+        assertThat(landed.getRedirectedUrl()).isEqualTo("/rd-agent-platform/projects");
+        assertThat(landed.getCookie(SESSION_COOKIE)).isNotNull();
+    }
+
+    @ParameterizedTest(name = "AC-6: returnTo {0} falls back to /")
+    @ValueSource(strings = {"https://evil.example/x", "//evil.example", "/\\evil.example", "/login",
+            "/login?signInError=rejected", "rd-agent-platform/projects", "/ok\r\nSet-Cookie:x=y", "javascript:alert(1)",
+            "/a path with spaces", ""})
+    void ac6_aReturnToThatLeavesTheSiteOrLoopsToLoginFallsBackToHome(String returnTo) throws Exception {
+        MockHttpServletResponse landed = signInLanding("li.na", returnTo);
+
+        assertThat(landed.getRedirectedUrl()).isEqualTo("/");
+    }
+
+    @ParameterizedTest(name = "AC-6: returnTo {0} survives the identity source round trip")
+    @ValueSource(strings = {"/cs-chatbot/traces?sort=name,desc;page=2", "/rd-agent-platform/projects#top",
+            "/rd-agent-platform/projects?name=%E6%9D%8E"})
+    void ac6_aReturnToWithQueryOrFragmentSurvivesSignIn(String returnTo) throws Exception {
+        assertThat(signInLanding("li.na", returnTo).getRedirectedUrl()).isEqualTo(returnTo);
+    }
+
+    @Test
+    void ac6_withoutReturnToSigningInLandsOnHome() throws Exception {
+        assertThat(signInLanding("li.na", null).getRedirectedUrl()).isEqualTo("/");
+    }
+
+    private MockHttpServletResponse signInLanding(String account, String returnTo) throws Exception {
+        var request = get("/enterprise-api/auth/sign-in").param("account", account);
+        if (returnTo != null) {
+            request = request.param("returnTo", returnTo);
+        }
+        MockHttpServletResponse started = mockMvc.perform(request).andExpect(status().isFound())
+                .andReturn().getResponse();
+        return browser.callback(URI.create(started.getRedirectedUrl()), started.getCookies());
     }
 
     private MockHttpServletRequestBuilder opikCallback(Cookie session) {
