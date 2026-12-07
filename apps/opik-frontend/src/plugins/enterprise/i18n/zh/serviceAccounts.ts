@@ -1,10 +1,11 @@
-// Access management's service accounts (US-SA-01, prototype `pSa()` / `saTable()` / modal `newSa`).
+// Access management's service accounts (US-SA-01, US-SA-03, prototype `pSa()` / `saTable()` / modal `newSa`).
 const serviceAccounts = {
   tab: "服务账号 ({count})",
   intro:
     "服务账号是应用和流水线调用 Opik 时使用的身份，例如应用上报链路数据、线上服务读取提示词、流水线写入评测结果、业务系统回写反馈分数。开发调试和线上运行请分别申请。它的 Key 只在本工作区有效，能做什么由角色决定，不绑定任何员工。",
   approvalNotice: "新建服务账号需要平台管理员审批，通过后才能生成 Key。",
   request: "申请服务账号",
+  create: "创建服务账号",
   columnName: "名称",
   columnRole: "角色",
   columnPurpose: "用途",
@@ -29,6 +30,7 @@ const serviceAccounts = {
   reviewNotice: "提交后由平台管理员审批。通过后你可以在这里生成 Key。",
   cancel: "取消",
   submit: "提交申请",
+  createSubmit: "创建",
   nameRequired: "请输入名称",
   purposeRequired: "请填写用途说明",
   nameTaken: "已存在同名服务账号",

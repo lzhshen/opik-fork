@@ -3,9 +3,15 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { Button } from "@/ui/button";
 import { useToast } from "@/ui/use-toast";
-import { ServiceAccount, withdrawServiceAccount } from "../api";
+import {
+  AddedServiceAccount,
+  ServiceAccount,
+  withdrawServiceAccount,
+} from "../api";
 import { useMessages } from "../i18n";
+import { usePrincipal } from "../principal";
 import ManageKeysButton from "./ManageKeysButton";
+import ManageKeysDialog from "./ManageKeysDialog";
 import RequestServiceAccountDialog from "./RequestServiceAccountDialog";
 import ServiceAccountsTable from "./ServiceAccountsTable";
 
@@ -19,8 +25,9 @@ type ServiceAccountsTabProps = {
 };
 
 /**
- * Access management's service accounts (US-SA-01, prototype `pSa()` / `saTable()`): what a service account is, that a
- * new one needs a platform admin's approval, and the workspace's list.
+ * Access management's service accounts (US-SA-01, US-SA-03, prototype `pSa()` / `saTable()`): what a service account
+ * is, that a manager's new one needs a platform admin's approval, and the workspace's list. A platform admin creates
+ * one in effect instead and is shown its first key at once.
  */
 const ServiceAccountsTab: React.FC<ServiceAccountsTabProps> = ({
   workspaceName,
@@ -30,6 +37,8 @@ const ServiceAccountsTab: React.FC<ServiceAccountsTabProps> = ({
 }) => {
   const { serviceAccounts: messages } = useMessages();
   const [requesting, setRequesting] = useState(false);
+  const [created, setCreated] = useState<AddedServiceAccount | null>(null);
+  const createsDirectly = usePrincipal()?.platformRole === "PLATFORM_ADMIN";
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -58,22 +67,32 @@ const ServiceAccountsTab: React.FC<ServiceAccountsTabProps> = ({
       >
         {messages.intro}
       </div>
-      <div
-        role="note"
-        className="comet-body-s mb-4 rounded-md bg-[var(--tag-yellow-bg)] px-4 py-3 text-[var(--tag-yellow-text)]"
-      >
-        {messages.approvalNotice}
-      </div>
+      {!createsDirectly && (
+        <div
+          role="note"
+          className="comet-body-s mb-4 rounded-md bg-[var(--tag-yellow-bg)] px-4 py-3 text-[var(--tag-yellow-text)]"
+        >
+          {messages.approvalNotice}
+        </div>
+      )}
 
       <div className="mb-3 flex justify-end">
         <Button type="button" onClick={() => setRequesting(true)}>
-          {messages.request}
+          {createsDirectly ? messages.create : messages.request}
         </Button>
       </div>
       <RequestServiceAccountDialog
         open={requesting}
         onOpenChange={setRequesting}
         workspaceName={workspaceName}
+        listQueryKey={listQueryKey}
+        creates={createsDirectly}
+        onCreated={setCreated}
+      />
+      <ManageKeysDialog
+        serviceAccount={created}
+        initialSecret={created?.initialKey?.secret ?? null}
+        onClose={() => setCreated(null)}
         listQueryKey={listQueryKey}
       />
 

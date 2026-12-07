@@ -392,3 +392,120 @@ describe("US-SA-03 AC-4: deleting a key", () => {
     expect(await within(dialog).findByText("没有 Key")).toBeInTheDocument();
   });
 });
+
+describe("US-SA-03 AC-6: the platform admin manages keys too", () => {
+  it("张伟 adds a key to online-assistant-feedback from the admin console; 周婷 then sees 2 keys in cs-chatbot", async () => {
+    const { state, fetchSpy } = managementService(ZHANG_WEI);
+    await openInBrowser("/admin/service-accounts");
+    const dialog = await openKeys("online-assistant-feedback");
+    await waitFor(() => expect(keyRows(dialog)).toHaveLength(1));
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "新增 Key" }));
+
+    expect(await within(dialog).findByText(SECRETS[0])).toBeInTheDocument();
+    expect(within(dialog).getByText(/export OPIK_WORKSPACE=/).textContent).toContain(
+      `export OPIK_WORKSPACE=${CS}`,
+    );
+    await waitFor(() => expect(keyRows(dialog)).toHaveLength(2));
+    expect(
+      fetchSpy.mock.calls.some(
+        ([input, init]) =>
+          String(input).endsWith(
+            `/workspaces/${CS}/service-accounts/sa-online-assistant-feedback/keys`,
+          ) && init?.method === "POST",
+      ),
+    ).toBe(true);
+    fireEvent.click(within(dialog).getByRole("button", { name: "完成" }));
+    await waitFor(async () =>
+      expect(
+        within(await rowOf("online-assistant-feedback")).getAllByRole("cell")[4],
+      ).toHaveTextContent("2"),
+    );
+
+    cleanup();
+    managementService(ZHOU_TING, state);
+    await openAccess(CS);
+    expect(
+      within(await rowOf("online-assistant-feedback")).getAllByRole("cell")[3],
+    ).toHaveTextContent("2");
+  });
+});
+
+describe("US-SA-03 AC-7: the platform admin's own service account is in effect at once", () => {
+  it("张伟 creates search-eval-ci in rd-agent-platform with no approval and gets its first key in full", async () => {
+    const { fetchSpy } = managementService(ZHANG_WEI);
+    await openAccess(RD);
+    await rowOf("support-agent-prod");
+
+    expect(
+      screen.queryByText("新建服务账号需要平台管理员审批，通过后才能生成 Key。"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "申请服务账号" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "创建服务账号" }));
+    const form = await screen.findByRole("dialog");
+    expect(
+      within(form).getByRole("heading", { name: "创建服务账号" }),
+    ).toBeInTheDocument();
+    expect(
+      within(form).queryByText("提交后由平台管理员审批。通过后你可以在这里生成 Key。"),
+    ).not.toBeInTheDocument();
+    fireEvent.change(within(form).getByLabelText("名称"), {
+      target: { value: "search-eval-ci" },
+    });
+    fireEvent.change(within(form).getByLabelText("角色"), {
+      target: { value: "Write" },
+    });
+    fireEvent.change(within(form).getByLabelText("用途说明"), {
+      target: { value: "搜索组流水线写入评测结果" },
+    });
+    fireEvent.click(within(form).getByRole("button", { name: "创建" }));
+
+    const keys = await screen.findByRole("heading", {
+      name: "API Key · search-eval-ci",
+    });
+    const dialog = keys.closest("[role=dialog]") as HTMLElement;
+    expect(within(dialog).getByText(SECRETS[0])).toBeInTheDocument();
+    expect(
+      within(dialog).getByText("请立即复制这把 Key。关闭后将无法再次查看。"),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(keyRows(dialog)).toHaveLength(1));
+    const created = requestBodies(fetchSpy, `/enterprise-api/workspaces/${RD}/service-accounts`);
+    expect(created).toEqual([
+      { name: "search-eval-ci", role: "Write", purpose: "搜索组流水线写入评测结果" },
+    ]);
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "完成" }));
+    const row = await rowOf("search-eval-ci");
+    expect(within(row).getByText("已生效")).toBeInTheDocument();
+    expect(within(row).getAllByRole("cell")[3]).toHaveTextContent("1");
+  });
+
+  it("李娜, a manager, still requests one that waits for approval", async () => {
+    managementService(LI_NA);
+    await openAccess(RD);
+
+    expect(
+      await screen.findByText("新建服务账号需要平台管理员审批，通过后才能生成 Key。"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "申请服务账号" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "创建服务账号" }),
+    ).not.toBeInTheDocument();
+  });
+});
+
+const requestBodies = (
+  spy: ReturnType<typeof fakeEnterpriseApi>,
+  path: string,
+) =>
+  spy.mock.calls
+    .filter(
+      ([input, init]) =>
+        new URL(String(input), "http://localhost").pathname === path &&
+        init?.method === "POST",
+    )
+    .map(([, init]) => JSON.parse(String(init?.body)));

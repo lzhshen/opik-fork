@@ -7,6 +7,7 @@ const serviceAccounts: Record<keyof typeof zh, string> = {
   approvalNotice:
     "New service accounts need approval from a platform admin before keys can be created.",
   request: "Request service account",
+  create: "Create service account",
   columnName: "Name",
   columnRole: "Role",
   columnPurpose: "Purpose",
@@ -32,6 +33,7 @@ const serviceAccounts: Record<keyof typeof zh, string> = {
     "A platform admin reviews the request. After approval you can create keys here.",
   cancel: "Cancel",
   submit: "Submit request",
+  createSubmit: "Create",
   nameRequired: "Enter a name",
   purposeRequired: "Enter a purpose",
   nameTaken: "A service account with this name already exists",

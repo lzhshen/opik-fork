@@ -12,7 +12,11 @@ import {
 import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 import { useToast } from "@/ui/use-toast";
-import { ApplyServiceAccountRefusal, applyServiceAccount } from "../api";
+import {
+  AddedServiceAccount,
+  ApplyServiceAccountRefusal,
+  applyServiceAccount,
+} from "../api";
 import { formatRoleLabel, useLocale, useMessages } from "../i18n";
 
 /** The two roles a service account may hold, as the prototype lists them (rules.md §4); Read is the default. */
@@ -25,15 +29,27 @@ type RequestServiceAccountDialogProps = {
   workspaceName: string;
   /** The list to refresh once the request is submitted. */
   listQueryKey: readonly unknown[];
+  /** A platform admin creates it in effect, with no approval (prototype `doNewSa`). */
+  creates?: boolean;
+  /** Told of a service account created in effect, with its first key. */
+  onCreated?: (created: AddedServiceAccount) => void;
 };
 
 /**
  * The workspace manager's "Request service account" dialog (prototype modal `newSa`, action `doNewSa`): a name, the
- * current workspace (not changeable), Read or Write, and what the application uses it for.
+ * current workspace (not changeable), Read or Write, and what the application uses it for. For a platform admin it
+ * is "Create service account", in effect at once.
  */
 const RequestServiceAccountDialog: React.FC<
   RequestServiceAccountDialogProps
-> = ({ open, onOpenChange, workspaceName, listQueryKey }) => {
+> = ({
+  open,
+  onOpenChange,
+  workspaceName,
+  listQueryKey,
+  creates = false,
+  onCreated,
+}) => {
   const { locale } = useLocale();
   const { serviceAccounts: messages } = useMessages();
   const [name, setName] = useState("");
@@ -65,8 +81,12 @@ const RequestServiceAccountDialog: React.FC<
         setRefusal(outcome.refused);
         return;
       }
-      toast({ description: messages.submittedToast });
       close();
+      if (outcome.applied.initialKey) {
+        onCreated?.(outcome.applied);
+      } else {
+        toast({ description: messages.submittedToast });
+      }
       await queryClient.invalidateQueries({ queryKey: listQueryKey });
     },
     onError: () => setRefusal("failed"),
@@ -101,7 +121,9 @@ const RequestServiceAccountDialog: React.FC<
     >
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>{messages.dialogTitle}</DialogTitle>
+          <DialogTitle>
+            {creates ? messages.create : messages.dialogTitle}
+          </DialogTitle>
         </DialogHeader>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="service-account-name">{messages.name}</Label>
@@ -152,9 +174,11 @@ const RequestServiceAccountDialog: React.FC<
           />
           <p className="comet-body-xs text-muted-slate">{messages.roleHelp}</p>
         </div>
-        <div className="comet-body-s rounded-md bg-[var(--tag-yellow-bg)] px-4 py-3 text-[var(--tag-yellow-text)]">
-          {messages.reviewNotice}
-        </div>
+        {!creates && (
+          <div className="comet-body-s rounded-md bg-[var(--tag-yellow-bg)] px-4 py-3 text-[var(--tag-yellow-text)]">
+            {messages.reviewNotice}
+          </div>
+        )}
         {refusal && (
           <p role="alert" className="comet-body-s text-destructive">
             {refusalNotice[refusal]}
@@ -169,7 +193,7 @@ const RequestServiceAccountDialog: React.FC<
             onClick={submit}
             disabled={application.isPending}
           >
-            {messages.submit}
+            {creates ? messages.createSubmit : messages.submit}
           </Button>
         </DialogFooter>
       </DialogContent>

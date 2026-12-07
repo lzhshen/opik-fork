@@ -249,8 +249,13 @@ export type ApplyServiceAccountRefusal =
   | "role-not-allowed"
   | "failed";
 
+/** A service account just added; `initialKey` only when a platform admin created it in effect. */
+export type AddedServiceAccount = ServiceAccount & {
+  initialKey?: IssuedApiKey | null;
+};
+
 export type ApplyServiceAccountOutcome =
-  | { applied: ServiceAccount }
+  | { applied: AddedServiceAccount }
   | { refused: ApplyServiceAccountRefusal };
 
 const APPLY_REFUSALS: Record<string, ApplyServiceAccountRefusal> = {
@@ -260,7 +265,10 @@ const APPLY_REFUSALS: Record<string, ApplyServiceAccountRefusal> = {
   SERVICE_ACCOUNT_ROLE_NOT_ALLOWED: "role-not-allowed",
 };
 
-/** Applies for a service account in the workspace; it waits for a platform admin's approval. */
+/**
+ * Adds a service account to the workspace: a manager's waits for a platform admin's approval; a platform admin's is
+ * in effect at once, with its first key (whose secret is answered this once).
+ */
 export const applyServiceAccount = async (
   workspaceName: string,
   application: { name: string; role: "Read" | "Write"; purpose: string },
@@ -271,7 +279,7 @@ export const applyServiceAccount = async (
     body: JSON.stringify(application),
   });
   if (response.ok) {
-    return { applied: (await response.json()) as ServiceAccount };
+    return { applied: (await response.json()) as AddedServiceAccount };
   }
   const error = (await response.json().catch(() => null)) as {
     code?: string;
