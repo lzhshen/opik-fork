@@ -55,17 +55,19 @@ type Reply = { status: number; body?: unknown };
 /**
  * The management service holding `accounts` for whoever is signed in: 李娜 manages rd-agent-platform, 周婷 manages
  * cs-chatbot, 张伟 is the platform admin. Deleting answers as the service would: a service account in effect is gone,
- * one waiting for approval is refused with 409.
+ * one waiting for approval is refused with 409; or with `deleteReply` when given.
  */
 const managementService = (
   principal: typeof LI_NA | typeof ZHANG_WEI | typeof ZHOU_TING,
   accounts: ServiceAccountRow[] = seededServiceAccounts(),
+  deleteReply?: Reply,
 ) => {
   const workspace = principal === ZHOU_TING ? CS : RD;
   const deleteOne =
     (account: ServiceAccountRow) =>
     (init?: RequestInit): Reply => {
       if (init?.method !== "POST") return { status: 404 };
+      if (deleteReply) return deleteReply;
       if (!accounts.includes(account)) return { status: 404 };
       if (account.status !== "ACTIVE")
         return { status: 409, body: { code: "SERVICE_ACCOUNT_NOT_ACTIVE" } };
@@ -282,5 +284,61 @@ describe("US-SA-05 AC-5: the platform admin deletes from the admin console", () 
     expect(
       screen.queryByText("online-assistant-feedback"),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("US-SA-05: deleting a service account in English (rule 8)", () => {
+  it("shows the button, dialog and toast in English", async () => {
+    switchTo("en");
+    managementService(LI_NA);
+    await openServiceAccounts(RD, /Service accounts/);
+
+    fireEvent.click(
+      within(await rowOf("ci-regression-eval")).getByRole("button", {
+        name: "Delete",
+      }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByRole("heading", { name: "Delete service account" }),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        (_, element) =>
+          element?.tagName === "P" &&
+          element.textContent ===
+            "Delete ci-regression-eval? Its 2 key(s) stop working immediately.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Cancel" }),
+    ).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+
+    expect(
+      await screen.findByText("Service account deleted"),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("US-SA-05: when the service refuses", () => {
+  it("says the operation failed and keeps the row", async () => {
+    managementService(LI_NA, seededServiceAccounts(), { status: 403 });
+    await openServiceAccounts(RD, /服务账号/);
+
+    fireEvent.click(
+      within(await rowOf("ci-regression-eval")).getByRole("button", {
+        name: "删除",
+      }),
+    );
+    fireEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: "删除",
+      }),
+    );
+
+    expect(await screen.findByText("操作失败，请稍后重试")).toBeInTheDocument();
+    expect(screen.queryByText("服务账号已删除")).not.toBeInTheDocument();
+    expect(await rowOf("ci-regression-eval")).toBeInTheDocument();
   });
 });
