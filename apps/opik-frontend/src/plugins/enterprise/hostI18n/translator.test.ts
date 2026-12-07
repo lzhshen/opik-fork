@@ -74,3 +74,25 @@ describe("EN-06 AC-3: what Opik renders later follows the language, and English 
     expect(consoleError).not.toHaveBeenCalled();
   });
 });
+
+describe("EN-06 AC-4: words missing from the glossary stay in English", () => {
+  it("translates only the glossary's words; the explanation stays English and the button still works, without console errors", async () => {
+    const consoleError = vi.spyOn(console, "error");
+    const onCreate = vi.fn();
+    open(
+      `<h1>Projects</h1>
+       <p>This explanation is not in the glossary.</p>
+       <button>Create project</button>`,
+    );
+    page.querySelector("button")!.addEventListener("click", onCreate);
+    await settle();
+
+    expect(page.querySelector("h1")!.textContent).toBe("项目");
+    expect(page.querySelector("p")!.textContent).toBe(
+      "This explanation is not in the glossary.",
+    );
+    page.querySelector("button")!.click();
+    expect(onCreate).toHaveBeenCalledTimes(1);
+    expect(consoleError).not.toHaveBeenCalled();
+  });
+});

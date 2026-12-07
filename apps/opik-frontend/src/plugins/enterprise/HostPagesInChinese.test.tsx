@@ -4,9 +4,18 @@ import {
   fireEvent,
   renderHook,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  MockInstance,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import useAppStore from "@/store/AppStore";
 import usePluginsStore from "@/store/PluginsStore";
@@ -105,6 +114,15 @@ describe("EN-06 AC-2: buttons and column headers on Opik's own pages are Chinese
   });
 });
 
+/**
+ * What the page logged as errors. React's "not wrapped in act(...)" warning is left out: Opik's own Logs page logs it
+ * in this test environment in English too (its queries settle outside act), and a browser never shows it.
+ */
+const errorsLogged = (consoleError: MockInstance<typeof console.error>) =>
+  consoleError.mock.calls.filter(
+    ([message]) => !String(message).includes("not wrapped in act(...)"),
+  );
+
 /** Switches the language from the avatar menu in Opik's top bar. */
 const switchLanguage = async (menuLabel: string, item: RegExp) => {
   fireEvent.keyDown(screen.getByRole("button", { name: menuLabel }), {
@@ -135,6 +153,48 @@ describe("EN-06 AC-3: switching to English brings the original words back", () =
     expect(
       await screen.findByRole("heading", { level: 1, name: "项目" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "新建项目" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "新建项目" }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("EN-06 AC-4: words missing from the glossary stay in English", () => {
+  it("王磊's Logs page in Chinese keeps Traces and Spans in English, still switches between them, and logs no error", async () => {
+    const consoleError = vi.spyOn(console, "error");
+    await openInBrowser(`/${RD}/projects/${SUPPORT_AGENT.id}/logs`);
+
+    await screen.findByRole("heading", { level: 1, name: "日志" });
+    expect(
+      await screen.findByRole("radio", { name: "会话" }),
+    ).toBeInTheDocument();
+    const spans = screen.getByRole("radio", { name: "Spans" });
+    expect(screen.getByRole("radio", { name: "Traces" })).toBeInTheDocument();
+
+    fireEvent.click(spans);
+
+    await waitFor(() =>
+      expect(screen.getByRole("radio", { name: "Spans" })).toHaveAttribute(
+        "data-state",
+        "on",
+      ),
+    );
+    expect(errorsLogged(consoleError)).toEqual([]);
+  });
+
+  it("王磊's Projects page in Chinese still searches by name, and logs no error", async () => {
+    const consoleError = vi.spyOn(console, "error");
+    await openInBrowser(`/${RD}/projects`);
+
+    fireEvent.change(await screen.findByPlaceholderText("按名称搜索"), {
+      target: { value: "support" },
+    });
+
+    await waitFor(() =>
+      expect(new URLSearchParams(window.location.search).get("search")).toBe(
+        "support",
+      ),
+    );
+    expect(errorsLogged(consoleError)).toEqual([]);
   });
 });
