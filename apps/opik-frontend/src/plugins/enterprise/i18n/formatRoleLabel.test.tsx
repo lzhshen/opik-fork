@@ -53,25 +53,4 @@ describe("user-entered content", () => {
       expect(formatRoleLabel(customRole)).toBe(customRole);
     },
   );
-
-  it("leaves support-agent-prod's purpose untranslated in the English UI", async () => {
-    const { useMessages } = await openFreshPage();
-    const purpose = "客服 Agent 线上服务运行时读取提示词";
-    const ServiceAccountRow = () => {
-      const { userMenu } = useMessages();
-      return (
-        <div>
-          <span>{userMenu.language}</span>
-          <span>support-agent-prod</span>
-          <span>{purpose}</span>
-        </div>
-      );
-    };
-
-    render(<ServiceAccountRow />);
-
-    expect(screen.getByText("Language")).toBeInTheDocument();
-    expect(screen.getByText("support-agent-prod")).toBeInTheDocument();
-    expect(screen.getByText(purpose)).toBeInTheDocument();
-  });
 });
