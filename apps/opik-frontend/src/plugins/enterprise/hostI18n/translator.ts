@@ -11,6 +11,19 @@ type Shown = { original: string; shown: string };
 
 const TRANSLATED_ATTRIBUTE = "placeholder";
 
+/**
+ * Where Opik shows people's data rather than its own words (rule 8: what people enter is never translated): table
+ * data cells (project names, trace inputs and outputs…), text being edited, and code.
+ */
+const USER_DATA =
+  'tbody td, textarea, [contenteditable]:not([contenteditable="false"]), code, pre, script, style';
+
+const isUserData = (node: Node): boolean => {
+  const element =
+    node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement;
+  return Boolean(element?.closest(USER_DATA));
+};
+
 const lookup = (text: string): string | undefined => {
   const key = text.trim();
   if (!key || !Object.hasOwn(glossary, key)) return undefined;
@@ -31,7 +44,7 @@ export const installHostTranslator = (
   const placeholders = new WeakMap<Element, Shown>();
 
   /** The text to show now, given what is shown and what was shown before; records it for the way back. */
-  const follow = <K extends object>(
+  const follow = <K extends Node>(
     shownBy: WeakMap<K, Shown>,
     owner: K,
     current: string,
@@ -39,7 +52,9 @@ export const installHostTranslator = (
     const known = shownBy.get(owner);
     const original =
       known && known.shown === current ? known.original : current;
-    const wanted = (locale === "zh" && lookup(original)) || original;
+    const translated =
+      locale === "zh" && !isUserData(owner) ? lookup(original) : undefined;
+    const wanted = translated ?? original;
     if (wanted === original) shownBy.delete(owner);
     else shownBy.set(owner, { original, shown: wanted });
     return wanted;

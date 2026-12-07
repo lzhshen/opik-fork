@@ -96,3 +96,61 @@ describe("EN-06 AC-4: words missing from the glossary stay in English", () => {
     expect(consoleError).not.toHaveBeenCalled();
   });
 });
+
+describe("EN-06 AC-5: people's data is never translated", () => {
+  it.each([
+    [
+      "a sentence that merely contains a glossary word",
+      "<p>Projects 怎么建</p>",
+      "p",
+      "Projects 怎么建",
+    ],
+    [
+      "a sentence starting with a glossary phrase",
+      "<p>Create project for support-agent</p>",
+      "p",
+      "Create project for support-agent",
+    ],
+    [
+      "a table data cell",
+      "<table><tbody><tr><td>Projects</td></tr></tbody></table>",
+      "td",
+      "Projects",
+    ],
+    [
+      "text inside a table data cell's markup",
+      "<table><tbody><tr><td><span>Logs</span></td></tr></tbody></table>",
+      "span",
+      "Logs",
+    ],
+    ["a text area", "<textarea>Logs</textarea>", "textarea", "Logs"],
+    [
+      "an editable region",
+      '<div contenteditable="true">Projects</div>',
+      "div",
+      "Projects",
+    ],
+    ["code", "<code>Projects</code>", "code", "Projects"],
+    ["preformatted text", "<pre>Logs</pre>", "pre", "Logs"],
+  ])(
+    "keeps %s as it is, on the page and when rendered later",
+    async (_, html, selector, data) => {
+      open(html);
+      page.insertAdjacentHTML("beforeend", html);
+      await settle();
+
+      expect(
+        [...page.querySelectorAll(selector)].map((each) => each.textContent),
+      ).toEqual([data, data]);
+    },
+  );
+
+  it("keeps what is typed in a search box, even a glossary word", async () => {
+    open('<input value="Projects" placeholder="Search by name" />');
+    await settle();
+    const input = page.querySelector("input")!;
+
+    expect(input.placeholder).toBe("按名称搜索");
+    expect(input.value).toBe("Projects");
+  });
+});
