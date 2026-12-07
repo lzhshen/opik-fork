@@ -1,0 +1,40 @@
+package com.opik.enterprise.identity.south.adapter;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import org.apache.ibatis.annotations.Insert;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
+
+@Mapper
+interface UserMapper {
+
+    @Select("SELECT account, display_name, department, platform_role, status FROM identity_user "
+            + "WHERE account = #{account}")
+    Optional<UserRow> findByAccount(@Param("account") String account);
+
+    @Select("SELECT u.account, u.display_name, u.department, u.platform_role, u.status FROM identity_user u "
+            + "JOIN identity_session s ON s.account = u.account WHERE s.id = #{sessionId}")
+    Optional<UserRow> findBySessionId(@Param("sessionId") String sessionId);
+
+    @Select("SELECT id, expires_at FROM identity_session WHERE account = #{account}")
+    List<SessionRow> findSessions(@Param("account") String account);
+
+    @Insert("INSERT INTO identity_user (account, display_name, department, platform_role, status, created_at) "
+            + "VALUES (#{account}, #{displayName}, #{department}, #{platformRole}, #{status}, NOW(3)) "
+            + "ON DUPLICATE KEY UPDATE display_name = VALUES(display_name), department = VALUES(department), "
+            + "platform_role = VALUES(platform_role), status = VALUES(status)")
+    void upsertUser(UserRow user);
+
+    @Insert("INSERT IGNORE INTO identity_session (id, account, expires_at) VALUES (#{id}, #{account}, #{expiresAt})")
+    void insertSession(@Param("id") String id, @Param("account") String account,
+            @Param("expiresAt") Instant expiresAt);
+
+    record UserRow(String account, String displayName, String department, String platformRole, String status) {
+    }
+
+    record SessionRow(String id, Instant expiresAt) {
+    }
+}
