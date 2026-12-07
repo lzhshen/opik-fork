@@ -122,6 +122,11 @@ const AdminOverviewPage: React.FC = () => {
         <NumberCard
           label={messages.workspacesCard}
           value={workspaces?.activeCount}
+          note={
+            workspaces && workspaces.archivedCount > 0
+              ? count(messages.archivedWorkspaces, workspaces.archivedCount)
+              : ""
+          }
         />
         <NumberCard
           label={messages.usersCard}
