@@ -173,6 +173,26 @@ export const searchAdmissibleEmployees = async (
   return response.ok ? ((await response.json()) as Employee[]) : "unavailable";
 };
 
+/** Someone found in the employee directory, marked as platform admin and as never signed in. */
+export type DirectoryEmployee = Employee & {
+  platformAdmin: boolean;
+  neverSignedIn: boolean;
+};
+
+/**
+ * Everyone in the employee directory matching a name, account or department, platform admins included and marked;
+ * "unavailable" when the directory cannot be reached.
+ */
+export const searchEmployees = async (
+  keyword: string,
+): Promise<DirectoryEmployee[] | "unavailable"> => {
+  const query = new URLSearchParams({ q: keyword });
+  const response = await send(`/enterprise-api/directory/employees?${query}`);
+  return response.ok
+    ? ((await response.json()) as DirectoryEmployee[])
+    : "unavailable";
+};
+
 /** One row of a workspace's member list; name and department are null when nothing is known about the person. */
 export type WorkspaceMember = {
   account: string;
@@ -217,4 +237,83 @@ export const fetchWorkspaceOverview = async (
     `/enterprise-api/workspaces/${encodeURIComponent(workspaceName)}/summary`,
   );
   return response.ok ? ((await response.json()) as WorkspaceOverview) : null;
+};
+
+export type AddMembersRefusal =
+  | "already-a-member"
+  | "not-admissible"
+  | "directory-unavailable"
+  | "failed";
+
+export type AddMembersOutcome =
+  | { added: WorkspaceMember[] }
+  | { refused: AddMembersRefusal };
+
+const ADD_MEMBERS_REFUSALS: Record<string, AddMembersRefusal> = {
+  ALREADY_A_MEMBER: "already-a-member",
+  NOT_ADMISSIBLE: "not-admissible",
+  DIRECTORY_UNAVAILABLE: "directory-unavailable",
+};
+
+/** Puts these accounts into the workspace, all with the role `roleId`; any refusal adds nobody. */
+export const addWorkspaceMembers = async (
+  workspaceName: string,
+  accounts: string[],
+  roleId: string,
+): Promise<AddMembersOutcome> => {
+  const response = await send(
+    `/enterprise-api/workspaces/${encodeURIComponent(workspaceName)}/members`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ accounts, roleId }),
+    },
+  );
+  if (response.ok) {
+    return { added: (await response.json()) as WorkspaceMember[] };
+  }
+  const error = (await response.json().catch(() => null)) as {
+    code?: string;
+  } | null;
+  return { refused: ADD_MEMBERS_REFUSALS[error?.code ?? ""] ?? "failed" };
+};
+
+export type AssignManagerRefusal =
+  | "not-admissible"
+  | "already-manager"
+  | "workspace-archived"
+  | "directory-unavailable"
+  | "failed";
+
+export type AssignManagerOutcome =
+  | { appointed: WorkspaceSummary }
+  | { refused: AssignManagerRefusal };
+
+const ASSIGN_MANAGER_REFUSALS: Record<string, AssignManagerRefusal> = {
+  MANAGER_NOT_ADMISSIBLE: "not-admissible",
+  ALREADY_MANAGER: "already-manager",
+  WORKSPACE_ARCHIVED: "workspace-archived",
+  DIRECTORY_UNAVAILABLE: "directory-unavailable",
+};
+
+/** Appoints a manager of the workspace (platform admins only): a non-member joins as Manage, a member is changed to it. */
+export const assignManager = async (
+  workspaceName: string,
+  account: string,
+): Promise<AssignManagerOutcome> => {
+  const response = await send(
+    `/enterprise-api/workspaces/${encodeURIComponent(workspaceName)}/managers`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ account }),
+    },
+  );
+  if (response.ok) {
+    return { appointed: (await response.json()) as WorkspaceSummary };
+  }
+  const error = (await response.json().catch(() => null)) as {
+    code?: string;
+  } | null;
+  return { refused: ASSIGN_MANAGER_REFUSALS[error?.code ?? ""] ?? "failed" };
 };

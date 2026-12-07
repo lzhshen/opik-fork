@@ -1,3 +1,4 @@
+import { lazy } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   createBrowserHistory,
@@ -15,42 +16,60 @@ import { QueryParamProvider } from "use-query-params";
 import { WindowHistoryAdapter } from "use-query-params/adapters/window";
 
 import api from "@/api/api";
-import { PermissionsProvider } from "@/contexts/PermissionsContext";
 import { FeatureTogglesProvider } from "@/contexts/feature-toggles-provider";
 import useAppStore from "@/store/AppStore";
 import usePluginsStore from "@/store/PluginsStore";
-import { DEFAULT_PERMISSIONS } from "@/types/permissions";
 import { Toaster } from "@/ui/toaster";
 import { TooltipProvider } from "@/ui/tooltip";
+import PermissionsGuard from "@/v2/layout/PermissionsGuard/PermissionsGuard";
 import SideBar from "@/v2/layout/SideBar/SideBar";
 import TopBar from "@/v2/layout/TopBar/TopBar";
+import AnnotationQueuePage from "@/v2/pages/AnnotationQueuePage/AnnotationQueuePage";
+import AnnotationQueuesPage from "@/v2/pages/AnnotationQueuesPage/AnnotationQueuesPage";
+import ConfigurationPage from "@/v2/pages/ConfigurationPage/ConfigurationPage";
+import DatasetsPage from "@/v2/pages/DatasetsPage/DatasetsPage";
 import HomePage from "@/v2/pages/HomePage/HomePage";
 import ProjectHomePage from "@/v2/pages/ProjectHomePage/ProjectHomePage";
 import ProjectPage from "@/v2/pages/ProjectPage/ProjectPage";
 import ProjectsPage from "@/v2/pages/ProjectsPage/ProjectsPage";
 import PromptsPage from "@/v2/pages/PromptsPage/PromptsPage";
 import manifest from "../manifest";
+import PermissionsProvider from "../PermissionsProvider";
 import SidebarWorkspaceSelector from "../SidebarWorkspaceSelector";
 import UserMenu from "../UserMenu";
 import WorkspacePreloader from "../WorkspacePreloader";
 
-export type OpikRequest = { url: string; workspace: string | undefined };
+export type OpikRequest = {
+  url: string;
+  workspace: string | undefined;
+  method?: string;
+  data?: unknown;
+};
 
 /**
  * Opik's backend at its HTTP transport: every request through Opik's axios instance is recorded with the workspace
- * it was sent for and answered with `answer()`: for 200, what `bodyForOrTotals(url)` gives (when a function) or an
+ * it was sent for (with its method and body) and answered with `answer()`: for 200, what `bodyForOrTotals(url, request)` gives (when a function) or an
  * empty page whose `total` is `bodyForOrTotals[workspace]` when given (e.g. a workspace's number of projects).
  * Returns the restore function.
  */
 export const fakeOpikBackend = (
   requests: OpikRequest[],
   answer: () => number = () => 200,
-  bodyForOrTotals: ((url: string) => unknown) | Record<string, number> = {},
+  bodyForOrTotals:
+    | ((url: string, request: OpikRequest) => unknown)
+    | Record<string, number> = {},
 ) => {
   const original = api.defaults.adapter;
   const adapter: AxiosAdapter = async (config: InternalAxiosRequestConfig) => {
     const workspace = config.headers?.["Comet-Workspace"] as string | undefined;
-    requests.push({ url: String(config.url), workspace });
+    const request: OpikRequest = {
+      url: String(config.url),
+      workspace,
+      method: config.method,
+      data:
+        typeof config.data === "string" ? JSON.parse(config.data) : config.data,
+    };
+    requests.push(request);
     const status = answer();
     const emptyPage = {
       content: [],
@@ -65,7 +84,7 @@ export const fakeOpikBackend = (
       data:
         status === 200
           ? typeof bodyForOrTotals === "function"
-            ? (bodyForOrTotals(String(config.url)) ?? emptyPage)
+            ? (bodyForOrTotals(request.url, request) ?? emptyPage)
             : emptyPage
           : { code: status, message: "Not authenticated" },
       status,
@@ -90,17 +109,43 @@ export const fakeOpikBackend = (
   };
 };
 
+// The host's WorkspaceGuard: whatever PermissionsProvider the plugins registered, around Opik's PermissionsGuard.
+const WorkspaceGuardLayout = () => {
+  const PluginPermissionsProvider = usePluginsStore(
+    (state) => state.PermissionsProvider,
+  );
+  const layout = (
+    <FeatureTogglesProvider>
+      <SideBar expanded canToggle={false} onToggle={() => {}} />
+      <TopBar />
+      <Outlet />
+    </FeatureTogglesProvider>
+  );
+  return (
+    <WorkspacePreloader>
+      {PluginPermissionsProvider && (
+        <PluginPermissionsProvider>
+          <PermissionsGuard>{layout}</PermissionsGuard>
+        </PluginPermissionsProvider>
+      )}
+    </WorkspacePreloader>
+  );
+};
+
 /**
- * Opens `path` in the browser the way Opik's router does: the enterprise WorkspacePreloader around Opik's real side
- * bar (with the plugin's sidebar section and workspace switcher, as the host collects them), top bar and pages under
- * the workspace guard, Opik's Projects page and project routes plus every route the plugin manifest registers, and
- * Opik's toaster beside the router as in `v2/App.tsx`.
+ * Opens `path` in the browser the way Opik's router does: the enterprise WorkspacePreloader around the plugin's
+ * PermissionsProvider and Opik's PermissionsGuard (as `WorkspaceGuard.tsx` nests them), then Opik's real side bar
+ * (with the plugin's sidebar section and workspace switcher, as the host collects them), top bar and pages under the
+ * workspace guard: Opik's Projects page and project routes (prompts, datasets, annotation queues), its workspace
+ * Configuration page and annotator's view, plus every route the plugin manifest registers, and Opik's toaster beside
+ * the router as in `v2/App.tsx`.
  */
 export const openInBrowser = async (path: string) => {
   window.history.replaceState(null, "", path);
   usePluginsStore.setState({
     UserMenu,
     SidebarWorkspaceSelector,
+    PermissionsProvider,
     sidebarSections: manifest.sidebar ? [manifest.sidebar] : [],
   });
 
@@ -108,15 +153,7 @@ export const openInBrowser = async (path: string) => {
   const workspaceGuard = createRoute({
     id: "workspaceGuard",
     getParentRoute: () => rootRoute,
-    component: () => (
-      <WorkspacePreloader>
-        <FeatureTogglesProvider>
-          <SideBar expanded canToggle={false} onToggle={() => {}} />
-          <TopBar />
-          <Outlet />
-        </FeatureTogglesProvider>
-      </WorkspacePreloader>
-    ),
+    component: WorkspaceGuardLayout,
   });
   // Opik's `/` under the guard and its home page, as in `v2/router.tsx`: they redirect into the active workspace's
   // Projects tab, so they must never be mounted while the person is being put where they belong.
@@ -162,14 +199,55 @@ export const openInBrowser = async (path: string) => {
     path: "/prompts",
     component: PromptsPage,
   });
+  const datasetsRoute = createRoute({
+    getParentRoute: () => projectRoute,
+    path: "/datasets",
+    component: DatasetsPage,
+  });
+  const annotationQueuesRoute = createRoute({
+    getParentRoute: () => projectRoute,
+    path: "/annotation-queues",
+  });
+  const annotationQueuesListRoute = createRoute({
+    getParentRoute: () => annotationQueuesRoute,
+    path: "/",
+    component: AnnotationQueuesPage,
+  });
+  const annotationQueueRoute = createRoute({
+    getParentRoute: () => annotationQueuesRoute,
+    path: "/$annotationQueueId",
+    component: AnnotationQueuePage,
+    staticData: { param: "annotationQueueId" },
+  });
+  const configurationRoute = createRoute({
+    getParentRoute: () => workspaceGuard,
+    path: "/$workspaceName/configuration",
+    component: ConfigurationPage,
+  });
+  // Opik's annotator's view (`/$workspaceName/sme`), lazily loaded as in `v2/router.tsx`.
+  const smeRoute = createRoute({
+    getParentRoute: () => workspaceGuard,
+    path: "/$workspaceName/sme",
+    component: lazy(() => import("@/v2/pages/SMEFlowPage/SMEFlowPage")),
+  });
   const router = createRouter({
     routeTree: rootRoute.addChildren([
       workspaceGuard.addChildren([
         baseRoute,
         homeRoute,
+        configurationRoute,
+        smeRoute,
         projectsRoute.addChildren([
           projectsListRoute,
-          projectRoute.addChildren([projectHomeRoute, promptsRoute]),
+          projectRoute.addChildren([
+            projectHomeRoute,
+            promptsRoute,
+            datasetsRoute,
+            annotationQueuesRoute.addChildren([
+              annotationQueuesListRoute,
+              annotationQueueRoute,
+            ]),
+          ]),
         ]),
         ...(manifest.routes?.({ workspaceGuard }) ?? []),
       ]),
@@ -189,9 +267,7 @@ export const openInBrowser = async (path: string) => {
       <QueryClientProvider client={queryClient}>
         <QueryParamProvider adapter={WindowHistoryAdapter}>
           <TooltipProvider>
-            <PermissionsProvider value={DEFAULT_PERMISSIONS}>
-              <RouterProvider router={router} />
-            </PermissionsProvider>
+            <RouterProvider router={router} />
           </TooltipProvider>
           <Toaster />
         </QueryParamProvider>

@@ -39,7 +39,22 @@ class MyBatisWorkspaceRepository implements WorkspaceRepository {
         } catch (DuplicateKeyException e) {
             throw new WorkspaceNameTakenException(workspace.name().value(), e);
         }
-        workspace.members().forEach(member -> mapper.insertMember(workspace.id(), member.account(), member.roleId()));
+        insertMembers(workspace, workspace.members());
+    }
+
+    @Override
+    public void addMembers(Workspace workspace, List<Membership> added) {
+        insertMembers(workspace, added);
+    }
+
+    private void insertMembers(Workspace workspace, List<Membership> memberships) {
+        memberships.forEach(member -> mapper.insertMember(workspace.id(), member.account(), member.roleId(),
+                member.joinedAt()));
+    }
+
+    @Override
+    public void saveMember(String workspaceId, Membership member) {
+        mapper.upsertMember(workspaceId, member.account(), member.roleId(), member.joinedAt());
     }
 
     @Override

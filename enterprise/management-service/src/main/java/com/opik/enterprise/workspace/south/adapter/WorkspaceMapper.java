@@ -37,10 +37,17 @@ interface WorkspaceMapper {
     @Insert("INSERT INTO workspace (id, name, status, created_at) VALUES (#{id}, #{name}, #{status}, #{createdAt})")
     void insertWorkspace(WorkspaceRow workspace);
 
-    @Insert("INSERT INTO workspace_member (workspace_id, account, role_id)"
-            + " VALUES (#{workspaceId}, #{account}, #{roleId})")
+    @Insert("INSERT INTO workspace_member (workspace_id, account, role_id, joined_at)"
+            + " VALUES (#{workspaceId}, #{account}, #{roleId}, #{joinedAt})")
     void insertMember(@Param("workspaceId") String workspaceId, @Param("account") String account,
-            @Param("roleId") String roleId);
+            @Param("roleId") String roleId, @Param("joinedAt") Instant joinedAt);
+
+    /** A new member joins at {@code joinedAt}; an existing one only has the role changed. */
+    @Insert("INSERT INTO workspace_member (workspace_id, account, role_id, joined_at)"
+            + " VALUES (#{workspaceId}, #{account}, #{roleId}, #{joinedAt})"
+            + " ON DUPLICATE KEY UPDATE role_id = VALUES(role_id)")
+    void upsertMember(@Param("workspaceId") String workspaceId, @Param("account") String account,
+            @Param("roleId") String roleId, @Param("joinedAt") Instant joinedAt);
 
     record WorkspaceRow(String id, String name, String status, Instant createdAt) {
     }

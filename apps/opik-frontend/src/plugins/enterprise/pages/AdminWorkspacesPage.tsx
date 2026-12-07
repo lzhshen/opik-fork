@@ -13,6 +13,7 @@ import {
 } from "@/ui/table";
 import { WorkspaceSummary, fetchWorkspaces } from "../api";
 import { useMessages } from "../i18n";
+import AppointManagerDialog from "./AppointManagerDialog";
 import CreateWorkspaceDialog from "./CreateWorkspaceDialog";
 import StandalonePage from "./StandalonePage";
 
@@ -52,9 +53,10 @@ const ProjectCount: React.FC<{ workspace: WorkspaceSummary }> = ({
   return <>{usable && data !== undefined ? data : NOT_AVAILABLE}</>;
 };
 
-const WorkspaceRow: React.FC<{ workspace: WorkspaceSummary }> = ({
-  workspace,
-}) => {
+const WorkspaceRow: React.FC<{
+  workspace: WorkspaceSummary;
+  onAppointManager: (workspace: string) => void;
+}> = ({ workspace, onAppointManager }) => {
   const { workspaces } = useMessages();
   return (
     <TableRow>
@@ -83,18 +85,31 @@ const WorkspaceRow: React.FC<{ workspace: WorkspaceSummary }> = ({
       <TableCell className="text-muted-slate">
         {formatDate(workspace.createdAt)}
       </TableCell>
+      <TableCell className="text-right">
+        {workspace.status === "ACTIVE" && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => onAppointManager(workspace.name)}
+          >
+            {workspaces.appointManager}
+          </Button>
+        )}
+      </TableCell>
     </TableRow>
   );
 };
 
 /**
  * The admin console's workspace page (prototype `aWorkspaces()`, US-WS-01): every workspace with its managers,
- * members, projects, service accounts and creation date, archived ones last. Platform admins only: anyone else
+ * members, projects, service accounts and creation date, archived ones last; an unarchived one can be given a manager
+ * (US-WS-02). Platform admins only: anyone else
  * opening it is sent back by the WorkspacePreloader before it is rendered.
  */
 const AdminWorkspacesPage: React.FC = () => {
   const { adminConsole, workspaces } = useMessages();
   const [creating, setCreating] = useState(false);
+  const [appointingIn, setAppointingIn] = useState<string | null>(null);
   const { data, isPending } = useQuery({
     queryKey: WORKSPACES_QUERY_KEY,
     queryFn: fetchWorkspaces,
@@ -139,11 +154,16 @@ const AdminWorkspacesPage: React.FC = () => {
                   <TableHead>{workspaces.projects}</TableHead>
                   <TableHead>{workspaces.serviceAccounts}</TableHead>
                   <TableHead>{workspaces.created}</TableHead>
+                  <TableHead />
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {data.map((workspace) => (
-                  <WorkspaceRow key={workspace.name} workspace={workspace} />
+                  <WorkspaceRow
+                    key={workspace.name}
+                    workspace={workspace}
+                    onAppointManager={setAppointingIn}
+                  />
                 ))}
               </TableBody>
             </Table>
@@ -153,6 +173,11 @@ const AdminWorkspacesPage: React.FC = () => {
       <CreateWorkspaceDialog
         open={creating}
         onOpenChange={setCreating}
+        listQueryKey={WORKSPACES_QUERY_KEY}
+      />
+      <AppointManagerDialog
+        workspace={appointingIn}
+        onClose={() => setAppointingIn(null)}
         listQueryKey={WORKSPACES_QUERY_KEY}
       />
     </StandalonePage>

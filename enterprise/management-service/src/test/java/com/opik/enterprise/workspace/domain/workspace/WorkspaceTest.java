@@ -4,10 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
-/** US-WS-01: creating a workspace, with or without a first manager (rule 2). */
+/** US-WS-01: creating a workspace, with or without a first manager; US-WS-02: appointing a manager (rule 2); US-MEM-02: adding members (rule 3). */
 class WorkspaceTest {
 
     private static final Instant NOW = Instant.parse("2026-12-07T08:00:00Z");
@@ -49,5 +50,139 @@ class WorkspaceTest {
     @Test
     void anEmployeeWhoIsNotAPlatformAdminIsAdmissible() {
         assertThat(new Candidate("zhao.min", true, false).admissible()).isTrue();
+    }
+
+    private static final Instant ADDED_AT = Instant.parse("2026-12-07T09:30:00Z");
+
+    private static Workspace rdAgentPlatform(WorkspaceStatus status) {
+        return Workspace.of("id-rd", WorkspaceName.of("rd-agent-platform"), status,
+                Instant.parse("2026-11-03T09:00:00Z"), List.of(
+                        new Membership("li.na", "manage", Instant.parse("2026-11-03T09:00:00Z")),
+                        new Membership("wang.lei", "write", Instant.parse("2026-11-05T10:30:00Z")),
+                        new Membership("liu.yang", "read", Instant.parse("2026-11-12T14:00:00Z"))));
+    }
+
+    @Test
+    void usMem02Ac1AnEmployeeJoinsWithTheChosenRoleFromNow() {
+        Workspace rd = rdAgentPlatform(WorkspaceStatus.ACTIVE);
+
+        List<Membership> added = rd.addMembers(List.of(new Candidate("gao.peng", true, false)), "write", ADDED_AT);
+
+        assertThat(added).containsExactly(new Membership("gao.peng", "write", ADDED_AT));
+        assertThat(rd.members()).hasSize(4).endsWith(new Membership("gao.peng", "write", ADDED_AT));
+        assertThat(rd.roleOf("gao.peng")).contains("write");
+    }
+
+    @Test
+    void usMem02Ac2SeveralPeopleJoinTogetherSharingOneRole() {
+        Workspace rd = rdAgentPlatform(WorkspaceStatus.ACTIVE);
+
+        List<Membership> added = rd.addMembers(List.of(new Candidate("he.fang", true, false),
+                new Candidate("xu.li", true, false), new Candidate("he.fang", true, false)), "annotate", ADDED_AT);
+
+        assertThat(added).containsExactly(new Membership("he.fang", "annotate", ADDED_AT),
+                new Membership("xu.li", "annotate", ADDED_AT));
+        assertThat(rd.roleOf("he.fang")).contains("annotate");
+        assertThat(rd.roleOf("xu.li")).contains("annotate");
+        assertThat(rd.members()).hasSize(5);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest(name = "AC-4: a batch with {0} is refused as a whole")
+    @org.junit.jupiter.params.provider.CsvSource({
+            "wang.lei,  true,  false, MemberAlreadyInWorkspaceException",
+            "zhang.wei, true,  true,  CandidateNotAdmissibleException",
+            "ghost,     false, false, CandidateNotAdmissibleException"})
+    void usMem02Ac4ABatchWithAMemberAPlatformAdminOrANonEmployeeIsRefusedAsAWhole(String account, boolean employee,
+            boolean platformAdmin, String refusal) {
+        Workspace rd = rdAgentPlatform(WorkspaceStatus.ACTIVE);
+        List<Membership> before = rd.members();
+
+        assertThatThrownBy(() -> rd.addMembers(List.of(new Candidate("gao.peng", true, false),
+                new Candidate(account, employee, platformAdmin)), "write", ADDED_AT))
+                .satisfies(thrown -> assertThat(thrown.getClass().getSimpleName()).isEqualTo(refusal));
+        assertThat(rd.members()).isEqualTo(before);
+        assertThat(rd.roleOf("gao.peng")).isEmpty();
+    }
+
+    @Test
+    void usMem02Ac6NobodyToAddIsRefused() {
+        Workspace rd = rdAgentPlatform(WorkspaceStatus.ACTIVE);
+
+        assertThatThrownBy(() -> rd.addMembers(List.of(), "write", ADDED_AT))
+                .isInstanceOf(NoOneToAddException.class);
+        assertThat(rd.members()).hasSize(3);
+    }
+
+    @Test
+    void usMem02NobodyCanBeAddedToAnArchivedWorkspace() {
+        Workspace rd = rdAgentPlatform(WorkspaceStatus.ARCHIVED);
+
+        assertThatThrownBy(() -> rd.addMembers(List.of(new Candidate("gao.peng", true, false)), "write", ADDED_AT))
+                .isInstanceOf(WorkspaceArchivedException.class);
+        assertThat(rd.members()).hasSize(3);
+    }
+
+    private static final Instant JOINED = Instant.parse("2026-11-03T09:00:00Z");
+
+    @Test
+    void wsAppointAc1SomeoneWhoIsNotAMemberJoinsAsManage() {
+        Workspace searchTeam = Workspace.create("id-2", WorkspaceName.of("rd-search-team"), Optional.empty(), JOINED);
+
+        Workspace appointed = searchTeam.assignManager(new Candidate("gao.peng", true, false), NOW);
+
+        assertThat(appointed.managers()).containsExactly("gao.peng");
+        assertThat(appointed.members()).containsExactly(new Membership("gao.peng", "manage", NOW));
+        assertThat(searchTeam.members()).isEmpty();
+    }
+
+    @Test
+    void wsAppointAc2AMemberWithAnotherRoleIsChangedToManageAndKeepsWhenSheJoined() {
+        Workspace appointed = agentPlatform().assignManager(new Candidate("wang.lei", true, false), NOW);
+
+        assertThat(appointed.managers()).containsExactly("li.na", "wang.lei");
+        assertThat(appointed.members()).containsExactly(
+                new Membership("li.na", "manage", JOINED),
+                new Membership("wang.lei", "manage", JOINED),
+                new Membership("liu.yang", "read", JOINED));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest(name = "AC-4: {0} cannot be appointed manager")
+    @org.junit.jupiter.params.provider.CsvSource({
+            "zhang.wei, true,  true",
+            "ghost,     false, false"})
+    void wsAppointAc4APlatformAdminOrSomeoneOutsideTheDirectoryCannotBeAppointed(String account, boolean employee,
+            boolean platformAdmin) {
+        Workspace agentPlatform = agentPlatform();
+
+        assertThatThrownBy(() -> agentPlatform.assignManager(new Candidate(account, employee, platformAdmin), NOW))
+                .isInstanceOf(CandidateNotAdmissibleException.class);
+        assertThat(agentPlatform.managers()).containsExactly("li.na");
+    }
+
+    @Test
+    void wsAppointAc4SomeoneWhoIsAlreadyAManagerCannotBeAppointedAgain() {
+        Workspace agentPlatform = agentPlatform();
+
+        assertThatThrownBy(() -> agentPlatform.assignManager(new Candidate("li.na", true, false), NOW))
+                .isInstanceOf(AlreadyManagerException.class);
+        assertThat(agentPlatform.members()).hasSize(3);
+    }
+
+    @Test
+    void wsAppointNoManagerCanBeAppointedInAnArchivedWorkspace() {
+        Workspace archived = Workspace.of("id-1", WorkspaceName.of("rd-agent-platform"), WorkspaceStatus.ARCHIVED,
+                JOINED, agentPlatform().members());
+
+        assertThatThrownBy(() -> archived.assignManager(new Candidate("gao.peng", true, false), NOW))
+                .isInstanceOf(WorkspaceArchivedException.class);
+        assertThat(archived.managers()).containsExactly("li.na");
+    }
+
+    /** rd-agent-platform as fixtures.md has it: 李娜 Manage, 王磊 Write, 刘洋 Read. */
+    private static Workspace agentPlatform() {
+        return Workspace.of("id-1", WorkspaceName.of("rd-agent-platform"), WorkspaceStatus.ACTIVE, JOINED, List.of(
+                new Membership("li.na", "manage", JOINED),
+                new Membership("wang.lei", "write", JOINED),
+                new Membership("liu.yang", "read", JOINED)));
     }
 }
