@@ -1,0 +1,28 @@
+package com.opik.enterprise.workspace.south.adapter;
+
+import com.opik.enterprise.workspace.domain.workspace.Membership;
+import com.opik.enterprise.workspace.domain.workspace.Workspace;
+import com.opik.enterprise.workspace.domain.workspace.WorkspaceName;
+import com.opik.enterprise.workspace.domain.workspace.WorkspaceStatus;
+import com.opik.enterprise.workspace.south.port.WorkspaceRepository;
+import java.util.Optional;
+import org.springframework.stereotype.Repository;
+
+@Repository
+class MyBatisWorkspaceRepository implements WorkspaceRepository {
+
+    private final WorkspaceMapper mapper;
+
+    MyBatisWorkspaceRepository(WorkspaceMapper mapper) {
+        this.mapper = mapper;
+    }
+
+    @Override
+    public Optional<Workspace> findByName(String name) {
+        return mapper.findByName(name).map(row -> Workspace.of(row.id(), WorkspaceName.of(row.name()),
+                WorkspaceStatus.valueOf(row.status()),
+                mapper.findMembers(row.id()).stream()
+                        .map(member -> new Membership(member.account(), member.roleId()))
+                        .toList()));
+    }
+}

@@ -1,0 +1,57 @@
+package com.opik.enterprise.workspace.domain;
+
+import com.opik.enterprise.workspace.domain.role.PermissionSet;
+import com.opik.enterprise.workspace.domain.role.Role;
+import com.opik.enterprise.workspace.domain.workspace.Workspace;
+import com.opik.enterprise.workspace.south.port.RoleRepository;
+import java.util.Optional;
+
+/**
+ * The one place that answers "may this subject do this here" (rules.md §1). Every Opik callback is decided here, so
+ * pages and APIs never disagree.
+ */
+public final class AccessDecision {
+
+    private final RoleRepository roles;
+
+    public AccessDecision(RoleRepository roles) {
+        this.roles = roles;
+    }
+
+    public Decision decide(Subject subject, Requirement requirement, Optional<Workspace> workspace) {
+        if (!subject.isAuthenticated()) {
+            return Decision.unauthenticated();
+        }
+        if (requirement instanceof Requirement.Unrecognized) {
+            return Decision.forbidden("Unrecognised request");
+        }
+        Optional<PermissionSet> granted = workspace.flatMap(target -> permissionsOf(subject, target));
+        if (granted.isEmpty()) {
+            return Decision.forbidden("No access to this workspace");
+        }
+        if (requirement instanceof Requirement.Member) {
+            return Decision.allowed();
+        }
+        Requirement.Permissions needed = (Requirement.Permissions) requirement;
+        return granted.get().covers(needed.permissions())
+                ? Decision.allowed()
+                : Decision.forbidden("Missing permission");
+    }
+
+    /**
+     * What this subject may do in this workspace; empty when they have no access to it at all. A platform admin
+     * borrows Manage's permissions in every unarchived workspace without being a member; an archived workspace is
+     * closed to everyone.
+     */
+    public Optional<PermissionSet> permissionsOf(Subject subject, Workspace workspace) {
+        if (!workspace.isUsable()) {
+            return Optional.empty();
+        }
+        if (subject.countsAsManager()) {
+            return roles.findById(Role.MANAGE_ID).map(Role::permissions);
+        }
+        return workspace.roleOf(subject.account())
+                .flatMap(roles::findById)
+                .map(Role::permissions);
+    }
+}

@@ -20,3 +20,8 @@ management:
       base-path: /enterprise-api
       exposure:
         include: health
+
+enterprise:
+  identity:
+    # Q5: accounts that become platform admins at their first sign-in (comma separated).
+    initial-platform-admins: ${INITIAL_PLATFORM_ADMINS:}
