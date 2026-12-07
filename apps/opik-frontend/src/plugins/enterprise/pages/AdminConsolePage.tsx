@@ -5,6 +5,7 @@ import { useMessages } from "../i18n";
 import {
   ADMIN_OVERVIEW_PATH,
   ADMIN_SERVICE_ACCOUNTS_PATH,
+  ADMIN_SETTINGS_PATH,
   ADMIN_USERS_PATH,
   ADMIN_WORKSPACES_PATH,
 } from "../landing";
@@ -23,6 +24,7 @@ const AdminConsolePage: React.FC<{ children: React.ReactNode }> = ({
     { path: ADMIN_WORKSPACES_PATH, label: adminConsole.workspaces },
     { path: ADMIN_USERS_PATH, label: adminConsole.users },
     { path: ADMIN_SERVICE_ACCOUNTS_PATH, label: adminConsole.serviceAccounts },
+    { path: ADMIN_SETTINGS_PATH, label: adminConsole.settings },
   ];
 
   return (
