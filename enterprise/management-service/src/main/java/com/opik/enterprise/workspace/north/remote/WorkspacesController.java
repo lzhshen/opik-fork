@@ -5,8 +5,10 @@ import com.opik.enterprise.shared.PlatformAdminOnly;
 import com.opik.enterprise.workspace.domain.workspace.AlreadyManagerException;
 import com.opik.enterprise.workspace.domain.workspace.CandidateNotAdmissibleException;
 import com.opik.enterprise.workspace.domain.workspace.InvalidWorkspaceNameException;
+import com.opik.enterprise.workspace.domain.workspace.LastActiveWorkspaceException;
 import com.opik.enterprise.workspace.domain.workspace.NotAManagerException;
 import com.opik.enterprise.workspace.domain.workspace.WorkspaceArchivedException;
+import com.opik.enterprise.workspace.domain.workspace.WorkspaceNotArchivedException;
 import com.opik.enterprise.workspace.north.local.WorkspaceAppService;
 import com.opik.enterprise.workspace.north.local.WorkspaceNotFoundException;
 import com.opik.enterprise.workspace.pl.WorkspaceCounts;
@@ -32,7 +34,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * The admin console's workspaces: the list and creating one (US-WS-01), appointing a manager (US-WS-02), one
  * workspace's detail and revoking a manager (US-WS-03), the overview's numbers (US-ADM-01), and how many workspaces
- * people are in for the user list (US-USR-01). Platform admins only.
+ * people are in for the user list (US-USR-01), archiving and restoring (US-WS-04). Platform admins only.
  */
 @RestController
 @PlatformAdminOnly
@@ -94,6 +96,18 @@ class WorkspacesController {
         return workspaces.revokeManager(operator.account(), workspaceName, account);
     }
 
+    @PostMapping("/enterprise-api/workspaces/{workspaceName}/archive")
+    WorkspaceDetail archive(@RequestAttribute(Operator.REQUEST_ATTRIBUTE) Operator operator,
+            @PathVariable String workspaceName) {
+        return workspaces.archiveWorkspace(operator.account(), workspaceName);
+    }
+
+    @PostMapping("/enterprise-api/workspaces/{workspaceName}/restore")
+    WorkspaceDetail restore(@RequestAttribute(Operator.REQUEST_ATTRIBUTE) Operator operator,
+            @PathVariable String workspaceName) {
+        return workspaces.restoreWorkspace(operator.account(), workspaceName);
+    }
+
     @ExceptionHandler(InvalidWorkspaceNameException.class)
     ResponseEntity<ErrorResponse> invalidName() {
         return refuse(HttpStatus.BAD_REQUEST, "INVALID_WORKSPACE_NAME",
@@ -119,6 +133,16 @@ class WorkspacesController {
     @ExceptionHandler(WorkspaceArchivedException.class)
     ResponseEntity<ErrorResponse> workspaceArchived() {
         return refuse(HttpStatus.CONFLICT, "WORKSPACE_ARCHIVED", "The workspace is archived");
+    }
+
+    @ExceptionHandler(LastActiveWorkspaceException.class)
+    ResponseEntity<ErrorResponse> lastActiveWorkspace() {
+        return refuse(HttpStatus.CONFLICT, "LAST_ACTIVE_WORKSPACE", "At least one workspace must stay unarchived");
+    }
+
+    @ExceptionHandler(WorkspaceNotArchivedException.class)
+    ResponseEntity<ErrorResponse> workspaceNotArchived() {
+        return refuse(HttpStatus.CONFLICT, "WORKSPACE_NOT_ARCHIVED", "The workspace is not archived");
     }
 
     @ExceptionHandler(AlreadyManagerException.class)

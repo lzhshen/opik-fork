@@ -43,11 +43,21 @@ class MyBatisWorkspaceRepository implements WorkspaceRepository {
     public void add(Workspace workspace) {
         try {
             mapper.insertWorkspace(new WorkspaceMapper.WorkspaceRow(workspace.id(), workspace.name().value(),
-                    workspace.status().name(), workspace.createdAt()));
+                    workspace.status().name(), workspace.createdAt(), workspace.archivedAt().orElse(null)));
         } catch (DuplicateKeyException e) {
             throw new WorkspaceNameTakenException(workspace.name().value(), e);
         }
         insertMembers(workspace, workspace.members());
+    }
+
+    @Override
+    public void saveStatus(Workspace workspace) {
+        mapper.updateStatus(workspace.id(), workspace.status().name(), workspace.archivedAt().orElse(null));
+    }
+
+    @Override
+    public long countOtherUsable(String id) {
+        return mapper.countOtherActive(id);
     }
 
     @Override
@@ -94,7 +104,7 @@ class MyBatisWorkspaceRepository implements WorkspaceRepository {
 
     private Workspace rebuild(WorkspaceMapper.WorkspaceRow row) {
         return Workspace.of(row.id(), WorkspaceName.of(row.name()), WorkspaceStatus.valueOf(row.status()),
-                row.createdAt(),
+                row.createdAt(), row.archivedAt(),
                 mapper.findMembers(row.id()).stream()
                         .map(member -> new Membership(member.account(), member.roleId(), member.joinedAt()))
                         .toList());

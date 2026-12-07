@@ -143,7 +143,7 @@ describe("US-WS-01 AC-2: the workspace list", () => {
       expect.any(String),
       "0",
       "2026-11-03",
-      "指定管理者",
+      "指定管理者 归档",
     ]);
     await waitFor(() => expect(projectsCell(rd)).toHaveTextContent("3"));
     expect(within(await rowOf(CS)).getByText("周婷")).toBeInTheDocument();
@@ -281,7 +281,7 @@ describe("US-WS-01 AC-3: creating a workspace with its first manager", () => {
       expect.any(String),
       "0",
       "2026-12-07",
-      "指定管理者",
+      "指定管理者 归档",
     ]);
     await waitFor(() => expect(projectsCell(created)).toHaveTextContent("0"));
     expect(

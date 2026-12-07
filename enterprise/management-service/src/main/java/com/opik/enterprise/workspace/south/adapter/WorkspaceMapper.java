@@ -9,19 +9,26 @@ import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 @Mapper
 interface WorkspaceMapper {
 
-    @Select("SELECT id, name, status, created_at FROM workspace WHERE name = #{name}")
+    @Select("SELECT id, name, status, created_at, archived_at FROM workspace WHERE name = #{name}")
     Optional<WorkspaceRow> findByName(@Param("name") String name);
 
-    @Select("SELECT id, name, status, created_at FROM workspace WHERE id = #{id}")
+    @Select("SELECT id, name, status, created_at, archived_at FROM workspace WHERE id = #{id}")
     Optional<WorkspaceRow> findById(@Param("id") String id);
 
-    @Select("SELECT id, name, status, created_at FROM workspace"
+    @Select("SELECT id, name, status, created_at, archived_at FROM workspace"
             + " ORDER BY status = 'ARCHIVED', created_at, name")
     List<WorkspaceRow> findAll();
+
+    @Select("SELECT COUNT(*) FROM workspace WHERE status = 'ACTIVE' AND id <> #{id}")
+    long countOtherActive(@Param("id") String id);
+
+    @Update("UPDATE workspace SET status = #{status}, archived_at = #{archivedAt} WHERE id = #{id}")
+    void updateStatus(@Param("id") String id, @Param("status") String status, @Param("archivedAt") Instant archivedAt);
 
     @Select("SELECT name FROM workspace WHERE status = 'ACTIVE' ORDER BY created_at, name")
     List<String> findActiveNames();
@@ -67,7 +74,7 @@ interface WorkspaceMapper {
     @Delete("DELETE FROM workspace_member WHERE workspace_id = #{workspaceId} AND account = #{account}")
     void deleteMember(@Param("workspaceId") String workspaceId, @Param("account") String account);
 
-    record WorkspaceRow(String id, String name, String status, Instant createdAt) {
+    record WorkspaceRow(String id, String name, String status, Instant createdAt, Instant archivedAt) {
     }
 
     record MemberRow(String account, String roleId, Instant joinedAt) {

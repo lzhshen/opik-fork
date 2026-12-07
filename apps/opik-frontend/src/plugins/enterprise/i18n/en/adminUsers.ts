@@ -18,6 +18,12 @@ const adminUsers: Record<keyof typeof zh, string> = {
   deactivated: "Deactivated",
   noUsers: "No users found",
   listUnavailable: "The user list could not be loaded. Please try again later.",
+  platformRoleOf: "Platform role of {name}",
+  anotherAdminMustChange: "Another admin must change this",
+  platformRoleChangedToast: "{name} is now platform {role}",
+  lastPlatformAdmin: "At least one platform admin must remain",
+  platformRoleChangeFailed:
+    "The platform role could not be changed. Please try again later.",
   deactivate: "Deactivate",
   reactivate: "Reactivate",
   deactivatedToast: "Deactivated. This user can no longer sign in.",

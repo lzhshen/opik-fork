@@ -9,6 +9,7 @@ import com.opik.enterprise.identity.domain.user.UserDisabledException;
 import com.opik.enterprise.identity.pl.EmployeeDirectoryUnavailableException;
 import com.opik.enterprise.identity.pl.EmployeeRecord;
 import com.opik.enterprise.identity.pl.LookedUpAccount;
+import com.opik.enterprise.identity.pl.PlatformRoleChanged;
 import com.opik.enterprise.identity.pl.SessionPrincipal;
 import com.opik.enterprise.identity.pl.SessionTicket;
 import com.opik.enterprise.identity.pl.SignInFailed;
@@ -34,12 +35,15 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Identity use cases for the browser and for the other contexts: sign-in, sessions, and directory search. */
 @Service
@@ -55,10 +59,16 @@ public class IdentityAppService {
     private final ApplicationEventPublisher events;
     private final IdentityProperties properties;
     private final Clock clock;
+    private final TransactionTemplate transaction;
+    /**
+     * Changes that could leave the platform without an employee platform admin run one at a time, each committed
+     * before the next one counts the admins (design §3.3: two admins demoting each other at once).
+     */
+    private final ReentrantLock platformAdminChanges = new ReentrantLock();
 
     IdentityAppService(IdentityProviderPort identityProvider, BuiltInAdminAuthenticator builtInAdmin,
             EmployeeDirectoryPort directory, UserRepository users, ApplicationEventPublisher events,
-            IdentityProperties properties, Clock clock) {
+            IdentityProperties properties, Clock clock, PlatformTransactionManager transactionManager) {
         this.identityProvider = identityProvider;
         this.builtInAdmin = builtInAdmin;
         this.directory = directory;
@@ -66,6 +76,7 @@ public class IdentityAppService {
         this.events = events;
         this.properties = properties;
         this.clock = clock;
+        this.transaction = new TransactionTemplate(transactionManager);
     }
 
     public URI signInPage(String state, String accountHint) {
@@ -222,8 +233,16 @@ public class IdentityAppService {
      * @throws com.opik.enterprise.identity.domain.user.UserStatusChangeRefusedException for the operator themselves,
      *         the last active employee platform admin, or the built-in admin
      */
-    @Transactional
     public UserSummary deactivateUser(String operatorAccount, String account) {
+        platformAdminChanges.lock();
+        try {
+            return transaction.execute(status -> applyDeactivate(operatorAccount, account));
+        } finally {
+            platformAdminChanges.unlock();
+        }
+    }
+
+    private UserSummary applyDeactivate(String operatorAccount, String account) {
         User user = users.findByAccount(account).orElseThrow(() -> new UserNotFoundException(account));
         user.deactivate(operatorAccount, users.countOtherActiveEmployeePlatformAdmins(account));
         users.save(user);
@@ -243,6 +262,33 @@ public class IdentityAppService {
         user.reactivate();
         users.save(user);
         events.publishEvent(new UserReactivated(account, operatorAccount, clock.instant()));
+        return summaryOf(user);
+    }
+
+    /**
+     * {@code changePlatformRole}: a platform admin grants or takes back someone else's platform admin role (US-USR-02,
+     * rule 1). Takes effect on the person's next request; their workspace memberships stay as they were.
+     *
+     * @throws UserNotFoundException when nobody signed in under {@code account}
+     */
+    public UserSummary changePlatformRole(String operatorAccount, String account, PlatformRole platformRole) {
+        platformAdminChanges.lock();
+        try {
+            return transaction.execute(status -> applyPlatformRole(operatorAccount, account, platformRole));
+        } finally {
+            platformAdminChanges.unlock();
+        }
+    }
+
+    private UserSummary applyPlatformRole(String operatorAccount, String account, PlatformRole platformRole) {
+        User user = users.findByAccount(account).orElseThrow(() -> new UserNotFoundException(account));
+        PlatformRole previous = user.platformRole();
+        user.changePlatformRole(operatorAccount, platformRole, users.countOtherActivePlatformAdmins(account));
+        users.save(user);
+        if (previous != platformRole) {
+            events.publishEvent(new PlatformRoleChanged(operatorAccount, account, previous.name(),
+                    platformRole.name(), clock.instant()));
+        }
         return summaryOf(user);
     }
 

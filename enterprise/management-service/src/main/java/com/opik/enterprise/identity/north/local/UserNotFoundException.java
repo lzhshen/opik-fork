@@ -1,6 +1,6 @@
 package com.opik.enterprise.identity.north.local;
 
-/** No one with this account ever signed in. */
+/** Nobody has signed in under this account, so there is no user to change. */
 public class UserNotFoundException extends RuntimeException {
 
     public UserNotFoundException(String account) {

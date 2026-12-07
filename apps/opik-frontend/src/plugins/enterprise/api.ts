@@ -142,6 +142,8 @@ export type WorkspaceSummary = {
   memberCount: number;
   serviceAccountCount: number;
   createdAt: string;
+  /** When it was archived; null while it is in use. */
+  archivedAt: string | null;
 };
 
 /** Every workspace, archived ones last; null when the list cannot be had. */
@@ -181,6 +183,38 @@ export const changeUserStatus = async (
     { method: "POST" },
   );
   return response.ok ? ((await response.json()) as EnterpriseUser) : null;
+};
+
+export type PlatformRoleRefusal =
+  | "cannot-modify-self"
+  | "last-platform-admin"
+  | "failed";
+
+const PLATFORM_ROLE_REFUSALS: Record<string, PlatformRoleRefusal> = {
+  CANNOT_MODIFY_SELF: "cannot-modify-self",
+  LAST_PLATFORM_ADMIN: "last-platform-admin",
+};
+
+/** Grants or takes back platform admin (`changePlatformRole`); it applies from the person's next request. */
+export const changePlatformRole = async (
+  account: string,
+  platformRole: PlatformRole,
+): Promise<{ changed: EnterpriseUser } | { refused: PlatformRoleRefusal }> => {
+  const response = await send(
+    `/enterprise-api/users/${encodeURIComponent(account)}/platform-role`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ platformRole }),
+    },
+  );
+  if (response.ok) {
+    return { changed: (await response.json()) as EnterpriseUser };
+  }
+  const error = (await response.json().catch(() => null)) as {
+    code?: string;
+  } | null;
+  return { refused: PLATFORM_ROLE_REFUSALS[error?.code ?? ""] ?? "failed" };
 };
 
 /** In how many non-archived workspaces each account is a member; null when the numbers cannot be had. */
@@ -315,6 +349,8 @@ export type ServiceAccount = {
   id: string;
   name: string;
   workspaceName: string;
+  /** Its workspace is archived, so its keys are refused whatever its own status. */
+  workspaceArchived: boolean;
   roleId: string;
   roleName: string;
   purpose: string;
@@ -627,6 +663,8 @@ export type WorkspaceDetail = {
   name: string;
   status: WorkspaceStatus;
   createdAt: string;
+  /** When it was archived; null while it is in use. */
+  archivedAt: string | null;
   memberCount: number;
   serviceAccountCount: number;
   managers: WorkspaceMember[];
@@ -657,6 +695,42 @@ export const revokeManager = async (
     `${workspaceOf(workspaceName)}/managers/${encodeURIComponent(account)}`,
     { method: "DELETE" },
   );
+  return response.ok ? ((await response.json()) as WorkspaceDetail) : null;
+};
+
+export type ArchiveRefusal = "last-active-workspace" | "failed";
+
+/**
+ * Archives the workspace (`archiveWorkspace`, platform admins only): members can no longer enter it and its service
+ * account keys stop working; its data is kept. Refused while it is the last workspace in use.
+ */
+export const archiveWorkspace = async (
+  workspaceName: string,
+): Promise<{ archived: WorkspaceDetail } | { refused: ArchiveRefusal }> => {
+  const response = await send(`${workspaceOf(workspaceName)}/archive`, {
+    method: "POST",
+  });
+  if (response.ok) {
+    return { archived: (await response.json()) as WorkspaceDetail };
+  }
+  const error = (await response.json().catch(() => null)) as {
+    code?: string;
+  } | null;
+  return {
+    refused:
+      error?.code === "LAST_ACTIVE_WORKSPACE"
+        ? "last-active-workspace"
+        : "failed",
+  };
+};
+
+/** Restores an archived workspace (`restoreWorkspace`, platform admins only); null when refused. */
+export const restoreWorkspace = async (
+  workspaceName: string,
+): Promise<WorkspaceDetail | null> => {
+  const response = await send(`${workspaceOf(workspaceName)}/restore`, {
+    method: "POST",
+  });
   return response.ok ? ((await response.json()) as WorkspaceDetail) : null;
 };
 

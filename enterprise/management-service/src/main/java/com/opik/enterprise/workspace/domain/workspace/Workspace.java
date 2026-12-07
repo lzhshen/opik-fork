@@ -19,14 +19,16 @@ public final class Workspace {
     private final WorkspaceName name;
     private final WorkspaceStatus status;
     private final Instant createdAt;
+    private final Instant archivedAt;
     private final List<Membership> members;
 
-    private Workspace(String id, WorkspaceName name, WorkspaceStatus status, Instant createdAt,
+    private Workspace(String id, WorkspaceName name, WorkspaceStatus status, Instant createdAt, Instant archivedAt,
             List<Membership> members) {
         this.id = id;
         this.name = name;
         this.status = status;
         this.createdAt = createdAt;
+        this.archivedAt = archivedAt;
         this.members = new ArrayList<>(members);
     }
 
@@ -41,15 +43,22 @@ public final class Workspace {
         firstManager.filter(manager -> !manager.admissible()).ifPresent(manager -> {
             throw new CandidateNotAdmissibleException(manager.account());
         });
-        return new Workspace(id, name, WorkspaceStatus.ACTIVE, createdAt, firstManager
+        return new Workspace(id, name, WorkspaceStatus.ACTIVE, createdAt, null, firstManager
                 .map(manager -> List.of(new Membership(manager.account(), MANAGE, createdAt)))
                 .orElse(List.of()));
     }
 
-    /** Rebuilds a stored workspace. */
+    /** Rebuilds a stored workspace that has never been archived, or whose archiving moment is not needed. */
     public static Workspace of(String id, WorkspaceName name, WorkspaceStatus status, Instant createdAt,
             List<Membership> members) {
-        return new Workspace(id, name, status, createdAt, members);
+        return of(id, name, status, createdAt, null, members);
+    }
+
+    /** Rebuilds a stored workspace; {@code archivedAt} is null unless it is archived. */
+    public static Workspace of(String id, WorkspaceName name, WorkspaceStatus status, Instant createdAt,
+            Instant archivedAt, List<Membership> members) {
+        return new Workspace(id, name, status, createdAt, status == WorkspaceStatus.ARCHIVED ? archivedAt : null,
+                members);
     }
 
     public String id() {
@@ -66,6 +75,11 @@ public final class Workspace {
 
     public Instant createdAt() {
         return createdAt;
+    }
+
+    /** When it was archived; empty while it is in use. */
+    public Optional<Instant> archivedAt() {
+        return Optional.ofNullable(archivedAt);
     }
 
     /** The accounts holding Manage here; a workspace may have none. */
@@ -152,7 +166,39 @@ public final class Workspace {
         if (roleOf(candidate.account()).isEmpty()) {
             changed.add(new Membership(candidate.account(), MANAGE, now));
         }
-        return new Workspace(id, name, status, createdAt, changed);
+        return new Workspace(id, name, status, createdAt, archivedAt, changed);
+    }
+
+    /**
+     * {@code archiveWorkspace} (rule 2): nobody can enter it any more and its service account keys stop working, while
+     * its members, service accounts and data stay as they are.
+     *
+     * @param othersActive how many other workspaces are not archived; at least one must stay in use
+     * @return the archived workspace; this one is left as it was
+     * @throws WorkspaceArchivedException when it is already archived
+     * @throws LastActiveWorkspaceException when it is the last workspace in use
+     */
+    public Workspace archive(long othersActive, Instant at) {
+        if (!isUsable()) {
+            throw new WorkspaceArchivedException(name.value());
+        }
+        if (othersActive < 1) {
+            throw new LastActiveWorkspaceException(name.value());
+        }
+        return new Workspace(id, name, WorkspaceStatus.ARCHIVED, createdAt, at, members);
+    }
+
+    /**
+     * {@code restoreWorkspace} (rule 2): it is in use again, with the members, roles and service accounts it had.
+     *
+     * @return the restored workspace; this one is left as it was
+     * @throws WorkspaceNotArchivedException when it is not archived
+     */
+    public Workspace restore() {
+        if (isUsable()) {
+            throw new WorkspaceNotArchivedException(name.value());
+        }
+        return new Workspace(id, name, WorkspaceStatus.ACTIVE, createdAt, null, members);
     }
 
     /**

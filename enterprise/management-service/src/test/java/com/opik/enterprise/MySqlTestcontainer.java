@@ -19,7 +19,8 @@ public class MySqlTestcontainer {
 
     private static final MySQLContainer<?> SHARED_MYSQL = new MySQLContainer<>(DockerImageName.parse("mysql:8.4.2"))
             .withUsername("root")
-            .withDatabaseName("opik_enterprise");
+            .withDatabaseName("opik_enterprise")
+            .withCommand("--max-connections=500");
 
     static {
         SHARED_MYSQL.start();
