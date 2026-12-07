@@ -205,6 +205,37 @@ class ServiceAccountTest {
         assertThat(account.keyCount()).isEqualTo(2);
     }
 
+    @Test
+    void sa03Ac7APlatformAdminsServiceAccountIsInEffectAtOnceWithItsFirstKey() {
+        IssuedKey created = ServiceAccount.createActive("sa-9", "ws-rd", true, "search-eval-ci",
+                ServiceAccountRole.of("Write"), "搜索组流水线写入评测结果", "zhang.wei", NOW, "k-first");
+
+        ServiceAccount account = created.serviceAccount();
+        assertThat(account.status()).isEqualTo(ServiceAccountStatus.ACTIVE);
+        assertThat(account.name()).isEqualTo("search-eval-ci");
+        assertThat(account.role()).isEqualTo(ServiceAccountRole.WRITE);
+        assertThat(account.purpose()).isEqualTo("搜索组流水线写入评测结果");
+        assertThat(account.requestedBy()).isEqualTo("zhang.wei");
+        assertThat(account.keys()).containsExactly(created.key());
+        assertThat(created.key().id()).isEqualTo("k-first");
+        assertThat(created.secret()).startsWith(created.key().prefix());
+        assertThat(created.key().secretHash()).isEqualTo(sha256(created.secret()));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(nullValues = "NULL", value = {
+            "archived workspace, false, search-eval-ci, 搜索组流水线写入评测结果, WORKSPACE_ARCHIVED",
+            "blank name,         true,  '  ',           搜索组流水线写入评测结果, NAME_REQUIRED",
+            "no name,            true,  NULL,           搜索组流水线写入评测结果, NAME_REQUIRED",
+            "blank purpose,      true,  search-eval-ci, '',                       PURPOSE_REQUIRED"})
+    void sa03Ac7APlatformAdminsServiceAccountFollowsTheSameRules(String situation, boolean workspaceUsable,
+            String name, String purpose, Rule rule) {
+        assertThatThrownBy(() -> ServiceAccount.createActive("sa-9", "ws-rd", workspaceUsable, name,
+                ServiceAccountRole.WRITE, purpose, "zhang.wei", NOW, "k-first"))
+                .isInstanceOfSatisfying(ServiceAccountRuleViolation.class,
+                        refused -> assertThat(refused.rule()).isEqualTo(rule));
+    }
+
     private static String sha256(String text) {
         try {
             return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")

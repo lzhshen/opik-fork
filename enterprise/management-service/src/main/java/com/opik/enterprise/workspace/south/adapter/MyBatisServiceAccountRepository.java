@@ -56,6 +56,7 @@ class MyBatisServiceAccountRepository implements ServiceAccountRepository {
         } catch (DuplicateKeyException e) {
             throw new ServiceAccountNameTakenException(serviceAccount.name(), e);
         }
+        serviceAccount.keys().forEach(key -> addKey(serviceAccount, key));
     }
 
     @Override

@@ -15,6 +15,8 @@ import com.opik.enterprise.MySqlTestcontainer;
 import com.opik.enterprise.identity.north.local.IdentityAppService;
 import com.opik.enterprise.workspace.pl.ApiKeyIssued;
 import com.opik.enterprise.workspace.pl.ApiKeyRevoked;
+import com.opik.enterprise.workspace.pl.ServiceAccountCreated;
+import com.opik.enterprise.workspace.pl.ServiceAccountRequested;
 import jakarta.servlet.http.Cookie;
 import java.util.List;
 import java.util.Map;
@@ -26,6 +28,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
@@ -222,6 +225,76 @@ class ApiKeysTest {
         listKeys(zhangWei, CS, onlineAssistantId).andExpect(jsonPath("$.length()").value(0));
     }
 
+    @Test
+    void ac7ThePlatformAdminCreatesAServiceAccountInEffectAtOnceWithItsFirstKey() throws Exception {
+        String zhangWei = fixtures.signIn("zhang.wei", "张伟", "AI 平台部");
+
+        JsonNode created = body(create(zhangWei, RD, "{\"name\":\"search-eval-ci\",\"role\":\"Write\","
+                + "\"purpose\":\"搜索组流水线写入评测结果\"}")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value("search-eval-ci"))
+                .andExpect(jsonPath("$.workspaceName").value(RD))
+                .andExpect(jsonPath("$.roleName").value("Write"))
+                .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.keyCount").value(1))
+                .andExpect(jsonPath("$.initialKey.id").isNotEmpty())
+                .andExpect(jsonPath("$.initialKey.createdAt").isNotEmpty()));
+        String id = created.get("id").asText();
+        String secret = created.get("initialKey").get("secret").asText();
+
+        assertThat(secret).matches("opik_sa_[0-9a-f]{32}");
+        assertThat(created.get("initialKey").get("prefix").asText()).isEqualTo(secret.substring(0, 12));
+        assertThat(jdbc.queryForObject("SELECT status FROM service_account WHERE id = ?", String.class, id))
+                .isEqualTo("ACTIVE");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM service_account_api_key WHERE service_account_id = ?"
+                + " AND secret_hash = SHA2(?, 256)", Integer.class, id, secret)).isEqualTo(1);
+        listKeys(zhangWei, RD, id).andExpect(jsonPath("$.length()").value(1));
+        assertThat(jdbc.queryForList("SELECT * FROM service_account_api_key").toString()).doesNotContain(secret);
+        assertThat(events.stream(ServiceAccountCreated.class)).singleElement().satisfies(event -> {
+            assertThat(event.serviceAccountId()).isEqualTo(id);
+            assertThat(event.serviceAccountName()).isEqualTo("search-eval-ci");
+            assertThat(event.workspaceName()).isEqualTo(RD);
+            assertThat(event.roleName()).isEqualTo("Write");
+            assertThat(event.purpose()).isEqualTo("搜索组流水线写入评测结果");
+            assertThat(event.operatorAccount()).isEqualTo("zhang.wei");
+        });
+        assertThat(events.stream(ApiKeyIssued.class)).singleElement()
+                .satisfies(event -> assertThat(event.serviceAccountId()).isEqualTo(id));
+        assertThat(events.stream(ServiceAccountRequested.class)).isEmpty();
+    }
+
+    @Test
+    void ac7AManagersRequestStillWaitsForApprovalWithNoKeyWhateverItAsksFor() throws Exception {
+        create(liNa, RD, "{\"name\":\"search-eval-ci\",\"role\":\"Write\",\"purpose\":\"搜索组流水线写入评测结果\","
+                + "\"status\":\"ACTIVE\",\"initialKey\":true}")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("PENDING_APPROVAL"))
+                .andExpect(jsonPath("$.keyCount").value(0))
+                .andExpect(jsonPath("$.initialKey").doesNotExist());
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM service_account_api_key k JOIN service_account s"
+                + " ON s.id = k.service_account_id WHERE s.name = 'search-eval-ci'", Integer.class)).isZero();
+        assertThat(events.stream(ServiceAccountCreated.class)).isEmpty();
+        assertThat(events.stream(ApiKeyIssued.class)).isEmpty();
+    }
+
+    @Test
+    void ac7ThePlatformAdminsServiceAccountFollowsTheNameRulesAndAddsNothingWhenRefused() throws Exception {
+        String zhangWei = fixtures.signIn("zhang.wei", "张伟", "AI 平台部");
+        int accounts = jdbc.queryForObject("SELECT COUNT(*) FROM service_account", Integer.class);
+
+        create(zhangWei, RD, "{\"name\":\"support-agent-prod\",\"role\":\"Write\",\"purpose\":\"重名\"}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("SERVICE_ACCOUNT_NAME_TAKEN"));
+        create(zhangWei, RD, "{\"name\":\"search-eval-ci\",\"role\":\"Manage\",\"purpose\":\"越权\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("SERVICE_ACCOUNT_ROLE_NOT_ALLOWED"));
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM service_account", Integer.class)).isEqualTo(accounts);
+        assertThat(events.stream(ServiceAccountCreated.class)).isEmpty();
+        assertThat(events.stream(ApiKeyIssued.class)).isEmpty();
+    }
+
     private String keyIdOf(String prefix) {
         return jdbc.queryForObject("SELECT id FROM service_account_api_key WHERE prefix = ?", String.class, prefix);
     }
@@ -263,6 +336,13 @@ class ApiKeysTest {
     ResultActions revokeKey(String sessionToken, String workspace, String id, String keyId) throws Exception {
         return mockMvc.perform(delete("/enterprise-api/workspaces/{name}/service-accounts/{id}/keys/{keyId}",
                 workspace, id, keyId).cookie(new Cookie("sessionToken", sessionToken)));
+    }
+
+    ResultActions create(String sessionToken, String workspace, String json) throws Exception {
+        return mockMvc.perform(post("/enterprise-api/workspaces/{name}/service-accounts", workspace)
+                .cookie(new Cookie("sessionToken", sessionToken))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json));
     }
 
     ResultActions issueKey(String sessionToken, String workspace, String id) throws Exception {

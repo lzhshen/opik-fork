@@ -24,7 +24,7 @@ public interface ServiceAccountRepository {
     boolean nameTaken(String workspaceId, String name);
 
     /**
-     * Stores a service account just applied for or created.
+     * Stores a service account just applied for or created, with the keys it already holds.
      *
      * @throws ServiceAccountNameTakenException when another one in the workspace got the name first (the unique index)
      */

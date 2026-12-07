@@ -11,7 +11,9 @@ import com.opik.enterprise.workspace.pl.ApiKeyIssued;
 import com.opik.enterprise.workspace.pl.ApiKeyItem;
 import com.opik.enterprise.workspace.pl.ApiKeyRevoked;
 import com.opik.enterprise.workspace.pl.IssuedApiKey;
+import com.opik.enterprise.workspace.pl.NewServiceAccount;
 import com.opik.enterprise.workspace.pl.ServiceAccountApproved;
+import com.opik.enterprise.workspace.pl.ServiceAccountCreated;
 import com.opik.enterprise.workspace.pl.ServiceAccountItem;
 import com.opik.enterprise.workspace.pl.ServiceAccountRejected;
 import com.opik.enterprise.workspace.pl.ServiceAccountRequested;
@@ -34,8 +36,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Service accounts (US-SA-01): in a workspace, listing, applying and withdrawing, only for whoever holds
- * {@code service_account_manage} there; across workspaces, the admin console's list.
+ * Service accounts and their keys (US-SA-01, US-SA-03): in a workspace, listing, applying or creating, withdrawing,
+ * and issuing, listing and revoking keys, only for whoever holds {@code service_account_manage} there; across
+ * workspaces, the admin console's list and review.
  */
 @Service
 public class ServiceAccountAppService {
@@ -69,28 +72,54 @@ public class ServiceAccountAppService {
     }
 
     /**
-     * {@code applyServiceAccount}: the account waits for a platform admin, with no key; {@link ServiceAccountRequested}
-     * is published in the same transaction.
+     * Adds a service account to the workspace, depending on who asks. A workspace manager's is
+     * {@code applyServiceAccount}: it waits for a platform admin, with no key, and {@link ServiceAccountRequested} is
+     * published. A platform admin's is {@code createServiceAccount}: it is in effect at once with its first key,
+     * whose secret is answered this once, and {@link ServiceAccountCreated} and {@link ApiKeyIssued} are published.
+     * Either way in the same transaction; nothing in the request can skip the approval.
      *
      * @throws com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccountRuleViolation when a rule of
      *         rules.md §4 refuses it
      * @throws ServiceAccountNameTakenException when the workspace already has a service account with this name
      */
     @Transactional
-    public Guarded<ServiceAccountItem> applyServiceAccount(String sessionToken, String workspaceName, String name,
+    public Guarded<NewServiceAccount> addServiceAccount(String sessionToken, String workspaceName, String name,
             String role, String purpose) {
         return gate.inWorkspace(sessionToken, workspaceName, MANAGE_SERVICE_ACCOUNTS, (subject, workspace) -> {
             Instant now = clock.instant();
-            ServiceAccount applied = ServiceAccount.apply(UUID.randomUUID().toString(), workspace.id(),
-                    workspace.isUsable(), name, ServiceAccountRole.of(role), purpose, subject.account(), now);
-            if (serviceAccounts.nameTaken(workspace.id(), applied.name())) {
-                throw new ServiceAccountNameTakenException(applied.name(), null);
+            String id = UUID.randomUUID().toString();
+            ServiceAccountRole asked = ServiceAccountRole.of(role);
+            if (!subject.countsAsManager()) {
+                ServiceAccount applied = ServiceAccount.apply(id, workspace.id(), workspace.isUsable(), name, asked,
+                        purpose, subject.account(), now);
+                store(applied);
+                events.publishEvent(new ServiceAccountRequested(applied.id(), applied.name(), workspace.id(),
+                        workspace.name().value(), applied.role().roleName(), applied.purpose(), subject.account(),
+                        now));
+                return new NewServiceAccount(itemOf(applied, workspace), null);
             }
-            serviceAccounts.add(applied);
-            events.publishEvent(new ServiceAccountRequested(applied.id(), applied.name(), workspace.id(),
-                    workspace.name().value(), applied.role().roleName(), applied.purpose(), subject.account(), now));
-            return itemsOf(List.of(applied), Map.of(workspace.id(), workspace.name().value())).get(0);
+            IssuedKey created = ServiceAccount.createActive(id, workspace.id(), workspace.isUsable(), name, asked,
+                    purpose, subject.account(), now, UUID.randomUUID().toString());
+            ServiceAccount account = created.serviceAccount();
+            store(account);
+            events.publishEvent(new ServiceAccountCreated(account.id(), account.name(), workspace.id(),
+                    workspace.name().value(), account.role().roleName(), account.purpose(), subject.account(), now));
+            events.publishEvent(new ApiKeyIssued(created.key().id(), created.key().prefix(), account.id(),
+                    account.name(), workspace.id(), workspace.name().value(), subject.account(), now));
+            return new NewServiceAccount(itemOf(account, workspace), new IssuedApiKey(created.key().id(),
+                    created.key().prefix(), created.secret(), created.key().createdAt()));
         });
+    }
+
+    private void store(ServiceAccount added) {
+        if (serviceAccounts.nameTaken(added.workspaceId(), added.name())) {
+            throw new ServiceAccountNameTakenException(added.name(), null);
+        }
+        serviceAccounts.add(added);
+    }
+
+    private ServiceAccountItem itemOf(ServiceAccount account, Workspace workspace) {
+        return itemsOf(List.of(account), Map.of(workspace.id(), workspace.name().value())).get(0);
     }
 
     /**

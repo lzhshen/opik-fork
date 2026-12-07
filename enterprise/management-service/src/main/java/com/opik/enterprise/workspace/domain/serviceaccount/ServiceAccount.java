@@ -43,6 +43,25 @@ public final class ServiceAccount {
      */
     public static ServiceAccount apply(String id, String workspaceId, boolean workspaceUsable, String name,
             ServiceAccountRole role, String purpose, String requestedBy, Instant now) {
+        requireNewAccountRules(workspaceUsable, name, purpose);
+        return new ServiceAccount(id, workspaceId, name.trim(), role, purpose.trim(),
+                ServiceAccountStatus.PENDING_APPROVAL, requestedBy, now, List.of());
+    }
+
+    /**
+     * {@code createServiceAccount}: a platform admin creates it, in effect at once (no approval), with its first key.
+     *
+     * @return the service account holding its first key, that key and its secret (handed out this once)
+     * @throws ServiceAccountRuleViolation when the name or purpose is blank or the workspace is archived
+     */
+    public static IssuedKey createActive(String id, String workspaceId, boolean workspaceUsable, String name,
+            ServiceAccountRole role, String purpose, String createdBy, Instant now, String firstKeyId) {
+        requireNewAccountRules(workspaceUsable, name, purpose);
+        return new ServiceAccount(id, workspaceId, name.trim(), role, purpose.trim(), ServiceAccountStatus.ACTIVE,
+                createdBy, now, List.of()).issueKey(workspaceUsable, firstKeyId, now);
+    }
+
+    private static void requireNewAccountRules(boolean workspaceUsable, String name, String purpose) {
         if (!workspaceUsable) {
             throw new ServiceAccountRuleViolation(Rule.WORKSPACE_ARCHIVED);
         }
@@ -52,8 +71,6 @@ public final class ServiceAccount {
         if (isBlank(purpose)) {
             throw new ServiceAccountRuleViolation(Rule.PURPOSE_REQUIRED);
         }
-        return new ServiceAccount(id, workspaceId, name.trim(), role, purpose.trim(),
-                ServiceAccountStatus.PENDING_APPROVAL, requestedBy, now, List.of());
     }
 
     /** Rebuilds a stored service account. */
@@ -159,7 +176,7 @@ public final class ServiceAccount {
         return status;
     }
 
-    /** The account of the workspace manager who applied for it. */
+    /** The account of the workspace manager who applied for it, or of the platform admin who created it. */
     public String requestedBy() {
         return requestedBy;
     }
