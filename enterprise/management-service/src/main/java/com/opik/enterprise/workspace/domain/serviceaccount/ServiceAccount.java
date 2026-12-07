@@ -2,6 +2,7 @@ package com.opik.enterprise.workspace.domain.serviceaccount;
 
 import com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccountRuleViolation.Rule;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -99,20 +100,25 @@ public final class ServiceAccount {
     }
 
     /**
-     * {@code issueApiKey}: a key only for a service account in effect, in a workspace that is not archived. Issuing
-     * the key itself arrives with US-SA-03; until then only the refusals are decided here.
+     * {@code issueApiKey}: a key only for a service account in effect, in a workspace that is not archived. Only the
+     * key's prefix and the digest of its secret are kept; the secret is handed out in the result, this once.
      *
+     * @return the service account now holding the key, the key and its secret
      * @throws ServiceAccountRuleViolation while it waits for approval or when the workspace is archived
-     * @throws UnsupportedOperationException for a service account in effect (US-SA-03)
      */
-    public void issueKey(boolean workspaceUsable) {
+    public IssuedKey issueKey(boolean workspaceUsable, String keyId, Instant now) {
         if (status != ServiceAccountStatus.ACTIVE) {
             throw new ServiceAccountRuleViolation(Rule.NOT_ACTIVE);
         }
         if (!workspaceUsable) {
             throw new ServiceAccountRuleViolation(Rule.WORKSPACE_ARCHIVED);
         }
-        throw new UnsupportedOperationException("Issuing keys arrives with US-SA-03");
+        String secret = KeySecret.generate();
+        ApiKey key = new ApiKey(keyId, KeySecret.prefixOf(secret), KeySecret.digestOf(secret), now, null);
+        List<ApiKey> withKey = new ArrayList<>(keys);
+        withKey.add(key);
+        return new IssuedKey(new ServiceAccount(id, workspaceId, name, role, purpose, status, requestedBy, createdAt,
+                withKey), key, secret);
     }
 
     public String id() {
@@ -146,6 +152,11 @@ public final class ServiceAccount {
 
     public Instant createdAt() {
         return createdAt;
+    }
+
+    /** Its keys, oldest first. */
+    public List<ApiKey> keys() {
+        return keys;
     }
 
     public int keyCount() {

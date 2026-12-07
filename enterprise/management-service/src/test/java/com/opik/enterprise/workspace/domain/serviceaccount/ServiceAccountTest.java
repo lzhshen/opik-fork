@@ -18,6 +18,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 class ServiceAccountTest {
 
     private static final Instant NOW = Instant.parse("2026-12-07T09:00:00Z");
+    private static final String HASH_C91E = "c".repeat(64);
+    private static final String HASH_02BD = "d".repeat(64);
 
     @Test
     void ac2AManagersApplicationWaitsForApprovalWithNoKeys() {
@@ -101,7 +103,7 @@ class ServiceAccountTest {
         ServiceAccount pending = ServiceAccount.apply("sa-1", "ws-rd", true, "rag-search-prompts",
                 ServiceAccountRole.READ, "搜索服务运行时从提示词库读取提示词", "li.na", NOW);
 
-        assertThatThrownBy(() -> pending.issueKey(true))
+        assertThatThrownBy(() -> pending.issueKey(true, "k-new", NOW))
                 .isInstanceOfSatisfying(ServiceAccountRuleViolation.class,
                         refused -> assertThat(refused.rule()).isEqualTo(Rule.NOT_ACTIVE));
         assertThat(pending.keyCount()).isZero();
@@ -151,6 +153,49 @@ class ServiceAccountTest {
                         refused -> assertThat(refused.rule()).isEqualTo(Rule.NOT_PENDING));
     }
 
+    @Test
+    void sa03Ac1AnActiveServiceAccountIssuesAKeyWhoseSecretIsHandedOutOnceAndOnlyItsDigestIsKept() {
+        IssuedKey issued = active().issueKey(true, "k-new", NOW);
+
+        assertThat(issued.secret()).matches("opik_sa_[0-9a-f]{32}");
+        assertThat(issued.key().id()).isEqualTo("k-new");
+        assertThat(issued.key().prefix()).isEqualTo(issued.secret().substring(0, 12)).startsWith("opik_sa_");
+        assertThat(issued.key().secretHash()).isEqualTo(sha256(issued.secret()));
+        assertThat(issued.key().createdAt()).isEqualTo(NOW);
+        assertThat(issued.key().lastUsed()).isEmpty();
+        assertThat(issued.key().toString()).doesNotContain(issued.secret());
+        assertThat(issued.toString()).doesNotContain(issued.secret());
+        assertThat(issued.serviceAccount().keyCount()).isEqualTo(3);
+        assertThat(issued.serviceAccount().keys()).contains(issued.key());
+    }
+
+    @Test
+    void sa03Ac1EveryKeyIssuedHasItsOwnSecret() {
+        ServiceAccount account = active();
+
+        assertThat(account.issueKey(true, "k-a", NOW).secret())
+                .isNotEqualTo(account.issueKey(true, "k-b", NOW).secret());
+    }
+
+    @Test
+    void sa03AnArchivedWorkspacesServiceAccountGetsNoKey() {
+        ServiceAccount account = active();
+
+        assertThatThrownBy(() -> account.issueKey(false, "k-new", NOW))
+                .isInstanceOfSatisfying(ServiceAccountRuleViolation.class,
+                        refused -> assertThat(refused.rule()).isEqualTo(Rule.WORKSPACE_ARCHIVED));
+        assertThat(account.keyCount()).isEqualTo(2);
+    }
+
+    private static String sha256(String text) {
+        try {
+            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(text.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     private static ServiceAccount pending() {
         return ServiceAccount.apply("sa-1", "ws-rd", true, "rag-search-prompts", ServiceAccountRole.READ,
                 "搜索服务运行时从提示词库读取提示词", "li.na", NOW);
@@ -159,7 +204,7 @@ class ServiceAccountTest {
     private static ServiceAccount active() {
         return ServiceAccount.of("sa-2", "ws-rd", "ci-regression-eval", ServiceAccountRole.WRITE,
                 "CI 流水线跑回归评测，写入实验结果", ServiceAccountStatus.ACTIVE, "li.na", NOW,
-                List.of(new ApiKey("k-1", "opik_sa_c91e", NOW, Instant.parse("2026-12-06T10:00:00Z")),
-                        new ApiKey("k-2", "opik_sa_02bd", NOW, null)));
+                List.of(new ApiKey("k-1", "opik_sa_c91e", HASH_C91E, NOW, Instant.parse("2026-12-06T10:00:00Z")),
+                        new ApiKey("k-2", "opik_sa_02bd", HASH_02BD, NOW, null)));
     }
 }

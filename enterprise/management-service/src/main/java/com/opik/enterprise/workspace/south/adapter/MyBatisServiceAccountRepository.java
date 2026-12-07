@@ -66,6 +66,12 @@ class MyBatisServiceAccountRepository implements ServiceAccountRepository {
     }
 
     @Override
+    public void addKey(ServiceAccount serviceAccount, ApiKey key) {
+        mapper.insertKey(serviceAccount.id(), new ServiceAccountMapper.ApiKeyRow(key.id(), key.prefix(),
+                key.secretHash(), key.createdAt(), key.lastUsedAt()));
+    }
+
+    @Override
     public void remove(ServiceAccount serviceAccount) {
         mapper.deleteKeys(serviceAccount.id());
         mapper.delete(serviceAccount.id());
@@ -75,7 +81,7 @@ class MyBatisServiceAccountRepository implements ServiceAccountRepository {
         return ServiceAccount.of(row.id(), row.workspaceId(), row.name(), ServiceAccountRole.of(row.roleId()),
                 row.purpose(), ServiceAccountStatus.valueOf(row.status()), row.requestedBy(), row.createdAt(),
                 mapper.findKeys(row.id()).stream()
-                        .map(key -> new ApiKey(key.id(), key.prefix(), key.createdAt(), key.lastUsedAt()))
+                        .map(key -> new ApiKey(key.id(), key.prefix(), key.secretHash(), key.createdAt(), key.lastUsedAt()))
                         .toList());
     }
 }

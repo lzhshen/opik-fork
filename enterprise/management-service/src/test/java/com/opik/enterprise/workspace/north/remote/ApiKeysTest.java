@@ -1,0 +1,152 @@
+package com.opik.enterprise.workspace.north.remote;
+
+import static com.opik.enterprise.workspace.north.remote.AccessFixtures.CS;
+import static com.opik.enterprise.workspace.north.remote.AccessFixtures.RD;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.opik.enterprise.MySqlTestcontainer;
+import com.opik.enterprise.identity.north.local.IdentityAppService;
+import com.opik.enterprise.workspace.pl.ApiKeyIssued;
+import jakarta.servlet.http.Cookie;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+
+/**
+ * US-SA-03 through the service account key endpoints ({@code listApiKeys}, {@code issueApiKey},
+ * {@code revokeApiKey}) and the platform admin's {@code createServiceAccount}. Real MySQL, fixtures.md data.
+ */
+@SpringBootTest(properties = {"enterprise.identity.initial-platform-admins=zhang.wei",
+        "enterprise.identity.directory=stub"})
+@AutoConfigureMockMvc
+@Import(MySqlTestcontainer.class)
+@RecordApplicationEvents
+class ApiKeysTest {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    @Autowired
+    ApplicationEvents events;
+
+    @Autowired
+    MockMvc mockMvc;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Autowired
+    IdentityAppService identity;
+
+    AccessFixtures fixtures;
+
+    String liNa;
+    String supportAgentId;
+    String ciRegressionId;
+    String onlineAssistantId;
+    String ragSearchId;
+
+    @BeforeEach
+    void seed() {
+        // One Spring context shares the schema: start every case from fixtures.md as written.
+        jdbc.update("DELETE FROM service_account_api_key");
+        jdbc.update("DELETE FROM service_account");
+        jdbc.update("DELETE FROM workspace_member");
+        jdbc.update("DELETE FROM workspace");
+        fixtures = new AccessFixtures(jdbc, identity);
+        fixtures.seedWorkspaces();
+        liNa = fixtures.signIn("li.na", "李娜", "研发 · Agent 组");
+        supportAgentId = serviceAccount(RD, "support-agent-prod", "read", "客服 Agent 线上服务运行时读取提示词",
+                "ACTIVE", "li.na", "2026-11-10 09:00:00");
+        apiKey(supportAgentId, "opik_sa_7f3a", "2026-11-20 09:00:00", "2026-12-06 10:15:00");
+        ciRegressionId = serviceAccount(RD, "ci-regression-eval", "write", "CI 流水线跑回归评测，写入实验结果",
+                "ACTIVE", "li.na", "2026-11-15 09:00:00");
+        apiKey(ciRegressionId, "opik_sa_c91e", "2026-11-16 09:00:00", "2026-12-05 08:00:00");
+        apiKey(ciRegressionId, "opik_sa_02bd", "2026-11-17 09:00:00", null);
+        onlineAssistantId = serviceAccount(CS, "online-assistant-feedback", "write",
+                "在线助手把用户的点赞 / 点踩回写为反馈分数", "ACTIVE", "zhou.ting", "2026-11-18 09:00:00");
+        apiKey(onlineAssistantId, "opik_sa_55a0", "2026-11-19 09:00:00", null);
+        ragSearchId = serviceAccount(RD, "rag-search-prompts", "read", "搜索服务运行时从提示词库读取提示词",
+                "PENDING_APPROVAL", "li.na", "2026-12-01 09:00:00");
+    }
+
+    @AfterEach
+    void cleanServiceAccounts() {
+        // Other workspace tests share this schema and delete from workspace without knowing about service_account.
+        jdbc.update("DELETE FROM service_account_api_key");
+        jdbc.update("DELETE FROM service_account");
+    }
+
+    @Test
+    void ac1AManagerIssuesAKeyWhoseFullSecretIsAnsweredOnceAndOnlyItsDigestIsKept() throws Exception {
+        JsonNode issued = body(issueKey(liNa, RD, supportAgentId)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").isNotEmpty())
+                .andExpect(jsonPath("$.createdAt").isNotEmpty()));
+        String secret = issued.get("secret").asText();
+
+        assertThat(secret).matches("opik_sa_[0-9a-f]{32}");
+        assertThat(issued.get("prefix").asText()).isEqualTo(secret.substring(0, 12));
+        assertThat(issued.has("secretHash")).isFalse();
+        Map<String, Object> kept = jdbc.queryForMap("SELECT prefix, secret_hash, secret_hash = SHA2(?, 256) AS digest"
+                + " FROM service_account_api_key WHERE id = ?", secret, issued.get("id").asText());
+        assertThat(kept).containsEntry("prefix", secret.substring(0, 12)).containsEntry("digest", 1L);
+        assertThat(kept.get("secret_hash").toString()).hasSize(64).doesNotContain(secret);
+        assertThat(keyCount(supportAgentId)).isEqualTo(2);
+        assertThat(events.stream(ApiKeyIssued.class)).singleElement().satisfies(event -> {
+            assertThat(event.apiKeyId()).isEqualTo(issued.get("id").asText());
+            assertThat(event.prefix()).isEqualTo(secret.substring(0, 12));
+            assertThat(event.serviceAccountName()).isEqualTo("support-agent-prod");
+            assertThat(event.workspaceName()).isEqualTo(RD);
+            assertThat(event.operatorAccount()).isEqualTo("li.na");
+            assertThat(event.toString()).doesNotContain(secret);
+        });
+    }
+
+    private JsonNode body(ResultActions result) throws Exception {
+        return JSON.readTree(result.andReturn().getResponse().getContentAsString());
+    }
+
+    private int keyCount(String serviceAccountId) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM service_account_api_key WHERE service_account_id = ?",
+                Integer.class, serviceAccountId);
+    }
+
+    private String serviceAccount(String workspace, String name, String roleId, String purpose, String status,
+            String requestedBy, String createdAt) {
+        String id = UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO service_account (id, workspace_id, name, role_id, purpose, status, requested_by,"
+                + " created_at) SELECT ?, id, ?, ?, ?, ?, ?, ? FROM workspace WHERE name = ?",
+                id, name, roleId, purpose, status, requestedBy, createdAt, workspace);
+        return id;
+    }
+
+    private void apiKey(String serviceAccountId, String prefix, String createdAt, String lastUsedAt) {
+        jdbc.update("INSERT INTO service_account_api_key (id, service_account_id, prefix, secret_hash, created_at,"
+                + " last_used_at) VALUES (?, ?, ?, SHA2(?, 256), ?, ?)",
+                UUID.randomUUID().toString(), serviceAccountId, prefix, prefix + "-secret", createdAt, lastUsedAt);
+    }
+
+    ResultActions issueKey(String sessionToken, String workspace, String id) throws Exception {
+        return mockMvc.perform(post("/enterprise-api/workspaces/{name}/service-accounts/{id}/keys", workspace, id)
+                .cookie(new Cookie("sessionToken", sessionToken)));
+    }
+}

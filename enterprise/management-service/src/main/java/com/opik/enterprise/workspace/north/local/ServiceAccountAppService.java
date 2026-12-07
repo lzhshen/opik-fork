@@ -2,9 +2,12 @@ package com.opik.enterprise.workspace.north.local;
 
 import com.opik.enterprise.workspace.domain.Requirement;
 import com.opik.enterprise.workspace.domain.role.Permission;
+import com.opik.enterprise.workspace.domain.serviceaccount.IssuedKey;
 import com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccount;
 import com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccountRole;
 import com.opik.enterprise.workspace.domain.workspace.Workspace;
+import com.opik.enterprise.workspace.pl.ApiKeyIssued;
+import com.opik.enterprise.workspace.pl.IssuedApiKey;
 import com.opik.enterprise.workspace.pl.ServiceAccountApproved;
 import com.opik.enterprise.workspace.pl.ServiceAccountItem;
 import com.opik.enterprise.workspace.pl.ServiceAccountRejected;
@@ -110,20 +113,26 @@ public class ServiceAccountAppService {
     }
 
     /**
-     * {@code issueApiKey}: refused while the service account waits for approval, so it keeps having no key. Issuing a
-     * key to a service account in effect arrives with US-SA-03.
+     * {@code issueApiKey}: a new key for a service account in effect, answered with its full secret this once; only
+     * its prefix and digest are kept and {@link ApiKeyIssued} is published in the same transaction.
      *
      * @throws ServiceAccountNotFoundException when the workspace has no service account with this id
      * @throws com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccountRuleViolation while it waits for
      *         approval
      */
     @Transactional
-    public Guarded<Void> issueApiKey(String sessionToken, String workspaceName, String serviceAccountId) {
+    public Guarded<IssuedApiKey> issueApiKey(String sessionToken, String workspaceName, String serviceAccountId) {
         return gate.inWorkspace(sessionToken, workspaceName, MANAGE_SERVICE_ACCOUNTS, (subject, workspace) -> {
-            serviceAccounts.findInWorkspace(workspace.id(), serviceAccountId)
-                    .orElseThrow(() -> new ServiceAccountNotFoundException(serviceAccountId))
-                    .issueKey(workspace.isUsable());
-            return null;
+            ServiceAccount serviceAccount = serviceAccounts.findInWorkspace(workspace.id(), serviceAccountId)
+                    .orElseThrow(() -> new ServiceAccountNotFoundException(serviceAccountId));
+            IssuedKey issued = serviceAccount.issueKey(workspace.isUsable(), UUID.randomUUID().toString(),
+                    clock.instant());
+            serviceAccounts.addKey(issued.serviceAccount(), issued.key());
+            events.publishEvent(new ApiKeyIssued(issued.key().id(), issued.key().prefix(), serviceAccount.id(),
+                    serviceAccount.name(), workspace.id(), workspace.name().value(), subject.account(),
+                    issued.key().createdAt()));
+            return new IssuedApiKey(issued.key().id(), issued.key().prefix(), issued.secret(),
+                    issued.key().createdAt());
         });
     }
 

@@ -5,6 +5,7 @@ import com.opik.enterprise.shared.PlatformAdminOnly;
 import com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccountRuleViolation;
 import com.opik.enterprise.workspace.north.local.Guarded;
 import com.opik.enterprise.workspace.north.local.ServiceAccountAppService;
+import com.opik.enterprise.workspace.pl.IssuedApiKey;
 import com.opik.enterprise.workspace.pl.ServiceAccountItem;
 import com.opik.enterprise.workspace.south.port.ServiceAccountNameTakenException;
 import com.opik.enterprise.workspace.south.port.ServiceAccountNotFoundException;
@@ -51,9 +52,9 @@ class ServiceAccountsController {
         return respond(serviceAccounts.withdrawApplication(sessionToken, workspaceName, id), HttpStatus.NO_CONTENT);
     }
 
-    /** Only the refusal while waiting for approval for now (AC-6); keys for accounts in effect come with US-SA-03. */
+    /** The new key's full secret is in this answer only; it can never be fetched again. */
     @PostMapping("/enterprise-api/workspaces/{workspaceName}/service-accounts/{id}/keys")
-    ResponseEntity<Void> issueKey(@PathVariable String workspaceName, @PathVariable String id,
+    ResponseEntity<IssuedApiKey> issueKey(@PathVariable String workspaceName, @PathVariable String id,
             @CookieValue(name = "sessionToken", required = false) String sessionToken) {
         return respond(serviceAccounts.issueApiKey(sessionToken, workspaceName, id), HttpStatus.CREATED);
     }
@@ -110,12 +111,6 @@ class ServiceAccountsController {
     @ExceptionHandler(ServiceAccountNotFoundException.class)
     ResponseEntity<ErrorResponse> notFound() {
         return refuse(HttpStatus.NOT_FOUND, "SERVICE_ACCOUNT_NOT_FOUND", "No such service account in this workspace");
-    }
-
-    /** Issuing a key to a service account in effect is US-SA-03's. */
-    @ExceptionHandler(UnsupportedOperationException.class)
-    ResponseEntity<ErrorResponse> notYetAvailable() {
-        return refuse(HttpStatus.NOT_IMPLEMENTED, "NOT_YET_AVAILABLE", "Creating keys is not available yet");
     }
 
     private static ResponseEntity<ErrorResponse> refuse(HttpStatus status, String code, String message) {
