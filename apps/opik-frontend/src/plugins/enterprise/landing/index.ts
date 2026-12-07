@@ -20,6 +20,7 @@ export const ADMIN_WORKSPACES_PATH = "/admin/workspaces";
 export const ADMIN_SERVICE_ACCOUNTS_PATH = "/admin/service-accounts";
 export const ADMIN_USERS_PATH = "/admin/users";
 export const NO_WORKSPACE_PATH = "/no-workspace";
+export const ACCOUNT_DISABLED_PATH = "/account-disabled";
 
 /** First path segments that are pages of their own rather than a workspace name (ADR-0003). */
 const NON_WORKSPACE_SEGMENTS = new Set([
