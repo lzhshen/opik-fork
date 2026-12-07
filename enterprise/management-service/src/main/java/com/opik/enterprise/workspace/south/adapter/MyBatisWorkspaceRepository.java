@@ -58,6 +58,11 @@ class MyBatisWorkspaceRepository implements WorkspaceRepository {
     }
 
     @Override
+    public void removeMember(String workspaceId, String account) {
+        mapper.deleteMember(workspaceId, account);
+    }
+
+    @Override
     public List<WorkspaceName> findUsableNames() {
         return mapper.findActiveNames().stream().map(WorkspaceName::of).toList();
     }

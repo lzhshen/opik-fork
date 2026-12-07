@@ -177,6 +177,81 @@ class ChangeAndRemoveWorkspaceMemberTest {
         assertThat(events.stream(MemberRoleChanged.class)).isEmpty();
     }
 
+    @Test
+    void ac4ARemovedMemberLosesAccessOnHisNextRequestAndHasNoWorkspaceLeft() throws Exception {
+        callback(liuYang, RD, "/v1/private/projects", "project_data_view").andExpect(status().isOk());
+
+        remove(liNa, RD, "liu.yang").andExpect(status().isNoContent());
+
+        members(liNa, RD).andExpect(jsonPath("$[*].account").value(org.hamcrest.Matchers.contains("li.na",
+                "wang.lei")));
+        callback(liuYang, RD, "/v1/private/projects", "project_data_view").andExpect(status().isForbidden());
+        myPermissions(liuYang, RD).andExpect(status().isForbidden());
+        mockMvc.perform(get("/enterprise-api/workspaces/mine").cookie(new Cookie("sessionToken", liuYang)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
+        assertThat(events.stream(MemberRemoved.class)).singleElement().satisfies(removed -> {
+            assertThat(removed.workspaceId()).isEqualTo(fixtures.workspaceId(RD));
+            assertThat(removed.workspaceName()).isEqualTo(RD);
+            assertThat(removed.account()).isEqualTo("liu.yang");
+            assertThat(removed.operatorAccount()).isEqualTo("li.na");
+        });
+    }
+
+    @Test
+    void ac5RemovingWangLeiOnlyEndsHisMembershipAndTheWorkspaceStaysReachable() throws Exception {
+        Snapshot before = snapshot();
+
+        remove(liNa, RD, "wang.lei").andExpect(status().isNoContent());
+
+        Snapshot after = snapshot();
+        assertThat(after.users()).isEqualTo(before.users());
+        assertThat(after.workspaces()).isEqualTo(before.workspaces());
+        assertThat(after.members()).hasSize(before.members().size() - 1)
+                .noneMatch(row -> "wang.lei".equals(row.get("account")));
+        // Projects live in Opik under the workspace; the people still in it keep reading them.
+        callback(liNa, RD, "/v1/private/projects", "project_data_view")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.workspaceName").value(RD));
+    }
+
+    @Test
+    void ac6AndAc7TheManagerCannotRemoveHerselfThroughTheApi() throws Exception {
+        Snapshot before = snapshot();
+
+        remove(liNa, RD, "li.na")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("CANNOT_MODIFY_SELF"));
+
+        assertThat(snapshot()).isEqualTo(before);
+        assertThat(events.stream(MemberRemoved.class)).isEmpty();
+        myPermissions(liNa, RD).andExpect(jsonPath("$.roleId").value("manage"));
+    }
+
+    @Test
+    void ac7APlatformAdminEnteringTheWorkspaceMayRemoveTheLastManager() throws Exception {
+        String zhangWei = fixtures.signIn("zhang.wei", "张伟", "AI 平台部");
+
+        remove(zhangWei, RD, "li.na").andExpect(status().isNoContent());
+
+        myPermissions(liNa, RD).andExpect(status().isForbidden());
+        members(zhangWei, RD).andExpect(jsonPath("$[?(@.roleId == 'manage')]").isEmpty());
+        assertThat(events.stream(MemberRemoved.class)).singleElement()
+                .satisfies(removed -> assertThat(removed.operatorAccount()).isEqualTo("zhang.wei"));
+    }
+
+    @Test
+    void removingSomeoneWhoIsNotAMemberIsRefusedWith404AndNothingChanges() throws Exception {
+        Snapshot before = snapshot();
+
+        remove(liNa, RD, "gao.peng")
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("NOT_A_MEMBER"));
+
+        assertThat(snapshot()).isEqualTo(before);
+        assertThat(events.stream(MemberRemoved.class)).isEmpty();
+    }
+
     ResultActions changeRole(String sessionToken, String workspace, String account, String roleId)
             throws Exception {
         String body = "{\"roleId\":" + (roleId == null ? "null" : "\"" + roleId + "\"") + "}";

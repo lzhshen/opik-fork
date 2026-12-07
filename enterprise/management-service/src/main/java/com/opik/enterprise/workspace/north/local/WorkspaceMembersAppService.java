@@ -8,6 +8,7 @@ import com.opik.enterprise.workspace.domain.role.UnknownRoleException;
 import com.opik.enterprise.workspace.domain.workspace.Candidate;
 import com.opik.enterprise.workspace.domain.workspace.Membership;
 import com.opik.enterprise.workspace.domain.workspace.Workspace;
+import com.opik.enterprise.workspace.pl.MemberRemoved;
 import com.opik.enterprise.workspace.pl.MemberRoleChanged;
 import com.opik.enterprise.workspace.pl.MembersAdded;
 import com.opik.enterprise.workspace.pl.MyPermissions;
@@ -125,6 +126,24 @@ public class WorkspaceMembersAppService {
             events.publishEvent(new MemberRoleChanged(workspace.id(), workspace.name().value(), account,
                     previousRoleId.orElseThrow(), role.id(), subject.account(), clock.instant()));
             return toMember(changed, profiles.of(List.of(account)).get(account));
+        });
+    }
+
+    /**
+     * {@code removeMember}: whoever holds {@code member_manage} here takes the member out; they lose access on their
+     * next request, and what they created stays. {@link MemberRemoved} is published in the same transaction.
+     *
+     * @throws com.opik.enterprise.workspace.domain.workspace.MemberNotFoundException and the other refusals of
+     *         {@link Workspace#removeMember}; a refusal changes nothing
+     */
+    @Transactional
+    public Guarded<Void> removeMember(String sessionToken, String workspaceName, String account) {
+        return gate.inWorkspace(sessionToken, workspaceName, MANAGE_MEMBERS, (subject, workspace) -> {
+            workspace.removeMember(subject.account(), subject.countsAsManager(), account);
+            workspaces.removeMember(workspace.id(), account);
+            events.publishEvent(new MemberRemoved(workspace.id(), workspace.name().value(), account,
+                    subject.account(), clock.instant()));
+            return null;
         });
     }
 

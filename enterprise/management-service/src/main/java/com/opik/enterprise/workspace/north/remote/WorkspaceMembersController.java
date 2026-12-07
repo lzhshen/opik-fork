@@ -17,6 +17,7 @@ import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CookieValue;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -60,6 +61,13 @@ class WorkspaceMembersController {
             @CookieValue(name = "sessionToken", required = false) String sessionToken,
             @RequestBody ChangeRoleRequest request) {
         return respond(members.changeMemberRole(sessionToken, workspaceName, account, request.roleId()));
+    }
+
+    @DeleteMapping("/enterprise-api/workspaces/{workspaceName}/members/{account}")
+    ResponseEntity<Void> removeMember(@PathVariable String workspaceName, @PathVariable String account,
+            @CookieValue(name = "sessionToken", required = false) String sessionToken) {
+        Guarded<Void> answer = members.removeMember(sessionToken, workspaceName, account);
+        return answer.outcome() == Guarded.Outcome.ALLOWED ? ResponseEntity.noContent().build() : respond(answer);
     }
 
     @GetMapping("/enterprise-api/workspaces/{workspaceName}/permissions")
