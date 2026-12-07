@@ -20,8 +20,8 @@ n=$(( $(cat "$count_file" 2>/dev/null || echo 0) + 1 ))
 printf '%s' "$n" > "$count_file"
 dir="$ARTIFACTS/regression/round-$n"
 mkdir -p "$dir"
-# Clear stale per-round agent JSON artifacts so later nodes never read a previous round's verdict.
-rm -f "$ARTIFACTS/classify.json" "$ARTIFACTS/review/standards.json" "$ARTIFACTS/review/spec.json" "$ARTIFACTS/acceptance/result.json"
+# Clear stale per-round agent JSON & acceptance artifacts so later rounds never mix old results/screenshots.
+rm -f "$ARTIFACTS/classify.json" "$ARTIFACTS/review/standards.json" "$ARTIFACTS/review/spec.json" "$ARTIFACTS/acceptance/result.json" "$ARTIFACTS/acceptance/browser-verify-log.json" "$ARTIFACTS/acceptance/"*.png
 
 failed='[]'
 total=0
@@ -194,7 +194,7 @@ if [ -n "$fe_changed" ]; then
 
     total=$((total + 1))
     fe_test_log="$dir/5-frontend-vitest.log"
-    if ! (cd apps/opik-frontend && npx vitest run src/plugins/enterprise/) > "$fe_test_log" 2>&1; then
+    if ! (cd apps/opik-frontend && npx vitest run src/plugins/enterprise/ --reporter=verbose) > "$fe_test_log" 2>&1; then
       record_fail "frontend-vitest" "$fe_test_log"
     fi
   fi

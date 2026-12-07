@@ -44,8 +44,8 @@ stories:
     title: "登录后的去向"
     wave: 4
     priority: P0
-    status: pending
-    pr: ""
+    status: done
+    pr: "#6"
   # --- Wave 5（可并行）---
   US-WS-01:
     title: "工作区列表与创建"

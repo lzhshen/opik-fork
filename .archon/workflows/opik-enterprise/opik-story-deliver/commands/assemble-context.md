@@ -39,7 +39,7 @@
 
 ### 3. `$ARTIFACTS_DIR/seams.md`
 - 按 `codebase-design` 的**深模块与接缝（Seam）**原则，列出本故事的公开测试接缝（每条写清：测什么、不测什么、替换哪个南向替身）。若关联 Issue 评论中已拍板接缝，直接采用。
-- **严禁诱导同义反复替身测试**：禁止建议在测试文件内硬编码假组件来替代真实可挂载的 Opik 宿主页面或后续波次尚未交付的页面（涉及宿主共存时，在 Layer 3 列出真实宿主组件与所需 Provider 路径；涉及跨波次页面时仅测本故事公开契约）。
+- **严禁诱导同义反复替身测试**：禁止建议在测试文件内硬编码假组件来替代真实可挂载的 Opik 宿主页面或后续波次尚未交付的页面（涉及 Opik 宿主共存或路由分流时，要求统一复用 `apps/opik-frontend/src/plugins/enterprise/testing/openInBrowser.tsx`，禁止新建第二套 Router/Axios 夹具或「挂载即抛错」的假路由；外层守卫 `WorkspacePreloader` 按路径判别时必须读 `state.resolvedLocation ?? state.location`；涉及跨波次页面时仅测本故事公开契约）。
 
 ## 校验与写入结果 JSON
 
