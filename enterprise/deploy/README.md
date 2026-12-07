@@ -21,3 +21,11 @@
 端到端验收见 `enterprise/e2e/run.sh`。
 
 EN-01 阶段的占位说明：管理服务对 Opik 的鉴权回调一律拒绝（未登录、无权限计算），对「再问一次工作区标识」一律答 400；登录页只是空壳，按钮不可用。真实登录见 US-AUTH-01 / EN-02，权限计算见 EN-03。
+
+## 身份源与员工目录（EN-02）
+
+本地栈默认使用身份认证替身（`stub`）与本地目录表（种子为 `directory/sample-employees.csv`，何芳不在种子里，首次登录后自动入表），并启用内置管理员账号 `admin`（口令默认 `local-dev-admin`，可用 `ENTERPRISE_BUILT_IN_ADMIN_PASSWORD` 覆盖，`ENTERPRISE_BUILT_IN_ADMIN_ENABLED=false` 关闭）。
+
+- 替身模式下可在登录页地址后加 `?account=li.na` 选择以哪位示例人物登录（缺省为 `zhang.wei`，`wu.qiang` 会被身份源拒绝）。
+- 改用标准 OIDC：`ENTERPRISE_IDENTITY_PROVIDER=oidc`，并设置 `ENTERPRISE_OIDC_{AUTHORIZATION_URI,TOKEN_URI,USERINFO_URI,CLIENT_ID,CLIENT_SECRET,REDIRECT_URI}`。
+- `ENTERPRISE_IDENTITY_PROVIDER=uass` 时管理服务启动即失败（UASS 适配器尚未实现，Q1）。
