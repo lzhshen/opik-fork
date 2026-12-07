@@ -153,4 +153,44 @@ public final class Workspace {
         }
         return new Workspace(id, name, status, createdAt, changed);
     }
+
+    /**
+     * {@code changeMemberRole} (rule 3): the member now holds {@code roleId} and keeps the moment they joined.
+     *
+     * @param byPlatformAdmin whether the operator is a platform admin who entered the workspace; only they may leave it
+     *        without a manager (rule 2)
+     * @return the changed membership
+     * @throws WorkspaceArchivedException when the workspace is archived
+     * @throws MemberNotFoundException when the account is not a member here
+     * @throws CannotModifySelfException when the operator is changing their own role
+     * @throws LastManagerException when this would demote the last manager and the operator is not a platform admin
+     */
+    public Membership changeMemberRole(String operatorAccount, boolean byPlatformAdmin, String account,
+            String roleId) {
+        Membership current = memberToModify(operatorAccount, account);
+        if (!MANAGE.equals(roleId)) {
+            keepAManager(byPlatformAdmin, current);
+        }
+        Membership changed = new Membership(account, roleId, current.joinedAt());
+        members.set(members.indexOf(current), changed);
+        return changed;
+    }
+
+    private Membership memberToModify(String operatorAccount, String account) {
+        if (!isUsable()) {
+            throw new WorkspaceArchivedException(name.value());
+        }
+        Membership member = members.stream().filter(candidate -> candidate.account().equals(account)).findFirst()
+                .orElseThrow(() -> new MemberNotFoundException(account));
+        if (account.equals(operatorAccount)) {
+            throw new CannotModifySelfException(account);
+        }
+        return member;
+    }
+
+    private void keepAManager(boolean byPlatformAdmin, Membership leaving) {
+        if (!byPlatformAdmin && MANAGE.equals(leaving.roleId()) && managers().size() <= 1) {
+            throw new LastManagerException(leaving.account());
+        }
+    }
 }
