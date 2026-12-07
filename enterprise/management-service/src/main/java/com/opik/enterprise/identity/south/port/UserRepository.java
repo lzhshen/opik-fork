@@ -1,6 +1,7 @@
 package com.opik.enterprise.identity.south.port;
 
 import com.opik.enterprise.identity.domain.user.User;
+import java.util.List;
 import java.util.Optional;
 
 /** Where users and their sessions are kept. */
@@ -10,6 +11,9 @@ public interface UserRepository {
 
     /** The user who owns the session stored under this id. */
     Optional<User> findBySessionId(String sessionId);
+
+    /** Every enrolled employee (the built-in admin account left out), in the order they first signed in. */
+    List<User> findEmployees();
 
     void save(User user);
 }
