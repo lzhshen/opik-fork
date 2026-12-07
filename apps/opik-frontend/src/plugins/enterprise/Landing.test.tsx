@@ -64,15 +64,19 @@ describe("US-AUTH-02 AC-1: where each person lands after signing in", () => {
     expect(opikRequests.every(({ workspace }) => workspace === RD)).toBe(true);
   });
 
-  it("张伟 lands in the admin console's workspace page and nothing is asked of Opik", async () => {
+  it("张伟 lands in the admin console's overview and nothing is asked of Opik", async () => {
     signedInAs(ZHANG_WEI, RD, CS, RISK);
     await openInBrowser("/");
 
-    await landsOn("/admin/workspaces");
+    await landsOn("/admin/overview");
     expect(
-      await screen.findByRole("heading", { name: "工作区" }),
+      await screen.findByRole("heading", { name: "概览" }),
     ).toBeInTheDocument();
     expect(screen.getByText("管理后台")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "概览" })).toHaveAttribute(
+      "data-status",
+      "active",
+    );
     expect(
       screen.getByRole("button", { name: "打开用户菜单" }),
     ).toBeInTheDocument();
