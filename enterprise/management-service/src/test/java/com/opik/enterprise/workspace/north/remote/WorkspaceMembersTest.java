@@ -3,7 +3,11 @@ package com.opik.enterprise.workspace.north.remote;
 import static com.opik.enterprise.workspace.north.remote.AccessFixtures.CS;
 import static com.opik.enterprise.workspace.north.remote.AccessFixtures.RD;
 import static com.opik.enterprise.workspace.north.remote.AccessFixtures.RISK;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -11,6 +15,8 @@ import com.opik.enterprise.MySqlTestcontainer;
 import com.opik.enterprise.identity.north.local.IdentityAppService;
 import com.opik.enterprise.identity.south.adapter.StubEmployeeDirectoryAdapter;
 import jakarta.servlet.http.Cookie;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -146,6 +152,81 @@ class WorkspaceMembersTest {
                 .andExpect(jsonPath("$[2].department").value("产品部"))
                 .andExpect(jsonPath("$[3].account").value("xu.li"))
                 .andExpect(jsonPath("$[3].neverSignedIn").value(true));
+    }
+
+    @Test
+    void ac5NonManagersAndOutsidersAreRefusedWith403AndNothingChanges() throws Exception {
+        String zhouTing = fixtures.signIn("zhou.ting", "周婷", "客服部");
+        Snapshot before = snapshot();
+
+        expectForbidden(members(wangLei, RD));
+        expectForbidden(members(liuYang, RD));
+        expectForbidden(members(zhouTing, RD));
+        expectForbidden(members(liNa, "no-such-workspace"));
+
+        assertThat(snapshot()).isEqualTo(before);
+    }
+
+    @Test
+    void ac5AWriterDoesNotHoldMemberManage() throws Exception {
+        permissions(wangLei, RD)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.roleId").value("write"))
+                .andExpect(jsonPath("$.permissions[?(@ == 'member_manage')]").isEmpty())
+                .andExpect(jsonPath("$.permissions[?(@ == 'project_create')]").exists());
+        expectForbidden(permissions(fixtures.signIn("zhou.ting", "周婷", "客服部"), RD));
+    }
+
+    @Test
+    void ac5WithoutALiveSessionTheListIsRefusedWith401AndNothingChanges() throws Exception {
+        String signedOut = fixtures.signIn("li.na", "李娜", "研发 · Agent 组");
+        identity.signOut(signedOut);
+        Snapshot before = snapshot();
+
+        expectUnauthenticated(mockMvc.perform(get("/enterprise-api/workspaces/{name}/members", RD)));
+        expectUnauthenticated(members("not-a-session", RD));
+        expectUnauthenticated(members(signedOut, RD));
+        expectUnauthenticated(permissions(signedOut, RD));
+
+        assertThat(snapshot()).isEqualTo(before);
+    }
+
+    @Test
+    void ac5AnArchivedWorkspaceIsClosedEvenToItsManagerAndPlatformAdmins() throws Exception {
+        String zhangWei = fixtures.signIn("zhang.wei", "张伟", "AI 平台部");
+        fixtures.setStatus(RD, "ARCHIVED");
+        Snapshot before = snapshot();
+
+        expectForbidden(members(liNa, RD));
+        expectForbidden(members(zhangWei, RD));
+        expectForbidden(permissions(liNa, RD));
+
+        assertThat(snapshot()).isEqualTo(before);
+    }
+
+    private void expectForbidden(ResultActions result) throws Exception {
+        result.andExpect(status().isForbidden())
+                .andExpect(content().string(not(containsString("li.na"))))
+                .andExpect(content().string(not(containsString("member_manage"))));
+    }
+
+    private void expectUnauthenticated(ResultActions result) throws Exception {
+        result.andExpect(status().isUnauthorized())
+                .andExpect(content().string(""));
+    }
+
+    private Snapshot snapshot() {
+        return new Snapshot(
+                jdbc.queryForList("SELECT workspace_id, account, role_id, joined_at FROM workspace_member"
+                        + " ORDER BY workspace_id, account"),
+                jdbc.queryForList("SELECT account, display_name, department, platform_role, status FROM identity_user"
+                        + " ORDER BY account"),
+                jdbc.queryForObject("SELECT COUNT(*) FROM identity_session", Integer.class),
+                jdbc.queryForList("SELECT name, status FROM workspace ORDER BY name"));
+    }
+
+    private record Snapshot(List<Map<String, Object>> members, List<Map<String, Object>> users, int sessions,
+            List<Map<String, Object>> workspaces) {
     }
 
     @AfterEach
