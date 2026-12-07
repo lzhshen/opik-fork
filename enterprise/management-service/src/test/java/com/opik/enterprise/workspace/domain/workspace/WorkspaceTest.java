@@ -358,6 +358,55 @@ class WorkspaceTest {
         assertThat(rd.managers()).containsExactly("li.na");
     }
 
+    private static final Instant ARCHIVED_AT = Instant.parse("2026-12-02T10:00:00Z");
+
+    @Test
+    void usWs04ArchivingClosesTheWorkspaceAndKeepsEveryMember() {
+        Workspace rd = rdAgentPlatform(WorkspaceStatus.ACTIVE);
+
+        Workspace archived = rd.archive(2, ARCHIVED_AT);
+
+        assertThat(archived.status()).isEqualTo(WorkspaceStatus.ARCHIVED);
+        assertThat(archived.isUsable()).isFalse();
+        assertThat(archived.archivedAt()).contains(ARCHIVED_AT);
+        assertThat(archived.members()).isEqualTo(rd.members());
+    }
+
+    @Test
+    void usWs04AnArchivedWorkspaceCannotBeArchivedAgain() {
+        Workspace rd = rdAgentPlatform(WorkspaceStatus.ARCHIVED);
+
+        assertThatThrownBy(() -> rd.archive(2, ARCHIVED_AT)).isInstanceOf(WorkspaceArchivedException.class);
+    }
+
+    @Test
+    void usWs04Ac6TheLastUnarchivedWorkspaceCannotBeArchived() {
+        Workspace rd = rdAgentPlatform(WorkspaceStatus.ACTIVE);
+
+        assertThatThrownBy(() -> rd.archive(0, ARCHIVED_AT)).isInstanceOf(LastActiveWorkspaceException.class);
+        assertThat(rd.isUsable()).isTrue();
+    }
+
+    @Test
+    void usWs04Ac5RestoringReopensTheWorkspaceWithEveryMemberAsBefore() {
+        Workspace archived = rdAgentPlatform(WorkspaceStatus.ACTIVE).archive(1, ARCHIVED_AT);
+
+        Workspace restored = archived.restore();
+
+        assertThat(restored.status()).isEqualTo(WorkspaceStatus.ACTIVE);
+        assertThat(restored.isUsable()).isTrue();
+        assertThat(restored.archivedAt()).isEmpty();
+        assertThat(restored.members()).isEqualTo(archived.members());
+        assertThat(restored.roleOf("li.na")).contains("manage");
+    }
+
+    @Test
+    void usWs04AWorkspaceInUseCannotBeRestored() {
+        Workspace rd = rdAgentPlatform(WorkspaceStatus.ACTIVE);
+
+        assertThatThrownBy(rd::restore).isInstanceOf(WorkspaceNotArchivedException.class);
+    }
+
     /** rd-agent-platform with 王磊 appointed a second manager. */
     private static Workspace withTwoManagers() {
         return rdAgentPlatform(WorkspaceStatus.ACTIVE).assignManager(new Candidate("wang.lei", true, false), NOW);

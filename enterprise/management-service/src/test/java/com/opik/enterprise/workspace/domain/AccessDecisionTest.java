@@ -202,6 +202,26 @@ class AccessDecisionTest {
     }
 
     @Test
+    void usWs04ArchivingClosesTheWorkspaceToMembersPlatformAdminsAndKeysAndRestoringReopensIt() {
+        Requirement viewProjects = Requirement.permissions(Set.of(Permission.PROJECT_DATA_VIEW));
+        Workspace rd = WORKSPACES.get("rd-agent-platform");
+        Workspace archived = rd.archive(2, Instant.parse("2026-12-02T10:00:00Z"));
+        Workspace restored = archived.restore();
+        List<Subject> everyone = List.of(Subject.employee("li.na"), Subject.employee("liu.yang"),
+                Subject.platformAdmin("zhang.wei"), Subject.serviceAccount(SUPPORT_AGENT_PROD));
+
+        everyone.forEach(subject -> {
+            assertThat(accessDecision.decide(subject, viewProjects, Optional.of(archived)).outcome())
+                    .as("%s once archived", subject.account()).isEqualTo(Decision.Outcome.FORBIDDEN);
+            assertThat(accessDecision.decide(subject, viewProjects, Optional.of(restored)).outcome())
+                    .as("%s once restored", subject.account()).isEqualTo(Decision.Outcome.ALLOWED);
+        });
+        assertThat(accessDecision.decide(Subject.employee("li.na"), Requirement.permissions(
+                Set.of(Permission.AI_PROVIDER_UPDATE)), Optional.of(restored)).outcome())
+                .as("li.na is Manage again").isEqualTo(Decision.Outcome.ALLOWED);
+    }
+
+    @Test
     void serviceAccountActsUnderItsOwnName() {
         assertThat(Subject.serviceAccount(CI_REGRESSION_EVAL).account()).isEqualTo("ci-regression-eval");
         assertThat(Subject.serviceAccount(CI_REGRESSION_EVAL).countsAsManager()).isFalse();

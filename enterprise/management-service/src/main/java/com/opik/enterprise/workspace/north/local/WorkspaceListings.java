@@ -3,6 +3,7 @@ package com.opik.enterprise.workspace.north.local;
 import com.opik.enterprise.workspace.domain.role.Role;
 import com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccount;
 import com.opik.enterprise.workspace.domain.workspace.Membership;
+import com.opik.enterprise.workspace.domain.workspace.Workspace;
 import com.opik.enterprise.workspace.pl.ServiceAccountItem;
 import com.opik.enterprise.workspace.pl.WorkspaceMember;
 import com.opik.enterprise.workspace.south.port.MemberProfiles;
@@ -36,14 +37,15 @@ class WorkspaceListings {
                 roleName, membership.joinedAt(), profile.neverSignedIn());
     }
 
-    /** The service accounts as list rows, each with its workspace's name looked up by id. */
-    List<ServiceAccountItem> serviceAccounts(List<ServiceAccount> accounts, Map<String, String> workspaceNames) {
+    /** The service accounts as list rows, each with its workspace's name and whether it is archived, looked up by id. */
+    List<ServiceAccountItem> serviceAccounts(List<ServiceAccount> accounts, Map<String, Workspace> workspacesById) {
         Map<String, MemberProfile> requesters = profiles.of(
                 accounts.stream().map(ServiceAccount::requestedBy).distinct().toList());
         return accounts.stream().map(account -> {
             MemberProfile requester = requesters.get(account.requestedBy());
-            return new ServiceAccountItem(account.id(), account.name(), workspaceNames.get(account.workspaceId()),
-                    account.role().roleId(), account.role().roleName(), account.purpose(), account.keyCount(),
+            Workspace workspace = workspacesById.get(account.workspaceId());
+            return new ServiceAccountItem(account.id(), account.name(), workspace.name().value(),
+                    !workspace.isUsable(), account.role().roleId(), account.role().roleName(), account.purpose(), account.keyCount(),
                     account.lastUsedAt().orElse(null), account.status().name(), account.requestedBy(),
                     requester == null || requester.name() == null ? account.requestedBy() : requester.name());
         }).toList();
