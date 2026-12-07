@@ -1,7 +1,8 @@
-import React from "react";
+import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import api, { PROJECTS_REST_ENDPOINT } from "@/api/api";
+import { Button } from "@/ui/button";
 import {
   Table,
   TableBody,
@@ -12,6 +13,7 @@ import {
 } from "@/ui/table";
 import { WorkspaceSummary, fetchWorkspaces } from "../api";
 import { useMessages } from "../i18n";
+import CreateWorkspaceDialog from "./CreateWorkspaceDialog";
 import StandalonePage from "./StandalonePage";
 
 export const WORKSPACES_QUERY_KEY = ["enterprise", "admin-workspaces"];
@@ -92,6 +94,7 @@ const WorkspaceRow: React.FC<{ workspace: WorkspaceSummary }> = ({
  */
 const AdminWorkspacesPage: React.FC = () => {
   const { adminConsole, workspaces } = useMessages();
+  const [creating, setCreating] = useState(false);
   const { data, isPending } = useQuery({
     queryKey: WORKSPACES_QUERY_KEY,
     queryFn: fetchWorkspaces,
@@ -112,7 +115,12 @@ const AdminWorkspacesPage: React.FC = () => {
           </span>
         </nav>
         <div className="flex grow flex-col gap-4 px-6 py-4">
-          <h1 className="comet-title-l">{adminConsole.workspaces}</h1>
+          <div className="flex items-center justify-between">
+            <h1 className="comet-title-l">{adminConsole.workspaces}</h1>
+            <Button onClick={() => setCreating(true)}>
+              {workspaces.create}
+            </Button>
+          </div>
           <p className="comet-body-s rounded border bg-muted px-4 py-3 text-muted-slate">
             {workspaces.intro}
           </p>
@@ -142,6 +150,11 @@ const AdminWorkspacesPage: React.FC = () => {
           )}
         </div>
       </div>
+      <CreateWorkspaceDialog
+        open={creating}
+        onOpenChange={setCreating}
+        listQueryKey={WORKSPACES_QUERY_KEY}
+      />
     </StandalonePage>
   );
 };
