@@ -180,6 +180,26 @@ class ServiceAccountsTest {
                 Integer.class)).isEqualTo(2);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"Manage", "manage", "Annotate", "评测员", "custom"})
+    void ac4OnlyReadOrWriteMayBeAskedFor(String role) throws Exception {
+        Snapshot before = snapshot();
+
+        apply(liNa, RD, "search-eval-ci", role, "搜索组流水线写入评测结果")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("SERVICE_ACCOUNT_ROLE_NOT_ALLOWED"));
+
+        assertThat(snapshot()).isEqualTo(before);
+    }
+
+    @Test
+    void ac4ReadIsGivenWhenNoRoleIsAskedFor() throws Exception {
+        apply(liNa, RD, "search-eval-ci", null, "搜索组流水线写入评测结果")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.roleId").value("read"))
+                .andExpect(jsonPath("$.roleName").value("Read"));
+    }
+
     private String serviceAccount(String workspace, String name, String roleId, String purpose, String status,
             String requestedBy, String createdAt) {
         String id = UUID.randomUUID().toString();
