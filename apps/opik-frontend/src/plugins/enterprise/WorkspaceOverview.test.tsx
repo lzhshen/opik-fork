@@ -667,3 +667,56 @@ describe("US-OVW-02 AC-4: no to-do section when nothing waits", () => {
     expect(screen.queryByText("待办事项")).not.toBeInTheDocument();
   });
 });
+
+describe("US-OVW-02 AC-5: other members see none of it", () => {
+  it.each([
+    ["王磊", WANG_LEI, "Write"],
+    ["刘洋", LIU_YANG, "Read"],
+  ] as const)(
+    "%s sees 我的角色 and no service accounts or to-do, and never asks for members or service accounts",
+    async (_person, principal, role) => {
+      opikHas(RD_PROJECTS);
+      const fetchSpy = fakeEnterpriseApi({
+        "/enterprise-api/auth/me": { status: 200, body: principal },
+        "/enterprise-api/workspaces/mine": myWorkspaces(RD),
+        [`/enterprise-api/workspaces/${RD}/my-permissions`]: myPermissions(role),
+        [`/enterprise-api/workspaces/${RD}/summary`]: {
+          status: 200,
+          body: RD_SUMMARY,
+        },
+        // Were they asked, the lists would be there: the page must not ask.
+        [`/enterprise-api/workspaces/${RD}/members`]: {
+          status: 200,
+          body: [...RD_MEMBERS, XU_LI_MEMBER],
+        },
+        [`/enterprise-api/workspaces/${RD}/service-accounts`]: {
+          status: 200,
+          body: RD_SERVICE_ACCOUNTS,
+        },
+      });
+      await openInBrowser(`/${RD}/overview`);
+
+      expect(
+        await screen.findByRole("region", { name: "我的角色" }),
+      ).toBeInTheDocument();
+      await waitFor(() => expect(card("成员数")).toBe("3"));
+      expect(
+        screen
+          .getAllByRole("group")
+          .map((group) => group.getAttribute("aria-label")),
+      ).toEqual(["项目数", "成员数", "创建时间"]);
+      expect(screen.queryByText("待办事项")).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("region", { name: "服务账号" }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("region", { name: /^成员 \(/ }),
+      ).not.toBeInTheDocument();
+      const asked = fetchSpy.mock.calls.map(([input]) => String(input));
+      expect(asked.some((url) => url.includes("/members"))).toBe(false);
+      expect(asked.some((url) => url.includes("/service-accounts"))).toBe(
+        false,
+      );
+    },
+  );
+});
