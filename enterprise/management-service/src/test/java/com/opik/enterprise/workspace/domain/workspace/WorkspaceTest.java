@@ -23,4 +23,13 @@ class WorkspaceTest {
         assertThat(created.members()).hasSize(1);
         assertThat(created.createdAt()).isEqualTo(NOW);
     }
+
+    @Test
+    void ac4AWorkspaceCanBeCreatedWithoutAnyManager() {
+        Workspace created = Workspace.create("id-1", WorkspaceName.of("rd-search-team"), Optional.empty(), NOW);
+
+        assertThat(created.isUsable()).isTrue();
+        assertThat(created.managers()).isEmpty();
+        assertThat(created.members()).isEmpty();
+    }
 }

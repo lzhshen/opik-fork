@@ -65,7 +65,7 @@ class WorkspacesTest {
         int membersBefore = count("workspace_member");
 
         mockMvc.perform(as(liNa, get(WORKSPACES))).andExpect(status().isForbidden());
-        mockMvc.perform(as(liNa, create("{\"name\":\"rd-search-team\",\"firstManagerAccount\":\"li.na\"}")))
+        mockMvc.perform(as(liNa, create("rd-search-team", "li.na")))
                 .andExpect(status().isForbidden());
 
         assertThat(count("workspace")).isEqualTo(workspacesBefore);
@@ -78,7 +78,7 @@ class WorkspacesTest {
 
         mockMvc.perform(get(WORKSPACES)).andExpect(status().isUnauthorized());
         mockMvc.perform(as("not-a-session", get(WORKSPACES))).andExpect(status().isUnauthorized());
-        mockMvc.perform(create("{\"name\":\"rd-search-team\"}")).andExpect(status().isUnauthorized());
+        mockMvc.perform(create("rd-search-team", null)).andExpect(status().isUnauthorized());
 
         assertThat(count("workspace")).isEqualTo(workspacesBefore);
     }
@@ -124,7 +124,7 @@ class WorkspacesTest {
     void ac3CreatingWithAFirstManagerAddsTheWorkspaceWithHerAsItsOnlyManager() throws Exception {
         String zhangWei = fixtures.signIn("zhang.wei");
 
-        mockMvc.perform(as(zhangWei, create("{\"name\":\"rd-search-team\",\"firstManagerAccount\":\"zhao.min\"}")))
+        mockMvc.perform(as(zhangWei, create("rd-search-team", "zhao.min")))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.name").value("rd-search-team"))
                 .andExpect(jsonPath("$.status").value("ACTIVE"))
@@ -149,7 +149,7 @@ class WorkspacesTest {
     @Test
     void ac3TheFirstManagerEntersTheNewWorkspaceAsManageOnHerNextSignIn() throws Exception {
         mockMvc.perform(as(fixtures.signIn("zhang.wei"),
-                        create("{\"name\":\"rd-search-team\",\"firstManagerAccount\":\"zhao.min\"}")))
+                        create("rd-search-team", "zhao.min")))
                 .andExpect(status().isCreated());
 
         String zhaoMin = fixtures.signIn("zhao.min");
@@ -164,7 +164,29 @@ class WorkspacesTest {
                 .andExpect(jsonPath("$.workspaceName").value("rd-search-team"));
     }
 
-    static MockHttpServletRequestBuilder create(String body) {
+    @Test
+    void ac4CreatingWithoutAFirstManagerLeavesTheWorkspaceWithNoManagerAndNoMembers() throws Exception {
+        String zhangWei = fixtures.signIn("zhang.wei");
+
+        mockMvc.perform(as(zhangWei, create("rd-search-team", null)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value("rd-search-team"))
+                .andExpect(jsonPath("$.managers").isEmpty())
+                .andExpect(jsonPath("$.memberCount").value(0));
+
+        mockMvc.perform(as(zhangWei, get(WORKSPACES)))
+                .andExpect(jsonPath("$[3].name").value("rd-search-team"))
+                .andExpect(jsonPath("$[3].managers").isEmpty());
+        assertThat(count("workspace_member")).isEqualTo(7);
+        assertThat(events.stream(WorkspaceCreated.class)).singleElement()
+                .satisfies(created -> assertThat(created.firstManagerAccount()).isNull());
+    }
+
+    /** {@code POST /enterprise-api/workspaces}; a null first manager is left out of the body. */
+    static MockHttpServletRequestBuilder create(String name, String firstManagerAccount) {
+        String body = firstManagerAccount == null
+                ? "{\"name\":\"" + name + "\"}"
+                : "{\"name\":\"" + name + "\",\"firstManagerAccount\":\"" + firstManagerAccount + "\"}";
         return post(WORKSPACES).contentType(MediaType.APPLICATION_JSON).content(body);
     }
 
