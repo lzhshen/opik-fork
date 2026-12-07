@@ -264,3 +264,56 @@ describe("US-SA-03 AC-1: a new key is shown in full once", () => {
     ).toBe(true);
   });
 });
+
+describe("US-SA-03 AC-5: copying the key", () => {
+  it("李娜 clicks 复制 next to the full key: it is on the clipboard and 已复制到剪贴板 is shown", async () => {
+    managementService(LI_NA);
+    await openAccess(RD);
+    const dialog = await openKeys("support-agent-prod");
+    fireEvent.click(within(dialog).getByRole("button", { name: "新增 Key" }));
+    await within(dialog).findByText(SECRETS[0]);
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "复制" }));
+
+    expect(await screen.findByText("已复制到剪贴板")).toBeInTheDocument();
+    expect(writeText).toHaveBeenCalledWith(SECRETS[0]);
+  });
+});
+
+describe("US-SA-03 AC-2: after closing, only the prefix is shown", () => {
+  it("李娜 reopens support-agent-prod's keys: each by prefix and dots with its creation time, the full key gone", async () => {
+    managementService(LI_NA);
+    await openAccess(RD);
+    let dialog = await openKeys("support-agent-prod");
+    fireEvent.click(within(dialog).getByRole("button", { name: "新增 Key" }));
+    await within(dialog).findByText(SECRETS[0]);
+    fireEvent.click(within(dialog).getByRole("button", { name: "完成" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+
+    dialog = await openKeys("support-agent-prod");
+
+    await waitFor(() => expect(keyRows(dialog)).toHaveLength(2));
+    expect(within(dialog).queryByText(SECRETS[0])).not.toBeInTheDocument();
+    expect(
+      within(dialog).queryByText("请立即复制这把 Key。关闭后将无法再次查看。"),
+    ).not.toBeInTheDocument();
+    expect(
+      within(dialog).queryByRole("button", { name: "复制" }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(dialog)
+        .getAllByRole("columnheader")
+        .map((cell) => cell.textContent),
+    ).toEqual(["Key", "创建时间", ""]);
+    const [old, added] = keyRows(dialog);
+    expect(within(old).getByText("opik_sa_7f3a••••••••")).toBeInTheDocument();
+    expect(within(old).getByText(/^2026-11-20 \d\d:\d\d$/)).toBeInTheDocument();
+    expect(
+      within(added).getByText(`${SECRETS[0].slice(0, 12)}••••••••`),
+    ).toBeInTheDocument();
+    expect(within(added).getByText(/^2026-12-07 \d\d:\d\d$/)).toBeInTheDocument();
+    expect(dialog.textContent).not.toContain(SECRETS[0]);
+  });
+});
