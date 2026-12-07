@@ -17,6 +17,9 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -142,6 +145,39 @@ class ServiceAccountsTest {
             assertThat(requested.purpose()).isEqualTo("搜索组流水线写入评测结果");
             assertThat(requested.operatorAccount()).isEqualTo("li.na");
         });
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', nullValues = "NULL", value = {
+            "blank name       | ''                 | 搜索组流水线写入评测结果 | 400 | SERVICE_ACCOUNT_NAME_REQUIRED",
+            "no name          | NULL               | 搜索组流水线写入评测结果 | 400 | SERVICE_ACCOUNT_NAME_REQUIRED",
+            "blank purpose    | search-eval-ci     | '  '                     | 400 | SERVICE_ACCOUNT_PURPOSE_REQUIRED",
+            "no purpose       | search-eval-ci     | NULL                     | 400 | SERVICE_ACCOUNT_PURPOSE_REQUIRED",
+            "same name        | support-agent-prod | 搜索组流水线写入评测结果 | 409 | SERVICE_ACCOUNT_NAME_TAKEN",
+            "same name padded | ' support-agent-prod ' | 搜索组流水线写入评测结果 | 409 | SERVICE_ACCOUNT_NAME_TAKEN"})
+    void ac3AnIncompleteOrDuplicateApplicationIsRefusedAndNothingIsAdded(String situation, String name,
+            String purpose, int status, String code) throws Exception {
+        Snapshot before = snapshot();
+
+        apply(liNa, RD, name, "Write", purpose)
+                .andExpect(status().is(status))
+                .andExpect(jsonPath("$.code").value(code));
+
+        assertThat(snapshot()).isEqualTo(before);
+        assertThat(events.stream(ServiceAccountRequested.class)).isEmpty();
+    }
+
+    @Test
+    void ac3TheSameNameIsAllowedInAnotherWorkspace() throws Exception {
+        String zhouTing = fixtures.signIn("zhou.ting", "周婷", "客服部");
+
+        apply(zhouTing, CS, "support-agent-prod", "Read", "客服机器人运行时读取提示词")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.workspaceName").value(CS))
+                .andExpect(jsonPath("$.name").value("support-agent-prod"));
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM service_account WHERE name = 'support-agent-prod'",
+                Integer.class)).isEqualTo(2);
     }
 
     private String serviceAccount(String workspace, String name, String roleId, String purpose, String status,

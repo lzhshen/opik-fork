@@ -18,6 +18,9 @@ interface ServiceAccountMapper {
             + " WHERE service_account_id = #{serviceAccountId} ORDER BY created_at, prefix")
     List<ApiKeyRow> findKeys(@Param("serviceAccountId") String serviceAccountId);
 
+    @Select("SELECT COUNT(*) > 0 FROM service_account WHERE workspace_id = #{workspaceId} AND name = #{name}")
+    boolean nameTaken(@Param("workspaceId") String workspaceId, @Param("name") String name);
+
     @Insert("INSERT INTO service_account (id, workspace_id, name, role_id, purpose, status, requested_by, created_at)"
             + " VALUES (#{id}, #{workspaceId}, #{name}, #{roleId}, #{purpose}, #{status}, #{requestedBy}, #{createdAt})")
     void insert(ServiceAccountRow serviceAccount);

@@ -1,12 +1,15 @@
 package com.opik.enterprise.workspace.north.remote;
 
+import com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccountRuleViolation;
 import com.opik.enterprise.workspace.north.local.Guarded;
 import com.opik.enterprise.workspace.north.local.ServiceAccountAppService;
 import com.opik.enterprise.workspace.pl.ServiceAccountItem;
+import com.opik.enterprise.workspace.south.port.ServiceAccountNameTakenException;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CookieValue;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -37,6 +40,34 @@ class ServiceAccountsController {
                 request.role(), request.purpose()), HttpStatus.CREATED);
     }
 
+    /** Which rule refused it, as a code the page turns into a message in the person's language. */
+    @ExceptionHandler(ServiceAccountRuleViolation.class)
+    ResponseEntity<ErrorResponse> ruleBroken(ServiceAccountRuleViolation violation) {
+        return switch (violation.rule()) {
+            case NAME_REQUIRED -> refuse(HttpStatus.BAD_REQUEST, "SERVICE_ACCOUNT_NAME_REQUIRED", "Enter a name");
+            case PURPOSE_REQUIRED -> refuse(HttpStatus.BAD_REQUEST, "SERVICE_ACCOUNT_PURPOSE_REQUIRED",
+                    "Enter a purpose");
+            case ROLE_NOT_ALLOWED -> refuse(HttpStatus.BAD_REQUEST, "SERVICE_ACCOUNT_ROLE_NOT_ALLOWED",
+                    "A service account can only be Read or Write");
+            case WORKSPACE_ARCHIVED -> refuse(HttpStatus.FORBIDDEN, "WORKSPACE_ARCHIVED",
+                    "The workspace is archived");
+            case NOT_PENDING -> refuse(HttpStatus.CONFLICT, "SERVICE_ACCOUNT_NOT_PENDING",
+                    "Only a request waiting for approval can be withdrawn");
+            case NOT_ACTIVE -> refuse(HttpStatus.CONFLICT, "SERVICE_ACCOUNT_NOT_ACTIVE",
+                    "Keys can only be created after the request is approved");
+        };
+    }
+
+    @ExceptionHandler(ServiceAccountNameTakenException.class)
+    ResponseEntity<ErrorResponse> nameTaken() {
+        return refuse(HttpStatus.CONFLICT, "SERVICE_ACCOUNT_NAME_TAKEN",
+                "A service account with this name already exists");
+    }
+
+    private static ResponseEntity<ErrorResponse> refuse(HttpStatus status, String code, String message) {
+        return ResponseEntity.status(status).body(new ErrorResponse(code, message));
+    }
+
     private static <T> ResponseEntity<T> respond(Guarded<T> answer, HttpStatus allowed) {
         return switch (answer.outcome()) {
             case ALLOWED -> ResponseEntity.status(allowed).body(answer.value());
@@ -47,5 +78,9 @@ class ServiceAccountsController {
 
     /** {@code role} is Read or Write (by English name or id); Read when left out. */
     record ApplyRequest(String name, String role, String purpose) {
+    }
+
+    /** {@code code} tells the page which message to show in the person's language. */
+    record ErrorResponse(String code, String message) {
     }
 }

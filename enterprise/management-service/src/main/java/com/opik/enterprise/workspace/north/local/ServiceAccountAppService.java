@@ -8,6 +8,7 @@ import com.opik.enterprise.workspace.pl.ServiceAccountItem;
 import com.opik.enterprise.workspace.pl.ServiceAccountRequested;
 import com.opik.enterprise.workspace.south.port.MemberProfiles;
 import com.opik.enterprise.workspace.south.port.MemberProfiles.MemberProfile;
+import com.opik.enterprise.workspace.south.port.ServiceAccountNameTakenException;
 import com.opik.enterprise.workspace.south.port.ServiceAccountRepository;
 import java.time.Clock;
 import java.time.Instant;
@@ -55,6 +56,7 @@ public class ServiceAccountAppService {
      *
      * @throws com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccountRuleViolation when a rule of
      *         rules.md §4 refuses it
+     * @throws ServiceAccountNameTakenException when the workspace already has a service account with this name
      */
     @Transactional
     public Guarded<ServiceAccountItem> applyServiceAccount(String sessionToken, String workspaceName, String name,
@@ -63,6 +65,9 @@ public class ServiceAccountAppService {
             Instant now = clock.instant();
             ServiceAccount applied = ServiceAccount.apply(UUID.randomUUID().toString(), workspace.id(),
                     workspace.isUsable(), name, ServiceAccountRole.of(role), purpose, subject.account(), now);
+            if (serviceAccounts.nameTaken(workspace.id(), applied.name())) {
+                throw new ServiceAccountNameTakenException(applied.name(), null);
+            }
             serviceAccounts.add(applied);
             events.publishEvent(new ServiceAccountRequested(applied.id(), applied.name(), workspace.id(),
                     workspace.name().value(), applied.role().roleName(), applied.purpose(), subject.account(), now));
