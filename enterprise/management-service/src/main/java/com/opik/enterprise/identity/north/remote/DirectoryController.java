@@ -1,11 +1,13 @@
 package com.opik.enterprise.identity.north.remote;
 
 import com.opik.enterprise.identity.north.local.IdentityAppService;
+import com.opik.enterprise.identity.south.port.DirectoryUnavailableException;
 import com.opik.enterprise.identity.south.port.EmployeeProfile;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CookieValue;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -27,6 +29,16 @@ class DirectoryController {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
         return ResponseEntity.ok(identity.searchDirectory(keyword).stream().map(EmployeeResponse::of).toList());
+    }
+
+    /** Unavailable is its own answer, so the page says "directory temporarily unavailable", not "nobody found". */
+    @ExceptionHandler(DirectoryUnavailableException.class)
+    ResponseEntity<ErrorResponse> directoryUnavailable() {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(new ErrorResponse("DIRECTORY_UNAVAILABLE", "The employee directory is temporarily unavailable"));
+    }
+
+    record ErrorResponse(String code, String message) {
     }
 
     record EmployeeResponse(String account, String name, String department) {
