@@ -141,6 +141,18 @@ public class IdentityAppService {
         return users.findBySessionId(sessionId).flatMap(user -> user.principalOf(sessionId, now));
     }
 
+    /** Whether this token's session was ended by deactivating its owner, who is still deactivated (US-USR-03 AC-3). */
+    @Transactional(readOnly = true)
+    public boolean endedByDeactivation(String sessionToken) {
+        if (sessionToken == null || sessionToken.isBlank()) {
+            return false;
+        }
+        String sessionId = new SessionToken(sessionToken).sessionId();
+        return users.findBySessionId(sessionId)
+                .filter(user -> user.endedByDeactivation(sessionId, clock.instant()))
+                .isPresent();
+    }
+
     /**
      * {@code signOut}: ends the session behind this token at once, so neither the browser nor Opik's callback accepts
      * it again (rule 5). False when the token names no live session, in which case nothing changes.
