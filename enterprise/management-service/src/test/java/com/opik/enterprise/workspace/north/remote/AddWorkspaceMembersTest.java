@@ -181,6 +181,78 @@ class AddWorkspaceMembersTest {
                 .andExpect(jsonPath("$[1].department").value("研发 · Agent 组"));
     }
 
+    @Test
+    void ac5MaChaoWhoNeverSignedInIsAddedAsReadAndEntersTheWorkspaceOnFirstSignIn() throws Exception {
+        add(liNa, RD, "read", "ma.chao")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$[0].account").value("ma.chao"))
+                .andExpect(jsonPath("$[0].name").value("马超"))
+                .andExpect(jsonPath("$[0].neverSignedIn").value(true));
+
+        String maChao = fixtures.signIn("ma.chao", "马超", "运营部");
+
+        mockMvc.perform(get("/enterprise-api/workspaces/mine").cookie(new Cookie("sessionToken", maChao)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].name").value(org.hamcrest.Matchers.contains(RD)))
+                .andExpect(jsonPath("$[0].role").value("Read"));
+        mockMvc.perform(get("/enterprise-api/workspaces/{name}/permissions", RD)
+                        .cookie(new Cookie("sessionToken", maChao)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.roleId").value("read"));
+    }
+
+    @Test
+    void dodAPlatformAdminEnteringTheWorkspaceMayAddMembersToo() throws Exception {
+        String zhangWei = fixtures.signIn("zhang.wei", "张伟", "AI 平台部");
+
+        add(zhangWei, RD, "read", "gao.peng").andExpect(status().isCreated());
+
+        members(liNa, RD).andExpect(jsonPath("$[?(@.account == 'gao.peng')].roleId")
+                .value(org.hamcrest.Matchers.contains("read")));
+        assertThat(events.stream(MembersAdded.class)).singleElement()
+                .satisfies(added -> assertThat(added.operatorAccount()).isEqualTo("zhang.wei"));
+    }
+
+    @Test
+    void dodWithoutALiveSessionAddingIsRefusedWith401AndNothingChanges() throws Exception {
+        String signedOut = fixtures.signIn("li.na", "李娜", "研发 · Agent 组");
+        identity.signOut(signedOut);
+        Snapshot before = snapshot();
+
+        mockMvc.perform(post("/enterprise-api/workspaces/{name}/members", RD)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"roleId\":\"write\",\"accounts\":[\"gao.peng\"]}"))
+                .andExpect(status().isUnauthorized());
+        add("not-a-session", RD, "write", "gao.peng").andExpect(status().isUnauthorized());
+        add(signedOut, RD, "write", "gao.peng").andExpect(status().isUnauthorized());
+
+        assertThat(snapshot()).isEqualTo(before);
+        assertThat(events.stream(MembersAdded.class)).isEmpty();
+    }
+
+    @Test
+    void dodNonManagersOutsidersAndAnArchivedWorkspaceAreRefusedWith403AndNothingChanges() throws Exception {
+        String wangLei = fixtures.signIn("wang.lei", "王磊", "研发 · Agent 组");
+        String liuYang = fixtures.signIn("liu.yang", "刘洋", "产品部");
+        String zhouTing = fixtures.signIn("zhou.ting", "周婷", "客服部");
+        String zhangWei = fixtures.signIn("zhang.wei", "张伟", "AI 平台部");
+        Snapshot active = snapshot();
+
+        add(wangLei, RD, "write", "gao.peng").andExpect(status().isForbidden());
+        add(liuYang, RD, "write", "gao.peng").andExpect(status().isForbidden());
+        add(zhouTing, RD, "write", "gao.peng").andExpect(status().isForbidden());
+        add(liNa, "no-such-workspace", "write", "gao.peng").andExpect(status().isForbidden());
+        assertThat(snapshot()).isEqualTo(active);
+
+        fixtures.setStatus(RD, "ARCHIVED");
+        Snapshot archived = snapshot();
+        add(liNa, RD, "write", "gao.peng").andExpect(status().isForbidden());
+        add(zhangWei, RD, "write", "gao.peng").andExpect(status().isForbidden());
+
+        assertThat(snapshot()).isEqualTo(archived);
+        assertThat(events.stream(MembersAdded.class)).isEmpty();
+    }
+
     ResultActions add(String sessionToken, String workspace, String roleId, String... accounts) throws Exception {
         String body = "{\"roleId\":" + (roleId == null ? "null" : "\"" + roleId + "\"") + ",\"accounts\":["
                 + String.join(",", java.util.Arrays.stream(accounts).map(a -> "\"" + a + "\"").toList()) + "]}";
