@@ -117,6 +117,18 @@ public final class ServiceAccount {
     }
 
     /**
+     * {@code deleteServiceAccount}: only a service account in effect can be deleted; the caller then forgets it and
+     * all its keys, so none of them is good for the next call. An application still waiting is withdrawn instead.
+     *
+     * @throws ServiceAccountRuleViolation while it waits for approval
+     */
+    public void delete() {
+        if (status != ServiceAccountStatus.ACTIVE) {
+            throw new ServiceAccountRuleViolation(Rule.NOT_ACTIVE);
+        }
+    }
+
+    /**
      * {@code issueApiKey}: a key only for a service account in effect, in a workspace that is not archived. Only the
      * key's prefix and the digest of its secret are kept; the secret is handed out in the result, this once.
      *
