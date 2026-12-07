@@ -228,6 +228,38 @@ class ChangePlatformRoleTest {
         return null;
     }
 
+    @ParameterizedTest(name = "li.na making {0} a platform admin is refused with 403")
+    @ValueSource(strings = {"li.na", "wang.lei"})
+    void ac5AnOrdinaryMemberCannotChangeAnyonesPlatformRole(String target) throws Exception {
+        List<Map<String, Object>> before = everyonesPlatformRole();
+        int sessionsBefore = jdbc.queryForObject("SELECT COUNT(*) FROM identity_session", Integer.class);
+
+        changeRole("li.na", target, "PLATFORM_ADMIN")
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("PLATFORM_ADMIN_ONLY"));
+
+        assertThat(everyonesPlatformRole()).isEqualTo(before);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM identity_session", Integer.class))
+                .isEqualTo(sessionsBefore);
+        assertThat(events.stream(PlatformRoleChanged.class)).isEmpty();
+    }
+
+    @Test
+    void ac5WithoutALiveSessionTheChangeIsRefusedWith401AndNothingChanges() throws Exception {
+        List<Map<String, Object>> before = everyonesPlatformRole();
+        String toAdmin = "{\"platformRole\":\"PLATFORM_ADMIN\"}";
+
+        mockMvc.perform(put("/enterprise-api/users/li.na/platform-role")
+                        .contentType(MediaType.APPLICATION_JSON).content(toAdmin))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(as("not-a-session", put("/enterprise-api/users/li.na/platform-role"))
+                        .contentType(MediaType.APPLICATION_JSON).content(toAdmin))
+                .andExpect(status().isUnauthorized());
+
+        assertThat(everyonesPlatformRole()).isEqualTo(before);
+        assertThat(events.stream(PlatformRoleChanged.class)).isEmpty();
+    }
+
     /** Arranges the target's platform role the way another admin would, without recording it as the act tested. */
     private void changeRole(String target, String platformRole) throws Exception {
         changeRole("zhang.wei", target, platformRole).andExpect(status().isOk());
