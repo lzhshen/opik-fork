@@ -15,6 +15,7 @@ import {
 import { Tag } from "@/ui/tag";
 import { Principal, fetchCurrentPrincipal, signOut } from "./api";
 import { Locale, useLocale, useMessages } from "./i18n";
+import { ADMIN_CONSOLE_PATH } from "./landing";
 import PlatformAdminEntry from "./PlatformAdminEntry";
 
 type UserMenuProps = {
@@ -35,7 +36,7 @@ const UserMenu: React.FC<UserMenuProps> = ({
   locale,
   onSignedOut = goToLoginPage,
 }) => {
-  const { language, userMenu } = useMessages(locale);
+  const { language, platformAdmin, userMenu } = useMessages(locale);
   const { toggleLocale } = useLocale();
   const [principal, setPrincipal] = useState<Principal | null>(null);
   // Outside a router (the menu on its own) there is nowhere to go, so the platform admin's ways across are left out.
@@ -92,6 +93,14 @@ const UserMenu: React.FC<UserMenuProps> = ({
             </Tag>
           </div>
           <DropdownMenuSeparator />
+          {isPlatformAdmin && router && (
+            <DropdownMenuItem
+              className="cursor-pointer"
+              onSelect={() => router.navigate({ to: ADMIN_CONSOLE_PATH })}
+            >
+              {platformAdmin.adminConsole}
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem className="cursor-pointer" onSelect={toggleLocale}>
             <span className="grow">{userMenu.language}</span>
             <span className="flex items-center gap-1 text-light-slate">

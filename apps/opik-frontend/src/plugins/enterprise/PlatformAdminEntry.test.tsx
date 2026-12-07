@@ -258,3 +258,45 @@ describe("US-WS-05 AC-2: inside a workspace the platform admin is shown as its m
     );
   });
 });
+
+describe("US-WS-05 AC-3: back to the admin console", () => {
+  it("张伟 in cs-chatbot clicks 管理后台 at the top right and is back in the admin console", async () => {
+    zhangWeiSignedIn();
+    await openInBrowser(`/${CS}/overview`);
+
+    const adminConsole = await screen.findByRole("button", {
+      name: "管理后台",
+    });
+    expect(
+      screen.queryByRole("button", { name: "进入工作区" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(adminConsole);
+
+    await landsOn("/admin/workspaces");
+    expect(
+      await screen.findByRole("button", { name: "进入工作区" }),
+    ).toBeInTheDocument();
+  });
+
+  it("also goes back from 管理后台 in the avatar menu", async () => {
+    zhangWeiSignedIn();
+    await openInBrowser(`/${CS}/overview`);
+
+    const avatarMenu = await openDropdown(
+      await screen.findByRole("button", { name: /用户菜单/ }),
+    );
+    fireEvent.click(avatarMenu.getByRole("menuitem", { name: "管理后台" }));
+
+    await landsOn("/admin/workspaces");
+  });
+
+  it("reads Admin console in English", async () => {
+    switchLanguageTo("en");
+    zhangWeiSignedIn();
+    await openInBrowser(`/${CS}/overview`);
+
+    expect(
+      await screen.findByRole("button", { name: "Admin console" }),
+    ).toBeInTheDocument();
+  });
+});

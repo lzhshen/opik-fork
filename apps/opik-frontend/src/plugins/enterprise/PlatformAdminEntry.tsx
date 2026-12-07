@@ -11,6 +11,7 @@ import {
 } from "@/ui/dropdown-menu";
 import { Input } from "@/ui/input";
 import { useMessages } from "./i18n";
+import { ADMIN_CONSOLE_PATH } from "./landing";
 import { useMyWorkspaces } from "./myWorkspaces";
 
 const isAdminConsole = (pathname: string) =>
@@ -84,16 +85,32 @@ const GoToWorkspace: React.FC = () => {
   );
 };
 
+/** Anywhere else, the way back to the admin console (prototype `goAdmin`). */
+const BackToAdminConsole: React.FC = () => {
+  const { platformAdmin: text } = useMessages();
+  const navigate = useNavigate();
+
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      onClick={() => navigate({ to: ADMIN_CONSOLE_PATH })}
+    >
+      {text.adminConsole}
+    </Button>
+  );
+};
+
 /**
  * A platform admin's way across, left of the avatar menu (prototype `userMenuBtn()`): from the admin console into
- * any workspace. Rendered for platform admins only, under the router.
+ * any workspace, and from anywhere else back to the admin console. Rendered for platform admins only, under the router.
  */
 const PlatformAdminEntry: React.FC = () => {
   const pathname = useRouterState({
     select: (state) => (state.resolvedLocation ?? state.location).pathname,
   });
 
-  return isAdminConsole(pathname) ? <GoToWorkspace /> : null;
+  return isAdminConsole(pathname) ? <GoToWorkspace /> : <BackToAdminConsole />;
 };
 
 export default PlatformAdminEntry;
