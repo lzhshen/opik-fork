@@ -25,6 +25,18 @@ class IdentityProviderSelectionTest {
     }
 
     @Test
+    void refusesToStartWhenOidcIsSelectedWithoutItsSettings() {
+        contextRunner.withPropertyValues("enterprise.identity.provider=oidc")
+                .run(context -> {
+                    assertThat(context).hasFailed();
+                    assertThat(context.getStartupFailure())
+                            .rootCause()
+                            .hasMessageContaining("oidc")
+                            .hasMessageContaining("client-id");
+                });
+    }
+
+    @Test
     void startsWithTheStubWhenItIsSelected() {
         contextRunner.withPropertyValues("enterprise.identity.provider=stub")
                 .run(context -> assertThat(context).hasNotFailed().hasSingleBean(IdentityProviderPort.class));

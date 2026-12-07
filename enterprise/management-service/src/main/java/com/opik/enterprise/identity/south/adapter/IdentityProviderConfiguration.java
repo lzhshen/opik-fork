@@ -21,7 +21,7 @@ public class IdentityProviderConfiguration {
         }
         return switch (kind) {
             case STUB -> new StubIdentityProviderAdapter();
-            case OIDC -> throw new IllegalStateException("oidc adapter is not wired yet");
+            case OIDC -> new OidcIdentityProviderAdapter(properties.oidc());
             case UASS -> throw new IllegalStateException(
                     "Identity provider adapter 'uass' is not implemented yet; configure enterprise.identity.provider"
                             + " as 'oidc' or 'stub' until the UASS adapter ships");
