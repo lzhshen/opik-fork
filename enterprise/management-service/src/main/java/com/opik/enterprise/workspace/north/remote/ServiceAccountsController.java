@@ -95,7 +95,7 @@ class ServiceAccountsController {
             case WORKSPACE_ARCHIVED -> refuse(HttpStatus.FORBIDDEN, "WORKSPACE_ARCHIVED",
                     "The workspace is archived");
             case NOT_PENDING -> refuse(HttpStatus.CONFLICT, "SERVICE_ACCOUNT_NOT_PENDING",
-                    "Only a request waiting for approval can be withdrawn");
+                    "Only a request waiting for approval can be withdrawn, approved or rejected");
             case NOT_ACTIVE -> refuse(HttpStatus.CONFLICT, "SERVICE_ACCOUNT_NOT_ACTIVE",
                     "Keys can only be created after the request is approved");
         };
