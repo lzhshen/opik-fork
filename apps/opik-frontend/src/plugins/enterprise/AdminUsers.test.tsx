@@ -591,3 +591,55 @@ describe("US-USR-02 AC-4: the last platform admin stays one", () => {
     );
   });
 });
+
+describe("US-USR-02: refusals say why", () => {
+  it("when another admin was demoted meanwhile, demoting 李娜 says 至少要保留一名平台管理员 and her select still shows 平台管理员", async () => {
+    const people = signedInPeople();
+    people[1] = { ...people[1], platformRole: "PLATFORM_ADMIN" };
+    managementService(ADMIN, people);
+    await openInBrowser("/admin/users");
+    const role = await platformRoleOf("li.na");
+    await waitFor(() => expect(role).toBeEnabled());
+
+    people[0].platformRole = "MEMBER";
+    fireEvent.change(role, { target: { value: "MEMBER" } });
+
+    expect(
+      await screen.findByText("至少要保留一名平台管理员"),
+    ).toBeInTheDocument();
+    expect(await platformRoleOf("li.na")).toHaveDisplayValue("平台管理员");
+  });
+});
+
+describe("US-USR-02: the platform role select in English (rule 8)", () => {
+  it("offers Admin and Member, explains the locked row, and confirms the change in English", async () => {
+    managementService(ZHANG_WEI);
+    switchTo("en");
+    await openInBrowser("/admin/users");
+
+    const own = await platformRoleOf("zhang.wei");
+    expect(own).toHaveAttribute("title", "Another admin must change this");
+    const liNa = await platformRoleOf("li.na");
+    expect(liNa).toHaveAccessibleName("Platform role of 李娜");
+    expect(
+      within(liNa)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["Admin", "Member"]);
+
+    fireEvent.change(liNa, { target: { value: "PLATFORM_ADMIN" } });
+
+    expect(
+      await screen.findByText("李娜 is now platform Admin"),
+    ).toBeInTheDocument();
+    await waitFor(async () =>
+      expect(cellsOf(await rowOf("li.na")).slice(2, 4)).toEqual([
+        "Admin",
+        "All",
+      ]),
+    );
+    tableRows().forEach((row) =>
+      expect(within(row).queryByRole("button")).not.toBeInTheDocument(),
+    );
+  });
+});
