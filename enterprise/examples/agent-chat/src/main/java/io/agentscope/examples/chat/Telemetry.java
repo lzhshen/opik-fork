@@ -30,6 +30,7 @@ import org.slf4j.LoggerFactory;
  * <p>没有配置地址时不创建 SDK，也不挂任何追踪中间件，应用行为与上游示例一致。
  */
 final class Telemetry implements AutoCloseable {
+    private static final Logger LOG = LoggerFactory.getLogger(Telemetry.class);
     private final SdkTracerProvider tracerProvider;
     private final List<MiddlewareBase> middlewares;
 
@@ -52,7 +53,11 @@ final class Telemetry implements AutoCloseable {
             String workspace,
             String projectName,
             String serviceName) {
-        if (endpoint == null || endpoint.isBlank()) return new Telemetry(null, List.of());
+        if (endpoint == null || endpoint.isBlank()) {
+            LOG.info("未配置 Opik 的 OTLP 接收地址，不上报链路数据。");
+            return new Telemetry(null, List.of());
+        }
+        LOG.info("链路数据上报到 {}（工作区 {}，项目 {}）。", endpoint, workspace, projectName);
 
         OtlpHttpSpanExporterBuilder exporter = OtlpHttpSpanExporter.builder().setEndpoint(endpoint);
         header(exporter, "Authorization", apiKey);
@@ -90,7 +95,6 @@ final class Telemetry implements AutoCloseable {
      * 上报在后台批量进行，失败不影响对话。
      */
     private static final class RefusalLogging implements SpanExporter {
-        private static final Logger log = LoggerFactory.getLogger(Telemetry.class);
         private final SpanExporter delegate;
         private final String target;
 
@@ -104,7 +108,7 @@ final class Telemetry implements AutoCloseable {
             CompletableResultCode result = delegate.export(spans);
             result.whenComplete(
                     () -> {
-                        if (!result.isSuccess()) log.warn(describe(result.getFailureThrowable(), spans.size()));
+                        if (!result.isSuccess()) LOG.warn(describe(result.getFailureThrowable(), spans.size()));
                     });
             return result;
         }

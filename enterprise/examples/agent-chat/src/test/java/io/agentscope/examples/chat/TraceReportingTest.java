@@ -141,7 +141,7 @@ class TraceReportingTest {
                 .orElse(null);
     }
 
-    private static OtlpReceiver start() {
+    static OtlpReceiver start() {
         try {
             return new OtlpReceiver();
         } catch (IOException e) {
