@@ -653,3 +653,17 @@ describe("US-OVW-02 AC-3: a member who never signed in is on the to-do list", ()
     ).toBeDefined();
   });
 });
+
+describe("US-OVW-02 AC-4: no to-do section when nothing waits", () => {
+  it("without pending applications and with every member signed in, there is no 待办事项", async () => {
+    opikHas(RD_PROJECTS);
+    managerSignedIn(LI_NA, { serviceAccounts: ACTIVE_ONLY });
+    await openInBrowser(`/${RD}/overview`);
+
+    await waitFor(() => expect(card("服务账号")).toBe("2"));
+    expect(
+      await screen.findByRole("region", { name: "成员 (3)" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("待办事项")).not.toBeInTheDocument();
+  });
+});
