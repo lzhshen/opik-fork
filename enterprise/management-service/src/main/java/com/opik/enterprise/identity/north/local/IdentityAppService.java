@@ -178,10 +178,14 @@ public class IdentityAppService {
         }).toList();
     }
 
-    /** {@code listUsers}: everyone who signed in at least once, for the admin console; the built-in admin is left out. */
+    /**
+     * {@code listUsers}: everyone who signed in at least once, for the admin console, optionally narrowed to a name,
+     * account or department fragment; the built-in admin is left out.
+     */
     @Transactional(readOnly = true)
     public List<UserSummary> listUsers(String keyword) {
         return users.findEmployees().stream()
+                .filter(user -> user.profile().matches(keyword))
                 .map(user -> new UserSummary(user.account(), user.name(), user.department(),
                         user.platformRole().name(), user.status().name(), user.lastSignInAt().orElse(null)))
                 .toList();

@@ -13,8 +13,12 @@ import com.opik.enterprise.identity.pl.VerifiedEmployee;
 import jakarta.servlet.http.Cookie;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -131,6 +135,28 @@ class UsersTest {
 
         List<String> accounts = JsonPath.read(body, "$[*].account");
         assertThat(accounts).hasSize(9).doesNotContain("admin");
+    }
+
+    static Stream<Arguments> searches() {
+        return Stream.of(
+                Arguments.of("客服部", List.of("陈静", "周婷")),
+                Arguments.of("李娜", List.of("李娜")),
+                Arguments.of("ZHAO.min", List.of("赵敏")),
+                Arguments.of("agent", List.of("李娜", "王磊")));
+    }
+
+    @ParameterizedTest(name = "AC-4: searching \"{0}\" leaves {1}")
+    @MethodSource("searches")
+    void ac4SearchesByNameAccountOrDepartmentIgnoringCase(String keyword, List<String> expectedNames)
+            throws Exception {
+        assertThat(namesFound(keyword)).containsExactlyInAnyOrderElementsOf(expectedNames);
+    }
+
+    private List<String> namesFound(String keyword) throws Exception {
+        String body = mockMvc.perform(as(sessions.get("zhang.wei"), get(USERS).param("q", keyword)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return JsonPath.read(body, "$[*].name");
     }
 
     private int count(String table) {
