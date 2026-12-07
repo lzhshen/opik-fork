@@ -110,6 +110,36 @@ class ArchiveWorkspaceTest {
         assertThat(events.stream(WorkspaceArchived.class)).isEmpty();
     }
 
+    @Test
+    void ac6TheLastWorkspaceInUseCannotBeArchived() throws Exception {
+        archive(zhangWei, CS).andExpect(status().isOk());
+        archive(zhangWei, RISK).andExpect(status().isOk());
+        List<Map<String, Object>> before = workspaceTable();
+
+        archive(zhangWei, RD)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("LAST_ACTIVE_WORKSPACE"));
+
+        assertThat(stored(RD)).containsEntry("status", "ACTIVE");
+        assertThat(workspaceTable()).isEqualTo(before);
+        assertThat(events.stream(WorkspaceArchived.class)).hasSize(2);
+    }
+
+    @Test
+    void anArchivedWorkspaceCannotBeArchivedAgainAndAnUnknownOneIsNotFound() throws Exception {
+        archive(zhangWei, CS).andExpect(status().isOk());
+        List<Map<String, Object>> before = workspaceTable();
+
+        archive(zhangWei, CS)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("WORKSPACE_ARCHIVED"));
+        archive(zhangWei, "no-such-workspace")
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("WORKSPACE_NOT_FOUND"));
+
+        assertThat(workspaceTable()).isEqualTo(before);
+    }
+
     String sessionOf(String who) {
         return switch (who) {
             case "nobody" -> null;

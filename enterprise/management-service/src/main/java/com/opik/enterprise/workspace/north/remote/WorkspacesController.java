@@ -5,6 +5,7 @@ import com.opik.enterprise.shared.PlatformAdminOnly;
 import com.opik.enterprise.workspace.domain.workspace.AlreadyManagerException;
 import com.opik.enterprise.workspace.domain.workspace.CandidateNotAdmissibleException;
 import com.opik.enterprise.workspace.domain.workspace.InvalidWorkspaceNameException;
+import com.opik.enterprise.workspace.domain.workspace.LastActiveWorkspaceException;
 import com.opik.enterprise.workspace.domain.workspace.NotAManagerException;
 import com.opik.enterprise.workspace.domain.workspace.WorkspaceArchivedException;
 import com.opik.enterprise.workspace.north.local.WorkspaceAppService;
@@ -125,6 +126,11 @@ class WorkspacesController {
     @ExceptionHandler(WorkspaceArchivedException.class)
     ResponseEntity<ErrorResponse> workspaceArchived() {
         return refuse(HttpStatus.CONFLICT, "WORKSPACE_ARCHIVED", "The workspace is archived");
+    }
+
+    @ExceptionHandler(LastActiveWorkspaceException.class)
+    ResponseEntity<ErrorResponse> lastActiveWorkspace() {
+        return refuse(HttpStatus.CONFLICT, "LAST_ACTIVE_WORKSPACE", "At least one workspace must stay unarchived");
     }
 
     @ExceptionHandler(AlreadyManagerException.class)
