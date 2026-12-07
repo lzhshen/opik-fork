@@ -3,11 +3,13 @@ import { defineConfig, devices } from "@playwright/test";
 /**
  * Projects map to the stack each acceptance scenario needs:
  * - boundary: no containers (AC-4)
+ * - example-app: no containers, the agent-chat example built, started and stopped as its README says (US-ING-01 AC-5)
  * - enterprise: the enterprise stack from enterprise/deploy/up.sh (AC-1, AC-2)
  * - enterprise-locale: same stack, login page language (EN-04)
  * - enterprise-roles: same stack, Opik's own pages and API follow the role (US-NAV-02)
  * - enterprise-onboarding: same stack, scenario one end to end and the role smoke list (US-ACC-01)
  * - enterprise-keys: same stack, applications calling Opik with service account keys (US-SA-04)
+ * - enterprise-ingestion: same stack, the agent-chat example reporting traces with a service account key (US-ING-01)
  * - enterprise-fail-closed: same stack, stops management-service while it runs (AC-3); runs after the others
  * - open-source: the stack from `enterprise/deploy/up.sh --open-source` (AC-5)
  * enterprise/e2e/run.sh brings each stack up and down around its projects.
@@ -25,15 +27,24 @@ export default defineConfig({
   },
   projects: [
     { name: "boundary", testMatch: /boundary\.spec\.ts/ },
+    { name: "example-app", testMatch: /agent-chat-example\.spec\.ts/ },
     { name: "enterprise", testMatch: /enterprise-stack\.spec\.ts/ },
     { name: "enterprise-locale", testMatch: /locale\.spec\.ts/ },
     { name: "enterprise-roles", testMatch: /opik-pages-by-role\.spec\.ts/ },
     { name: "enterprise-onboarding", testMatch: /onboarding\.spec\.ts/ },
     { name: "enterprise-keys", testMatch: /service-account-key-auth\.spec\.ts/ },
+    { name: "enterprise-ingestion", testMatch: /agent-chat-ingestion\.spec\.ts/, timeout: 120_000 },
     {
       name: "enterprise-fail-closed",
       testMatch: /management-service-down\.spec\.ts/,
-      dependencies: ["enterprise", "enterprise-locale", "enterprise-roles", "enterprise-onboarding", "enterprise-keys"],
+      dependencies: [
+        "enterprise",
+        "enterprise-locale",
+        "enterprise-roles",
+        "enterprise-onboarding",
+        "enterprise-keys",
+        "enterprise-ingestion",
+      ],
     },
     { name: "open-source", testMatch: /open-source\.spec\.ts/ },
   ],
