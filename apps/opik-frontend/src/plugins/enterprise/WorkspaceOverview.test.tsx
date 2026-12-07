@@ -361,3 +361,67 @@ describe("US-OVW-01 AC-7: no projects yet", () => {
     expect(card("项目数")).toBe("0");
   });
 });
+
+describe("US-OVW-01: the overview in English (rule 8)", () => {
+  it("王磊 switched to English sees every label in English and names as they are", async () => {
+    switchTo("en");
+    opikHas(RD_PROJECTS);
+    signedIn(WANG_LEI, RD, "Write", RD_SUMMARY);
+    await openInBrowser(`/${RD}/overview`);
+
+    expect(
+      await screen.findByRole("heading", { name: "Overview" }),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(card("Projects")).toBe("3"));
+    expect(card("Members")).toBe("3");
+    expect(card("Created")).toBe("2026-11-03");
+
+    const projects = screen.getByRole("region", { name: "Projects (3)" });
+    expect(
+      within(projects)
+        .getAllByRole("columnheader")
+        .map((cell) => cell.textContent),
+    ).toEqual(["Name", "Traces", "Last updated"]);
+    expect(
+      within(projects).getByRole("link", { name: "All projects →" }),
+    ).toBeInTheDocument();
+    expect(
+      await within(projects).findByText("support-agent"),
+    ).toBeInTheDocument();
+
+    const myRole = screen.getByRole("region", { name: "My role" });
+    expect(within(myRole).getByText("Write")).toBeInTheDocument();
+    expect(
+      within(myRole).getByText("Create projects, log traces, run experiments."),
+    ).toBeInTheDocument();
+    expect(
+      within(myRole).getByText(
+        "Need more access or want to add a colleague? Contact a manager of this workspace:",
+      ),
+    ).toBeInTheDocument();
+    expect(await within(myRole).findByText("李娜")).toBeInTheDocument();
+  });
+
+  it("an empty workspace without managers says so in English", async () => {
+    switchTo("en");
+    opikHas([]);
+    signedIn(ZHAO_MIN, "rd-search-team", "Read", {
+      name: "rd-search-team",
+      createdAt: "2026-12-02T09:00:00Z",
+      memberCount: 1,
+      managers: [],
+    });
+    await openInBrowser("/rd-search-team/overview");
+
+    expect(await screen.findByText("No projects yet")).toBeInTheDocument();
+    expect(
+      screen.getByText("No manager yet. Contact a platform admin"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("View data, cannot make changes."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("region", { name: "Projects (0)" }),
+    ).toBeInTheDocument();
+  });
+});
