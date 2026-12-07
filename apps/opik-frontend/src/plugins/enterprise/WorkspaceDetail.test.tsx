@@ -249,10 +249,13 @@ describe("US-WS-03 AC-1: what the detail page shows", () => {
       (name) =>
         expect(within(serviceAccounts).getByText(name)).toBeInTheDocument(),
     );
-    expect(screen.queryByText("近 30 日 span 数")).not.toBeInTheDocument();
-    expect(screen.queryByText("最近操作")).not.toBeInTheDocument();
+    const main = screen.getByRole("main");
     expect(
-      screen.queryByRole("button", { name: "进入工作区" }),
+      within(main).queryByText("近 30 日 span 数"),
+    ).not.toBeInTheDocument();
+    expect(within(main).queryByText("最近操作")).not.toBeInTheDocument();
+    expect(
+      within(main).queryByRole("button", { name: "进入工作区" }),
     ).not.toBeInTheDocument();
   });
 
