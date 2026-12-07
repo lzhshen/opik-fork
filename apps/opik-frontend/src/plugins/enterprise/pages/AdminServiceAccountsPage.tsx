@@ -51,7 +51,10 @@ const AdminServiceAccountsPage: React.FC = () => {
                 {messages.review}
               </Button>
             ) : (
-              <ManageKeysButton />
+              <ManageKeysButton
+                serviceAccount={account}
+                listQueryKey={ALL_SERVICE_ACCOUNTS_QUERY_KEY}
+              />
             )
           }
         />

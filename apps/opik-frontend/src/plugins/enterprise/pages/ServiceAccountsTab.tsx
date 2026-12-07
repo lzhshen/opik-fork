@@ -92,7 +92,10 @@ const ServiceAccountsTab: React.FC<ServiceAccountsTabProps> = ({
               {messages.withdraw}
             </Button>
           ) : (
-            <ManageKeysButton />
+            <ManageKeysButton
+              serviceAccount={account}
+              listQueryKey={listQueryKey}
+            />
           )
         }
       />

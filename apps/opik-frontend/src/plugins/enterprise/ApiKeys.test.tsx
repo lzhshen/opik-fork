@@ -1,0 +1,266 @@
+import {
+  act,
+  cleanup,
+  fireEvent,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import useAppStore from "@/store/AppStore";
+import usePluginsStore from "@/store/PluginsStore";
+import { toast } from "@/ui/use-toast";
+import { useLocale } from "./i18n";
+import {
+  LI_NA,
+  RD_MEMBERS,
+  RD_SERVICE_ACCOUNTS,
+  ZHANG_WEI,
+  ZHOU_TING,
+  fakeEnterpriseApi,
+  myPermissions,
+  myWorkspaces,
+} from "./testing/fakeEnterpriseApi";
+import { fakeOpikBackend, openInBrowser } from "./testing/openInBrowser";
+
+const RD = "rd-agent-platform";
+const CS = "cs-chatbot";
+const ALL_SERVICE_ACCOUNTS = "/enterprise-api/service-accounts";
+
+/** The secrets the management service hands out, in turn: `opik_sa_` and 32 hex digits. */
+const SECRETS = [
+  "opik_sa_9b1d4e7a0c2f4b6d8e1a3c5b7d9f0e2a",
+  "opik_sa_e3a85c1f7b2d4e6a8c0b1d3f5a7c9e1b",
+];
+
+type Reply = { status: number; body?: unknown };
+type Key = {
+  id: string;
+  prefix: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+};
+type Account = (typeof RD_SERVICE_ACCOUNTS)[number];
+
+const key = (prefix: string, createdAt: string): Key => ({
+  id: `key-${prefix}`,
+  prefix,
+  createdAt,
+  lastUsedAt: null,
+});
+
+/**
+ * The management service holding fixtures.md's service accounts and their keys, for whoever is signed in: 李娜
+ * (rd-agent-platform's manager), 周婷 (cs-chatbot's manager) or 张伟 (platform admin). Keys are issued, listed and
+ * deleted, and service accounts applied for or created, as it would.
+ */
+const managementService = (
+  principal: typeof LI_NA | typeof ZHOU_TING | typeof ZHANG_WEI,
+  state = seeded(),
+) => {
+  const { accounts, keys } = state;
+  const secrets = [...SECRETS];
+  const isAdmin = principal.platformRole === "PLATFORM_ADMIN";
+  const serviceAccountsOf = (workspace: string) =>
+    `/enterprise-api/workspaces/${workspace}/service-accounts`;
+  const keyRoutes = (account: Account): [string, (init?: RequestInit) => Reply][] => [
+    [
+      `${serviceAccountsOf(account.workspaceName)}/${account.id}/keys`,
+      (init) => {
+        const held = keys[account.id];
+        if (init?.method !== "POST") return { status: 200, body: held };
+        const secret = secrets.shift() as string;
+        const issued = key(secret.slice(0, 12), "2026-12-07T09:30:00Z");
+        held.push(issued);
+        account.keyCount = held.length;
+        return { status: 201, body: { ...issued, secret } };
+      },
+    ],
+    ...keys[account.id].map(
+      (held): [string, (init?: RequestInit) => Reply] => [
+        `${serviceAccountsOf(account.workspaceName)}/${account.id}/keys/${held.id}`,
+        (init) => {
+          if (init?.method !== "DELETE") return { status: 404 };
+          keys[account.id].splice(keys[account.id].indexOf(held), 1);
+          account.keyCount = keys[account.id].length;
+          return { status: 204 };
+        },
+      ],
+    ),
+  ];
+  const workspaceRoutes = (workspace: string) => ({
+    [serviceAccountsOf(workspace)]: (init?: RequestInit): Reply => {
+      if (init?.method !== "POST")
+        return {
+          status: 200,
+          body: accounts.filter((account) => account.workspaceName === workspace),
+        };
+      const asked = JSON.parse(String(init.body));
+      const secret = secrets.shift() as string;
+      const first = key(secret.slice(0, 12), "2026-12-07T09:30:00Z");
+      const added: Account = {
+        id: `sa-${asked.name}`,
+        name: asked.name,
+        workspaceName: workspace,
+        roleId: asked.role.toLowerCase(),
+        roleName: asked.role,
+        purpose: asked.purpose,
+        keyCount: isAdmin ? 1 : 0,
+        lastUsedAt: null,
+        status: isAdmin ? "ACTIVE" : "PENDING_APPROVAL",
+        requestedByAccount: principal.account,
+        requestedByName: principal.name,
+      };
+      accounts.push(added);
+      keys[added.id] = isAdmin ? [first] : [];
+      return {
+        status: 201,
+        body: isAdmin
+          ? { ...added, initialKey: { ...first, secret } }
+          : added,
+      };
+    },
+    [`/enterprise-api/workspaces/${workspace}/my-permissions`]:
+      myPermissions("Manage"),
+    [`/enterprise-api/workspaces/${workspace}/members`]: {
+      status: 200,
+      body: RD_MEMBERS,
+    },
+  });
+  const fetchSpy = fakeEnterpriseApi({
+    "/enterprise-api/auth/me": { status: 200, body: principal },
+    "/enterprise-api/workspaces/mine": myWorkspaces(RD, CS),
+    ...workspaceRoutes(RD),
+    ...workspaceRoutes(CS),
+    [ALL_SERVICE_ACCOUNTS]: () =>
+      isAdmin ? { status: 200, body: accounts } : { status: 403 },
+    ...Object.fromEntries(accounts.flatMap(keyRoutes)),
+  });
+  return { fetchSpy, state };
+};
+
+const seeded = () => {
+  const accounts: Account[] = [
+    ...RD_SERVICE_ACCOUNTS.map((account) => ({ ...account })),
+    {
+      id: "sa-online-assistant-feedback",
+      name: "online-assistant-feedback",
+      workspaceName: CS,
+      roleId: "write",
+      roleName: "Write",
+      purpose: "在线助手把用户的点赞 / 点踩回写为反馈分数",
+      keyCount: 1,
+      lastUsedAt: null,
+      status: "ACTIVE",
+      requestedByAccount: "zhou.ting",
+      requestedByName: "周婷",
+    },
+  ];
+  const keys: Record<string, Key[]> = {
+    "sa-support-agent-prod": [key("opik_sa_7f3a", "2026-11-20T09:00:00Z")],
+    "sa-ci-regression-eval": [
+      key("opik_sa_c91e", "2026-11-16T09:00:00Z"),
+      key("opik_sa_02bd", "2026-11-17T09:00:00Z"),
+    ],
+    "sa-rag-search-prompts": [],
+    "sa-online-assistant-feedback": [
+      key("opik_sa_55a0", "2026-11-19T09:00:00Z"),
+    ],
+  };
+  return { accounts, keys };
+};
+
+/** Switches the page language the way the language toggle does (rule 8). */
+const switchTo = (target: "zh" | "en") => {
+  const { result, unmount } = renderHook(() => useLocale());
+  if (result.current.locale !== target)
+    act(() => result.current.toggleLocale());
+  unmount();
+};
+
+const rowOf = async (name: string) =>
+  (await screen.findByText(name, { selector: "td" })).closest(
+    "tr",
+  ) as HTMLElement;
+
+const openAccess = async (workspace: string, tab: RegExp = /服务账号/) => {
+  await openInBrowser(`/${workspace}/access`);
+  fireEvent.click(await screen.findByRole("tab", { name: tab }));
+};
+
+/** Opens 「管理 Key」 of the service account and returns the dialog. */
+const openKeys = async (name: string, button = "管理 Key") => {
+  fireEvent.click(within(await rowOf(name)).getByRole("button", { name: button }));
+  return screen.findByRole("dialog");
+};
+
+const keyRows = (dialog: HTMLElement) =>
+  within(dialog).queryAllByRole("row").slice(1);
+
+let restoreOpik: () => void;
+let writeText: ReturnType<typeof vi.fn>;
+
+beforeEach(() => {
+  window.localStorage.clear();
+  restoreOpik = fakeOpikBackend([]);
+  useAppStore.getState().setActiveWorkspaceName("");
+  writeText = vi.fn(async () => undefined);
+  Object.defineProperty(navigator, "clipboard", {
+    value: { writeText },
+    configurable: true,
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  // Opik's toasts live in a module-wide store; close the last one so the next page starts without it.
+  toast({}).dismiss();
+  switchTo("zh");
+  restoreOpik();
+  usePluginsStore.setState({
+    UserMenu: null,
+    SidebarWorkspaceSelector: null,
+    sidebarSections: [],
+  });
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  window.history.replaceState(null, "", "/");
+});
+
+describe("US-SA-03 AC-1: a new key is shown in full once", () => {
+  it("李娜 adds a key to support-agent-prod and sees it in full, the notice and the configuration for rd-agent-platform", async () => {
+    const { fetchSpy } = managementService(LI_NA);
+    await openAccess(RD);
+    const dialog = await openKeys("support-agent-prod");
+
+    expect(
+      within(dialog).getByRole("heading", {
+        name: "API Key · support-agent-prod",
+      }),
+    ).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "新增 Key" }));
+
+    expect(await within(dialog).findByText(SECRETS[0])).toBeInTheDocument();
+    expect(
+      within(dialog).getByText("请立即复制这把 Key。关闭后将无法再次查看。"),
+    ).toBeInTheDocument();
+    const example = within(dialog).getByText(/export OPIK_WORKSPACE=/);
+    expect(example.textContent).toBe(
+      [
+        `export OPIK_URL_OVERRIDE=${window.location.origin}/api`,
+        "export OPIK_API_KEY=<这把 Key>",
+        `export OPIK_WORKSPACE=${RD}`,
+      ].join("\n"),
+    );
+    expect(
+      fetchSpy.mock.calls.some(
+        ([input, init]) =>
+          String(input).endsWith(
+            `/workspaces/${RD}/service-accounts/sa-support-agent-prod/keys`,
+          ) && init?.method === "POST",
+      ),
+    ).toBe(true);
+  });
+});

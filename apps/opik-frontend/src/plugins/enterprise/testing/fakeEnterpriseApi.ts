@@ -64,6 +64,13 @@ export const ZHANG_WEI = {
   platformRole: "PLATFORM_ADMIN",
 };
 
+export const ZHOU_TING = {
+  account: "zhou.ting",
+  name: "周婷",
+  department: "客服部",
+  platformRole: "MEMBER",
+};
+
 export const ZHAO_MIN = {
   account: "zhao.min",
   name: "赵敏",
