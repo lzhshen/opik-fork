@@ -239,3 +239,57 @@ describe("US-MEM-03 AC-1: changing a role changes the person's menu at once", ()
     ]);
   });
 });
+
+describe("US-MEM-03 AC-2: raising a role takes effect at once too", () => {
+  it("李娜 changes 刘洋 from 只读 to 读写; 刘洋 sees 「Create project」 and creates a project", async () => {
+    const service = rdService();
+    await liNaOpensAccess();
+
+    fireEvent.change(within(memberRow("刘洋")).getByRole("combobox"), {
+      target: { value: "write" },
+    });
+    expect(
+      await screen.findByText("刘洋 的角色已改为：读写"),
+    ).toBeInTheDocument();
+
+    closePage();
+    service.state.signedIn = LIU_YANG;
+    await openInBrowser(`/${RD}/projects`);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Create project" }),
+    );
+    fireEvent.change(await screen.findByPlaceholderText("Project name"), {
+      target: { value: "liu-check" },
+    });
+    fireEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: "Create project",
+      }),
+    );
+
+    await waitFor(() =>
+      expect(
+        opikRequests.filter(({ method }) => method === "post"),
+      ).toEqual([
+        expect.objectContaining({
+          url: "/v1/private/projects/",
+          workspace: RD,
+          data: expect.objectContaining({ name: "liu-check" }),
+        }),
+      ]),
+    );
+  });
+});
+
+describe("US-MEM-03 AC-3: nobody changes their own role", () => {
+  it("李娜's own role select is disabled and says 不能修改自己的角色", async () => {
+    rdService();
+    await liNaOpensAccess();
+
+    const own = within(memberRow("李娜")).getByRole("combobox");
+    expect(own).toBeDisabled();
+    expect(own).toHaveAttribute("title", "不能修改自己的角色");
+    expect(own).toHaveDisplayValue("管理");
+    expect(within(memberRow("王磊")).getByRole("combobox")).toBeEnabled();
+  });
+});
