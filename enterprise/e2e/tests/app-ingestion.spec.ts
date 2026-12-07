@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { type Browser, type BrowserContext, type Page, expect, test } from "@playwright/test";
 
 import { type RunningApp, chat, ensureBuilt, otlpEndpoint, startApp } from "../lib/agent-chat";
-import { AGENT_CHAT_DEV, resetAppIngestionFixture } from "../lib/app-ingestion";
+import { AGENT_CHAT_DEV, SUPPORT_AGENT_PROD, resetAppIngestionFixture } from "../lib/app-ingestion";
 import { RD, opik, signedInAs } from "../lib/people";
 
 // US-ACC-02 · 场景二「应用接入数据」 on the real stack: 李娜 applies for agent-chat-dev in the enterprise plugin, 张伟
@@ -20,6 +20,7 @@ const QUESTION = "退货政策是什么？";
 type OpikTrace = { id: string; thread_id?: string };
 
 const people = {} as Record<"zhang.wei" | "li.na" | "wang.lei", BrowserContext>;
+let fixture: Awaited<ReturnType<typeof resetAppIngestionFixture>>;
 /** agent-chat-dev's key, as 李娜 copied it off the page. */
 let devKey = "";
 /** The app reporting with agent-chat-dev's key into rd-agent-platform, kept running until its key is deleted (AC-4). */
@@ -67,7 +68,7 @@ const oneTurn = async (browser: Browser, app: RunningApp): Promise<string> => {
 test.beforeAll(async ({ browser }) => {
   test.setTimeout(600_000);
   ensureBuilt();
-  await resetAppIngestionFixture(browser);
+  fixture = await resetAppIngestionFixture(browser);
   for (const account of ["zhang.wei", "li.na", "wang.lei"] as const) people[account] = await signedInAs(browser, account);
 });
 
@@ -153,5 +154,34 @@ test.describe("US-ACC-02 AC-1 from the application to the trace in the Logs", ()
     await listed;
     await expect(page.getByText(QUESTION).first()).toBeVisible({ timeout: 30_000 });
     await page.close();
+  });
+});
+
+/** The app logs Opik refusing its report with this status; then ClickHouse is given the moment it would need to show a
+ * trace that had been accepted. */
+const expectRefusedByOpik = async (app: RunningApp, status: 401 | 403) => {
+  await expect.poll(() => app.log().includes(`Opik 上报被拒：HTTP ${status}`), { timeout: 30_000 }).toBe(true);
+  await new Promise((resolve) => setTimeout(resolve, 2_000));
+};
+
+// AC-2 · 只读的服务账号写不进去
+test.describe("US-ACC-02 AC-2 a read-only service account cannot write", () => {
+  let app: RunningApp;
+
+  test.afterAll(() => app?.stop());
+
+  test("with support-agent-prod's key the report is refused and agent-chat's trace count does not grow", async ({
+    browser,
+  }) => {
+    const before = await tracesIn(people["wang.lei"], RD);
+    app = await reportingWith(fixture.supportAgentProdKey, RD);
+
+    const session = await oneTurn(browser, app);
+
+    await expectRefusedByOpik(app, 403);
+    expect(app.log().includes(fixture.supportAgentProdKey), `${SUPPORT_AGENT_PROD}'s key in the app log`).toBe(false);
+    const after = await tracesIn(people["wang.lei"], RD);
+    expect(after.total).toBe(before.total);
+    expect(after.traces.some((t) => t.thread_id === session)).toBe(false);
   });
 });
