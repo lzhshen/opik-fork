@@ -1,0 +1,171 @@
+#!/usr/bin/env bash
+# Deterministic verification gate for Opik Enterprise stories.
+# Always exits 0 and emits compact JSON so loop_group can route failures cleanly.
+# Hard guarantees:
+#   - Fail-closed merge-base resolution (never falls back to HEAD-only diff)
+#   - Writes resolved merge-base to $ARTIFACTS_DIR/merge-base for downstream review/acceptance nodes
+#   - Checks BOTH committed (merge-base..HEAD) AND working-tree/untracked changes with --no-renames
+#   - Fails if working tree has uncommitted changes (ensures HEAD == reviewed/tested state)
+#   - Emits boundary_ok so open-source violations can NEVER be waived or pushed
+#   - Never silently skips frontend checks when node_modules is absent
+
+set -uo pipefail
+
+BASE="${BASE_BRANCH:-main}"
+ARTIFACTS="${ARTIFACTS_DIR:-/tmp}"
+
+mkdir -p "$ARTIFACTS"
+count_file="$ARTIFACTS/round-count"
+n=$(( $(cat "$count_file" 2>/dev/null || echo 0) + 1 ))
+printf '%s' "$n" > "$count_file"
+dir="$ARTIFACTS/regression/round-$n"
+mkdir -p "$dir"
+
+failed='[]'
+total=0
+boundary_ok=true
+
+record_fail() {
+  local name="$1"
+  local log="$2"
+  failed=$(jq -c --arg name "$name" --arg log "$log" '. + [{name: $name, log: $log}]' <<< "$failed")
+}
+
+# ---------------------------------------------------------------------------
+# Gate 1: Open-source immutability boundary (HARD RULE, fail-closed)
+# Allowed story-branch paths ONLY:
+#   - enterprise/* (EXCEPT enterprise/delivery-status.yaml)
+#   - apps/opik-frontend/src/plugins/enterprise/*
+# ---------------------------------------------------------------------------
+total=$((total + 1))
+boundary_log="$dir/0-open-source-boundary.log"
+
+merge_base=""
+if git rev-parse --verify --quiet "origin/$BASE" >/dev/null 2>&1; then
+  merge_base=$(git merge-base "origin/$BASE" HEAD 2>/dev/null || true)
+elif git rev-parse --verify --quiet "$BASE" >/dev/null 2>&1; then
+  merge_base=$(git merge-base "$BASE" HEAD 2>/dev/null || true)
+fi
+
+changed_files=""
+if [ -z "$merge_base" ]; then
+  boundary_ok=false
+  echo "BOUNDARY CHECK FAILED: 无法解析基线分支 ($BASE / origin/$BASE) 的 merge-base，拒绝放行。" > "$boundary_log"
+  record_fail "open-source-boundary" "$boundary_log"
+else
+  printf '%s\n' "$merge_base" > "$ARTIFACTS/merge-base"
+  changed_files=$(
+    {
+      # Union of committed diff (merge-base..HEAD) + working-tree diff + untracked files, without rename detection
+      git diff --no-renames --name-only "$merge_base" HEAD 2>/dev/null || true
+      git diff --no-renames --name-only "$merge_base" 2>/dev/null || true
+      git ls-files --others --exclude-standard 2>/dev/null || true
+    } | sed '/^$/d' | sort -u
+  )
+
+  violations=()
+  while IFS= read -r f; do
+    [ -z "$f" ] && continue
+    case "$f" in
+      enterprise/delivery-status.yaml)
+        violations+=("${f}（进度账本仅合入主线后更新，故事分支禁止修改）")
+        ;;
+      enterprise/*|apps/opik-frontend/src/plugins/enterprise/*)
+        ;;
+      *)
+        violations+=("$f")
+        ;;
+    esac
+  done <<< "$changed_files"
+
+  if [ "${#violations[@]}" -gt 0 ]; then
+    boundary_ok=false
+    {
+      echo "BOUNDARY VIOLATION: 以下改动越出了自建允许范围（严禁修改 Opik 开源核心代码、.archon/、AGENTS.md 或进度账本）："
+      printf '  - %s\n' "${violations[@]}"
+    } > "$boundary_log"
+    record_fail "open-source-boundary" "$boundary_log"
+  else
+    echo "OK: 所有改动均在自建允许目录内（基准 $merge_base）。" > "$boundary_log"
+  fi
+fi
+
+# ---------------------------------------------------------------------------
+# Gate 1b: Clean working tree check (committed HEAD must match tested state)
+# ---------------------------------------------------------------------------
+total=$((total + 1))
+dirty_log="$dir/0b-working-tree-clean.log"
+dirty_status=$(git status --porcelain 2>/dev/null || true)
+if [ -n "$dirty_status" ]; then
+  {
+    echo "DIRTY WORKING TREE: implement 节点结束前必须提交全部改动，避免测试态与推送的 HEAD 不一致："
+    printf '%s\n' "$dirty_status"
+  } > "$dirty_log"
+  record_fail "working-tree-dirty" "$dirty_log"
+else
+  echo "OK: 工作区干净，HEAD 与测试态一致。" > "$dirty_log"
+fi
+
+# ---------------------------------------------------------------------------
+# Gate 2: Enterprise backend Maven verify (JUnit 5 *Test + *IT + ArchUnit)
+# Targets only the canonical top-level pom.xml to avoid duplicate child runs.
+# ---------------------------------------------------------------------------
+backend_pom="enterprise/management-service/pom.xml"
+if [ -f "$backend_pom" ]; then
+  total=$((total + 1))
+  be_log="$dir/1-backend-maven-verify.log"
+  if ! (cd enterprise/management-service && mvn -B verify) > "$be_log" 2>&1; then
+    record_fail "maven-verify:enterprise/management-service" "$be_log"
+  fi
+fi
+
+# ---------------------------------------------------------------------------
+# Gate 3: Enterprise frontend plugin checks (never silently skipped!)
+# ---------------------------------------------------------------------------
+fe_changed=$(printf '%s\n' "$changed_files" | grep '^apps/opik-frontend/src/plugins/enterprise/' || true)
+if [ -n "$fe_changed" ]; then
+  fe_deps_ready=true
+  if [ ! -d "apps/opik-frontend/node_modules" ]; then
+    total=$((total + 1))
+    deps_log="$dir/2-frontend-npm-ci.log"
+    if ! (cd apps/opik-frontend && npm ci) > "$deps_log" 2>&1; then
+      fe_deps_ready=false
+      record_fail "frontend-deps-missing" "$deps_log"
+    fi
+  fi
+
+  if [ "$fe_deps_ready" = true ]; then
+    total=$((total + 1))
+    fe_tc_log="$dir/3-frontend-typecheck.log"
+    if ! (cd apps/opik-frontend && npm run typecheck) > "$fe_tc_log" 2>&1; then
+      record_fail "frontend-typecheck" "$fe_tc_log"
+    fi
+
+    total=$((total + 1))
+    fe_lint_log="$dir/4-frontend-lint.log"
+    if ! (cd apps/opik-frontend && npm run lint) > "$fe_lint_log" 2>&1; then
+      record_fail "frontend-lint" "$fe_lint_log"
+    fi
+
+    total=$((total + 1))
+    fe_test_log="$dir/5-frontend-vitest.log"
+    if ! (cd apps/opik-frontend && npx vitest run src/plugins/enterprise/) > "$fe_test_log" 2>&1; then
+      record_fail "frontend-vitest" "$fe_test_log"
+    fi
+  fi
+fi
+
+if [ "$failed" = '[]' ]; then
+  status="green"
+else
+  status="red"
+fi
+
+jq -cn \
+  --arg status "$status" \
+  --argjson boundary_ok "$boundary_ok" \
+  --argjson total "$total" \
+  --argjson failed "$failed" \
+  --arg head "$(git rev-parse HEAD 2>/dev/null || echo 'HEAD')" \
+  --arg dir "$dir" \
+  '{status: $status, boundary_ok: $boundary_ok, total: $total, failed: $failed, head: $head, dir: $dir}'

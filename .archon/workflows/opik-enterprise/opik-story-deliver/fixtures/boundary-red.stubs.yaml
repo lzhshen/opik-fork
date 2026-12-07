@@ -1,0 +1,38 @@
+# 违反「零改开源代码」红线（boundary_ok=false）：不经 classify（绝不可被豁免为 inherited），直接跳过评审打回。
+load-story:
+  story_id: "US-NAV-01"
+  title: "按角色显示菜单"
+  priority: "P0"
+  source_file: "enterprise/prd/stories/01-onboarding.md"
+  base_branch: "origin/main"
+  story_status: "pending"
+  prerequisites: ["US-AUTH-02"]
+  missing_prerequisites: []
+  has_missing_prereqs: false
+  needs_entry_gate: false
+  entry_gate_reason: ""
+  scenario_count: 5
+  issue_number: 0
+  issue_url: ""
+assemble-context:
+  ok: true
+  criteria_count: 5
+  seams_summary: "前端插件菜单槽位接缝"
+  question: ""
+implement:
+  done: true
+  summary: "误改了开源导航组件"
+verify-gates:
+  status: "red"
+  boundary_ok: false
+  total: 1
+  failed:
+    - name: "open-source-boundary"
+      log: "/tmp/stub/0-open-source-boundary.log"
+  head: "abc1234"
+  dir: "/tmp/stub"
+fixture:
+  inputs: { story: "US-NAV-01", confirm_seams: "false" }
+  expect: paused
+  reached: [implement, verify-gates, round, gate]
+exec-code: true

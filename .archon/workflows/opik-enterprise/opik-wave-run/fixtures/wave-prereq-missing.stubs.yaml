@@ -1,0 +1,22 @@
+# Wave 9（P1 波次但 P0 尚未闭环）：0 Token 在 wave-prereq-gate 暂停，绝不盲目 fan_out 派发子故事。
+plan-wave:
+  wave: 9
+  base_branch: "origin/main"
+  stories: ["US-ADM-01", "US-WS-03", "US-WS-05", "US-USR-01", "US-OVW-02", "US-SA-05"]
+  remaining_count: 6
+  done_stories: []
+  in_review_stories: []
+  missing_prerequisites: ["US-WS-01", "US-SA-02"]
+  has_missing_prereqs: true
+  prereq_warning: "- 外部前置未完成：US-WS-01, US-SA-02\n- 前一优先级尚未全部闭环：P0 仍有 22 个故事未完成"
+  ready_frontier: ["EN-01"]
+  mode: "parallel"
+  is_milestone: false
+  all_done: false
+  next_story: "US-ADM-01"
+  demo_goal: "P1 治理页面"
+  summary: "Wave 9（可并行，已完成 0/6，待派发 6）"
+fixture:
+  inputs: { wave: "9" }
+  expect: paused
+  reached: [plan-wave]

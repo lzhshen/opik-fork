@@ -1,0 +1,22 @@
+# Wave 8（串行依赖链波次，前置已满足）：在 serial-gate 暂停，避免在未合入前置 PR 上盲目并发。
+plan-wave:
+  wave: 8
+  base_branch: "origin/main"
+  stories: ["US-SA-03", "US-SA-04", "US-ING-01", "US-ACC-02"]
+  remaining_count: 4
+  done_stories: []
+  in_review_stories: []
+  missing_prerequisites: []
+  has_missing_prereqs: false
+  prereq_warning: ""
+  ready_frontier: ["US-SA-03"]
+  mode: "serial"
+  is_milestone: true
+  all_done: false
+  next_story: "US-SA-03"
+  demo_goal: "P0 闭环"
+  summary: "Wave 8（串行链，优先级闭环里程碑，已完成 0/4，待派发 4）"
+fixture:
+  inputs: { wave: "8" }
+  expect: paused
+  reached: [plan-wave]

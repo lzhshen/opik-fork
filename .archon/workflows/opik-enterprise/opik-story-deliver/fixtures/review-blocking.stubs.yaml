@@ -1,0 +1,47 @@
+# 双轴评审 Spec 轴发现阻塞项：跳过 acceptance，写入 feedback.md 后暂停于 ask-exhausted（注：dry-run 单轮校验控制流）。
+load-story:
+  story_id: "US-WS-01"
+  title: "工作区列表与创建"
+  priority: "P0"
+  source_file: "enterprise/prd/stories/01-onboarding.md"
+  base_branch: "origin/main"
+  story_status: "pending"
+  prerequisites: ["US-AUTH-02", "EN-03"]
+  missing_prerequisites: []
+  has_missing_prereqs: false
+  needs_entry_gate: false
+  entry_gate_reason: ""
+  scenario_count: 6
+  issue_number: 0
+  issue_url: ""
+assemble-context:
+  ok: true
+  criteria_count: 6
+  seams_summary: "HTTP 接缝"
+  question: ""
+implement:
+  done: true
+  summary: "实现基本逻辑"
+verify-gates:
+  status: "green"
+  boundary_ok: true
+  total: 2
+  failed: []
+  head: "abc1234"
+  dir: "/tmp/stub"
+review-standards:
+  blocking: false
+  findings: []
+  smells: []
+review-spec:
+  blocking: true
+  findings:
+    - where: "WorkspaceControllerTest.java"
+      spec_ref: "AC-4"
+      finding: "缺少普通成员直接 POST /workspaces 返回 403 的接口测试"
+  notes: []
+fixture:
+  inputs: { story: "US-WS-01", confirm_seams: "false" }
+  expect: paused
+  reached: [implement, verify-gates, review-standards, review-spec, review-merge, round, gate]
+exec-code: true

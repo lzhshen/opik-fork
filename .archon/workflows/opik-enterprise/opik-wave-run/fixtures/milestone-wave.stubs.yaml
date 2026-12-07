@@ -1,0 +1,30 @@
+# Wave 10（P1 闭环里程碑已全部合入主线 all_done=true）：不派发子运行，直接自动触发 arch-survey 扫描合入后的真实代码！
+plan-wave:
+  wave: 10
+  base_branch: "origin/main"
+  stories: []
+  remaining_count: 0
+  done_stories: ["US-WS-04", "US-USR-02", "US-USR-03"]
+  in_review_stories: []
+  missing_prerequisites: []
+  has_missing_prereqs: false
+  prereq_warning: ""
+  ready_frontier: ["EN-06", "US-ADM-02", "US-SET-01", "US-ROLE-01"]
+  mode: "parallel"
+  is_milestone: true
+  all_done: true
+  next_story: ""
+  demo_goal: "P1 闭环"
+  summary: "Wave 10（可并行，优先级闭环里程碑，已完成 3/3，待派发 0）"
+arch-survey:
+  candidates_count: 1
+  top_recommendation: "将 WorkspaceAuthFacade 与 RoleEvaluator 合并为一个更深的 AccessDecision 模块"
+wave-summary:
+  wave: 10
+  completed_count: 3
+  failed_count: 0
+  summary: "Wave 10 P1 闭环已合入主线，架构体检产出 1 项加深建议"
+fixture:
+  inputs: { wave: "10", run_arch_survey: "auto" }
+  expect: completed
+  reached: [plan-wave, arch-survey, wave-summary]

@@ -1,0 +1,200 @@
+name: opik-wave-run
+description: |
+  按 enterprise/prd/reference/delivery.md 的 16 波次交付计划编排整波故事开发：
+  - 0 Token 波次准入门禁：校验外部前置与前一优先级闭环，自动跳过已完成和在审 PR 故事。
+  - 可并行波次：通过 fan_out 为待派发故事开启独立 opik-story-deliver 子工作流（各自独立 worktree，最多 3 路并发）。
+  - 串行依赖链波次（Wave 8 / 13 / 14 的 A → B → C）：自动在 serial-gate 暂停确认，支持仅启动链首故事。
+  - 里程碑架构体检（Wave 8 / 10 / 15 / 16）：仅在整波所有故事均已合入主线（all_done=true）后重跑时自动触发，
+    确保体检扫描的是合入后的真实代码而非旧基线。
+
+  Use when: 要按交付计划推进一整波用户故事，或在里程碑波次全部合入后触发架构体检：
+    `archon workflow run opik-wave-run --input wave=5`
+    `archon workflow run opik-wave-run "Wave 10"`
+  NOT for: 只做单个明确的故事（直接用 opik-story-deliver）。
+
+mutates_checkout: false
+
+inputs:
+  wave:
+    default: ""
+    description: 交付计划中的波次号（1-16）。留空时从运行消息里提取 wave N / 波次 N。
+  confirm_seams:
+    default: "false"
+    description: 透传给每个子故事：是否要求在 TDD 编码前人工暂停确认测试接缝。
+  open_pr:
+    default: "true"
+    description: 透传给每个子故事：是否在完成后推送分支并创建 Draft PR。
+  run_arch_survey:
+    default: "auto"
+    description: "深模块架构体检：auto（仅里程碑波次且全部合入主线时自动跑）| true（强制跑）| false（跳过）。"
+
+returns: wave-summary
+
+nodes:
+  - id: plan-wave
+    bash: |
+      set -euo pipefail
+      python3 "$PACK_DIR/.shared/scripts/plan_wave.py"
+    output_format:
+      type: object
+      properties:
+        wave: { type: integer }
+        base_branch: { type: string }
+        stories:
+          type: array
+          items: { type: string }
+        remaining_count: { type: integer }
+        done_stories:
+          type: array
+          items: { type: string }
+        in_review_stories:
+          type: array
+          items: { type: string }
+        missing_prerequisites:
+          type: array
+          items: { type: string }
+        has_missing_prereqs: { type: boolean }
+        prereq_warning: { type: string }
+        ready_frontier:
+          type: array
+          items: { type: string }
+        mode: { type: string, enum: [parallel, serial] }
+        is_milestone: { type: boolean }
+        all_done: { type: boolean }
+        next_story: { type: string }
+        demo_goal: { type: string }
+        summary: { type: string }
+      required:
+        [
+          wave,
+          base_branch,
+          stories,
+          remaining_count,
+          done_stories,
+          in_review_stories,
+          missing_prerequisites,
+          has_missing_prereqs,
+          prereq_warning,
+          ready_frontier,
+          mode,
+          is_milestone,
+          all_done,
+          next_story,
+          demo_goal,
+          summary,
+        ]
+
+  # 0 Token 波次前置门禁：外部前置或上一优先级未闭环时，在派发任何子运行前先暂停。
+  - id: wave-prereq-gate
+    depends_on: [plan-wave]
+    when: "$plan-wave.output.has_missing_prereqs == 'true' && $plan-wave.output.remaining_count > '0'"
+    wait:
+      attention: |
+        $plan-wave.output.summary
+
+        检测到未满足的波次前置条件：
+        $plan-wave.output.prereq_warning
+
+        当前全仓可立即开工前沿（ready_frontier）：$plan-wave.output.ready_frontier
+      form: select
+      options:
+        - id: cancel
+          label: 中止编排（推荐）
+          does: 取消本次波次调度，先按交付顺序完成前置波次。
+        - id: continue
+          label: 强制继续
+          does: 忽略波次前置告警，继续派发本波次子故事。
+      labels:
+        stage: opik-wave-prereq
+
+  - id: cancel-wave-prereq
+    depends_on: [wave-prereq-gate]
+    when: "$plan-wave.output.has_missing_prereqs == 'true' && $wave-prereq-gate.output.decision == 'cancel'"
+    cancel: "Wave $plan-wave.output.wave 前置未满足，已中止。"
+
+  # 串行链波次门禁（各可挂起节点按顺序串联，满足 Archon 单一挂起游标静态约束）
+  - id: serial-gate
+    depends_on: [plan-wave, wave-prereq-gate]
+    trigger_rule: none_failed_min_one_success
+    when: "$plan-wave.output.mode == 'serial' && $plan-wave.output.remaining_count > '0'"
+    wait:
+      attention: |
+        $plan-wave.output.summary
+
+        该波次内的故事存在顺序依赖（→），后续故事需要前一个故事的 PR 合入后再切分支。
+        请选择处理方式：
+      form: select
+      options:
+        - id: run-head
+          label: 先启动链首故事
+          does: 只为本波次下一个未完成故事（$plan-wave.output.next_story）派发 opik-story-deliver 子工作流。
+        - id: cancel
+          label: 中止编排
+          does: 取消本次波次编排，改由人工按顺序逐个运行 opik-story-deliver。
+      labels:
+        stage: opik-wave-serial
+
+  - id: cancel-serial
+    depends_on: [serial-gate]
+    when: "$plan-wave.output.mode == 'serial' && $serial-gate.output.decision == 'cancel'"
+    cancel: "串行波次 Wave $plan-wave.output.wave 已由人工取消，请按顺序逐个运行 opik-story-deliver。"
+
+  - id: dispatch-serial-head
+    depends_on: [serial-gate]
+    when: "$plan-wave.output.mode == 'serial' && $serial-gate.output.decision == 'run-head'"
+    workflow: opik-story-deliver
+    isolation: worktree
+    with:
+      story: "$plan-wave.output.next_story"
+      confirm_seams: "$INPUTS.confirm_seams"
+      open_pr: "$INPUTS.open_pr"
+
+  # 并行波次：仅当有待派发故事（remaining_count > 0）时 fan_out 并发执行
+  - id: dispatch-parallel
+    depends_on: [plan-wave, wave-prereq-gate, dispatch-serial-head]
+    trigger_rule: all_done
+    when: "$plan-wave.output.mode == 'parallel' && $plan-wave.output.remaining_count > '0'"
+    workflow: opik-story-deliver
+    isolation: worktree
+    with:
+      confirm_seams: "$INPUTS.confirm_seams"
+      open_pr: "$INPUTS.open_pr"
+    fan_out:
+      items: "$plan-wave.output.stories"
+      as: story
+      max_parallel: 3
+      join: all_done
+
+  # 里程碑深模块架构体检：仅在整波全部合入主线（all_done=true）后自动触发（或人工 run_arch_survey=true 强制触发），
+  # 确保扫描的是合入后的真实代码，而非本波 PR 未合入前的旧基线。
+  - id: arch-survey
+    command: arch-survey
+    model: ['@reviewer', 'large']
+    effort: high
+    depends_on: [dispatch-parallel, dispatch-serial-head]
+    trigger_rule: all_done
+    when: "$INPUTS.run_arch_survey == 'true' || $INPUTS.run_arch_survey == 'auto' && $plan-wave.output.is_milestone == 'true' && $plan-wave.output.all_done == 'true'"
+    mutates_checkout: false
+    output_format:
+      type: object
+      properties:
+        candidates_count: { type: integer }
+        top_recommendation: { type: string }
+      required: [candidates_count, top_recommendation]
+
+  # trigger_rule: all_done 且通过文件读取 arch-survey.md，避免可选体检失败拖垮波次汇总。
+  - id: wave-summary
+    command: wave-summary
+    model: ['@fast', 'small']
+    effort: low
+    depends_on: [dispatch-parallel, dispatch-serial-head, arch-survey]
+    trigger_rule: all_done
+    mutates_checkout: false
+    output_format:
+      type: object
+      properties:
+        wave: { type: integer }
+        completed_count: { type: integer }
+        failed_count: { type: integer }
+        summary: { type: string }
+      required: [wave, completed_count, failed_count, summary]

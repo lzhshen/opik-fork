@@ -1,0 +1,282 @@
+# Opik 企业版 43 个用户故事交付进度账本
+#
+# 状态枚举：pending | done（在审状态由脚本通过 gh pr list 动态识别，不手写）
+# 重要约定：
+#   - 本文件仅在故事 PR 合入主线（origin/main）后维护；故事分支禁止修改本文件，避免并行 worktree 合并冲突。
+#   - 账本以 origin/<baseBranch> 为准；更新后请推送到远端以解锁后续波次。
+
+stories:
+  # --- Wave 1（可并行）---
+  EN-01:
+    title: "工程骨架与本地联调"
+    wave: 1
+    priority: P0
+    status: pending
+    pr: ""
+  # --- Wave 2（可并行）---
+  EN-02:
+    title: "身份源适配器：登录认证与员工目录"
+    wave: 2
+    priority: P0
+    status: pending
+    pr: ""
+  EN-03:
+    title: "领域模型与权限判定"
+    wave: 2
+    priority: P0
+    status: pending
+    pr: ""
+  EN-04:
+    title: "新增界面的中英文切换"
+    wave: 2
+    priority: P0
+    status: pending
+    pr: ""
+  # --- Wave 3（可并行）---
+  US-AUTH-01:
+    title: "企业账号登录与退出"
+    wave: 3
+    priority: P0
+    status: pending
+    pr: ""
+  # --- Wave 4（可并行）---
+  US-AUTH-02:
+    title: "登录后的去向"
+    wave: 4
+    priority: P0
+    status: pending
+    pr: ""
+  # --- Wave 5（可并行）---
+  US-WS-01:
+    title: "工作区列表与创建"
+    wave: 5
+    priority: P0
+    status: pending
+    pr: ""
+  US-MEM-01:
+    title: "成员列表"
+    wave: 5
+    priority: P0
+    status: pending
+    pr: ""
+  US-NAV-01:
+    title: "按角色显示菜单"
+    wave: 5
+    priority: P0
+    status: pending
+    pr: ""
+  US-NAV-03:
+    title: "工作区切换器"
+    wave: 5
+    priority: P0
+    status: pending
+    pr: ""
+  # --- Wave 6（可并行）---
+  US-WS-02:
+    title: "指定管理者"
+    wave: 6
+    priority: P0
+    status: pending
+    pr: ""
+  US-MEM-02:
+    title: "添加成员"
+    wave: 6
+    priority: P0
+    status: pending
+    pr: ""
+  US-NAV-02:
+    title: "原有页面按角色显示按钮并拒绝越权"
+    wave: 6
+    priority: P0
+    status: pending
+    pr: ""
+  US-SA-01:
+    title: "申请服务账号"
+    wave: 6
+    priority: P0
+    status: pending
+    pr: ""
+  US-OVW-01:
+    title: "工作区概览（成员视角）"
+    wave: 6
+    priority: P0
+    status: pending
+    pr: ""
+  # --- Wave 7（可并行）---
+  US-MEM-03:
+    title: "修改角色与移除成员"
+    wave: 7
+    priority: P0
+    status: pending
+    pr: ""
+  US-SA-02:
+    title: "审核服务账号申请"
+    wave: 7
+    priority: P0
+    status: pending
+    pr: ""
+  US-ACC-01:
+    title: "入驻主线端到端验收"
+    wave: 7
+    priority: P0
+    status: pending
+    pr: ""
+  # --- Wave 8（串行链 → · 优先级闭环里程碑）---
+  US-SA-03:
+    title: "生成与删除 Key"
+    wave: 8
+    priority: P0
+    status: pending
+    pr: ""
+  US-SA-04:
+    title: "服务账号 Key 的鉴权"
+    wave: 8
+    priority: P0
+    status: pending
+    pr: ""
+  US-ING-01:
+    title: "范例应用带 Key 上报链路数据"
+    wave: 8
+    priority: P0
+    status: pending
+    pr: ""
+  US-ACC-02:
+    title: "接入主线端到端验收"
+    wave: 8
+    priority: P0
+    status: pending
+    pr: ""
+  # --- Wave 9（可并行）---
+  US-ADM-01:
+    title: "平台概览：待办与数字"
+    wave: 9
+    priority: P1
+    status: pending
+    pr: ""
+  US-WS-03:
+    title: "工作区详情与取消管理者"
+    wave: 9
+    priority: P1
+    status: pending
+    pr: ""
+  US-WS-05:
+    title: "平台管理员进入任意工作区"
+    wave: 9
+    priority: P1
+    status: pending
+    pr: ""
+  US-USR-01:
+    title: "用户列表"
+    wave: 9
+    priority: P1
+    status: pending
+    pr: ""
+  US-OVW-02:
+    title: "工作区概览（管理者视角）"
+    wave: 9
+    priority: P1
+    status: pending
+    pr: ""
+  US-SA-05:
+    title: "删除服务账号"
+    wave: 9
+    priority: P1
+    status: pending
+    pr: ""
+  # --- Wave 10（可并行 · 优先级闭环里程碑）---
+  US-WS-04:
+    title: "归档与恢复工作区"
+    wave: 10
+    priority: P1
+    status: pending
+    pr: ""
+  US-USR-02:
+    title: "授予与收回平台管理员"
+    wave: 10
+    priority: P1
+    status: pending
+    pr: ""
+  US-USR-03:
+    title: "停用与恢复账号"
+    wave: 10
+    priority: P1
+    status: pending
+    pr: ""
+  # --- Wave 11（可并行）---
+  EN-06:
+    title: "Opik 原有页面中文化"
+    wave: 11
+    priority: P2
+    status: pending
+    pr: ""
+  US-ADM-02:
+    title: "平台概览：用量趋势"
+    wave: 11
+    priority: P2
+    status: pending
+    pr: ""
+  US-SET-01:
+    title: "设置页"
+    wave: 11
+    priority: P2
+    status: pending
+    pr: ""
+  US-ROLE-01:
+    title: "角色列表与权限对照表"
+    wave: 11
+    priority: P2
+    status: pending
+    pr: ""
+  # --- Wave 12（可并行）---
+  US-ROLE-02:
+    title: "创建与复制自定义角色"
+    wave: 12
+    priority: P2
+    status: pending
+    pr: ""
+  # --- Wave 13（串行链 →）---
+  US-ROLE-04:
+    title: "分配自定义角色"
+    wave: 13
+    priority: P2
+    status: pending
+    pr: ""
+  US-ROLE-03:
+    title: "编辑与删除自定义角色"
+    wave: 13
+    priority: P2
+    status: pending
+    pr: ""
+  # --- Wave 14（串行链 →）---
+  US-AUD-01:
+    title: "记录访问管理事件"
+    wave: 14
+    priority: P2
+    status: pending
+    pr: ""
+  US-AUD-02:
+    title: "审计日志查询与详情"
+    wave: 14
+    priority: P2
+    status: pending
+    pr: ""
+  # --- Wave 15（可并行 · 优先级闭环里程碑）---
+  US-AUD-03:
+    title: "审计日志导出与保留期"
+    wave: 15
+    priority: P2
+    status: pending
+    pr: ""
+  US-AUD-04:
+    title: "工作区操作记录"
+    wave: 15
+    priority: P2
+    status: pending
+    pr: ""
+  # --- Wave 16（可并行 · 优先级闭环里程碑）---
+  US-AUD-05:
+    title: "数据操作审计"
+    wave: 16
+    priority: P3
+    status: pending
+    pr: ""
