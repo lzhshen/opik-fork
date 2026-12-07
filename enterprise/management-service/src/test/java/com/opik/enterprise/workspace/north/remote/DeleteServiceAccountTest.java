@@ -189,6 +189,84 @@ class DeleteServiceAccountTest {
         }
     }
 
+    @Test
+    void ac5ThePlatformAdminDeletesFromTheAdminConsoleAndTheWorkspaceManagerNoLongerSeesIt() throws Exception {
+        allowedAs(callback(onlineAssistantKey, CS, OTLP_TRACES), "online-assistant-feedback");
+
+        deleteFromAdminConsole(zhangWei, onlineAssistantId).andExpect(status().isNoContent());
+
+        allServiceAccounts(zhangWei)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.name == 'online-assistant-feedback')]").isEmpty())
+                .andExpect(jsonPath("$[?(@.name == 'ci-regression-eval')]").isNotEmpty());
+        list(zhouTing, CS)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.name == 'online-assistant-feedback')]").isEmpty());
+        refused(callback(onlineAssistantKey, CS, OTLP_TRACES));
+        assertThat(events.stream(ServiceAccountDeleted.class)).singleElement().satisfies(deleted -> {
+            assertThat(deleted.serviceAccountName()).isEqualTo("online-assistant-feedback");
+            assertThat(deleted.workspaceName()).isEqualTo(CS);
+            assertThat(deleted.operatorAccount()).isEqualTo("zhang.wei");
+        });
+    }
+
+    @Test
+    void ac7ThePlatformAdminMayAlsoDeleteFromTheWorkspacesAccessManagement() throws Exception {
+        deleteInWorkspace(zhangWei, RD, supportAgentId).andExpect(status().isNoContent());
+
+        refused(callback(supportAgentKey, RD, "/v1/private/any", "prompt_view"));
+        assertThat(events.stream(ServiceAccountDeleted.class)).singleElement()
+                .satisfies(deleted -> assertThat(deleted.operatorAccount()).isEqualTo("zhang.wei"));
+    }
+
+    @Test
+    void ac7NonManagersAndOutsidersAreRefusedWith403AndTheKeyStillWorks() throws Exception {
+        String wangLei = fixtures.signIn("wang.lei", "王磊", "研发 · Agent 组");
+        String liuYang = fixtures.signIn("liu.yang", "刘洋", "产品部");
+        Snapshot before = snapshot();
+
+        for (String refused : List.of(wangLei, liuYang, zhouTing)) {
+            deleteInWorkspace(refused, RD, supportAgentId).andExpect(status().isForbidden());
+            deleteFromAdminConsole(refused, supportAgentId).andExpect(status().isForbidden());
+        }
+        deleteFromAdminConsole(liNa, supportAgentId).andExpect(status().isForbidden());
+
+        assertThat(snapshot()).isEqualTo(before);
+        assertThat(events.stream(ServiceAccountDeleted.class)).isEmpty();
+        allowedAs(callback(supportAgentKey, RD, "/v1/private/any", "prompt_view"), "support-agent-prod");
+    }
+
+    @Test
+    void ac7WithoutALiveSessionDeletionAnswers401AndTheKeyStillWorks() throws Exception {
+        String signedOut = fixtures.signIn("li.na", "李娜", "研发 · Agent 组");
+        identity.signOut(signedOut);
+        Snapshot before = snapshot();
+
+        mockMvc.perform(post("/enterprise-api/workspaces/{name}/service-accounts/{id}/delete", RD, supportAgentId))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/enterprise-api/service-accounts/{id}/delete", supportAgentId))
+                .andExpect(status().isUnauthorized());
+        for (String session : List.of("not-a-session", signedOut)) {
+            deleteInWorkspace(session, RD, supportAgentId).andExpect(status().isUnauthorized());
+            deleteFromAdminConsole(session, supportAgentId).andExpect(status().isUnauthorized());
+        }
+
+        assertThat(snapshot()).isEqualTo(before);
+        assertThat(events.stream(ServiceAccountDeleted.class)).isEmpty();
+        allowedAs(callback(supportAgentKey, RD, "/v1/private/any", "prompt_view"), "support-agent-prod");
+    }
+
+    @Test
+    void ac7InAnArchivedWorkspaceTheManagerCannotDelete() throws Exception {
+        fixtures.setStatus(RD, "ARCHIVED");
+        Snapshot before = snapshot();
+
+        deleteInWorkspace(liNa, RD, supportAgentId).andExpect(status().isForbidden());
+
+        assertThat(snapshot()).isEqualTo(before);
+        assertThat(events.stream(ServiceAccountDeleted.class)).isEmpty();
+    }
+
     private Snapshot snapshot() {
         return new Snapshot(
                 jdbc.queryForList("SELECT id, workspace_id, name, role_id, purpose, status, requested_by"
