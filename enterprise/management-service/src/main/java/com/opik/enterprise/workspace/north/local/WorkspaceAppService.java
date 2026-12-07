@@ -14,9 +14,13 @@ import com.opik.enterprise.workspace.south.port.WorkspaceNameTakenException;
 import com.opik.enterprise.workspace.south.port.WorkspaceRepository;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -51,6 +55,18 @@ public class WorkspaceAppService {
         Map<String, String> names = namesOf(all.stream().flatMap(workspace -> workspace.managers().stream())
                 .distinct().toList());
         return all.stream().map(workspace -> summaryOf(workspace, names)).toList();
+    }
+
+    /**
+     * {@code countWorkspacesOf}: in how many workspaces each of these accounts is a member, for the user list.
+     * Archived workspaces do not count (rule 2); someone in none counts 0.
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Integer> countWorkspacesOf(Collection<String> accounts) {
+        Set<String> distinct = new LinkedHashSet<>(accounts);
+        Map<String, Integer> counted = workspaces.countUsableWorkspacesOf(distinct);
+        return distinct.stream().collect(Collectors.toMap(Function.identity(),
+                account -> counted.getOrDefault(account, 0), (first, second) -> first, LinkedHashMap::new));
     }
 
     /**

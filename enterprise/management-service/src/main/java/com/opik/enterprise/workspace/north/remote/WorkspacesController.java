@@ -12,6 +12,7 @@ import com.opik.enterprise.workspace.pl.WorkspaceSummary;
 import com.opik.enterprise.workspace.south.port.PeopleUnavailableException;
 import com.opik.enterprise.workspace.south.port.WorkspaceNameTakenException;
 import java.util.List;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -20,12 +21,13 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * The admin console's workspaces: the list and creating one (US-WS-01), appointing a manager (US-WS-02). Platform
- * admins only.
+ * The admin console's workspaces: the list and creating one (US-WS-01), appointing a manager (US-WS-02), and how many
+ * workspaces people are in for the user list (US-USR-01). Platform admins only.
  */
 @RestController
 @PlatformAdminOnly
@@ -40,6 +42,13 @@ class WorkspacesController {
     @GetMapping("/enterprise-api/workspaces")
     List<WorkspaceSummary> list() {
         return workspaces.listWorkspaces();
+    }
+
+    /** How many non-archived workspaces each listed account is in (US-USR-01's user list). */
+    @GetMapping("/enterprise-api/workspaces/member-counts")
+    Map<String, Integer> countWorkspacesOf(
+            @RequestParam(name = "accounts", required = false) List<String> accounts) {
+        return accounts == null ? Map.of() : workspaces.countWorkspacesOf(accounts);
     }
 
     @PostMapping("/enterprise-api/workspaces")
