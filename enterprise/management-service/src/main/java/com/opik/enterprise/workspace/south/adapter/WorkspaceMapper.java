@@ -3,6 +3,7 @@ package com.opik.enterprise.workspace.south.adapter;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -29,6 +30,14 @@ interface WorkspaceMapper {
 
     @Select("SELECT id FROM workspace_role WHERE id = #{id}")
     Optional<String> findRoleId(@Param("id") String id);
+
+    @Insert("INSERT INTO workspace (id, name, status, created_at) VALUES (#{id}, #{name}, #{status}, #{createdAt})")
+    void insertWorkspace(WorkspaceRow workspace);
+
+    @Insert("INSERT INTO workspace_member (workspace_id, account, role_id)"
+            + " VALUES (#{workspaceId}, #{account}, #{roleId})")
+    void insertMember(@Param("workspaceId") String workspaceId, @Param("account") String account,
+            @Param("roleId") String roleId);
 
     record WorkspaceRow(String id, String name, String status, Instant createdAt) {
     }

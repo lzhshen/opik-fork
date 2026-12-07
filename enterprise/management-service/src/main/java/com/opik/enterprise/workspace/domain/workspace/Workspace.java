@@ -27,6 +27,14 @@ public final class Workspace {
         this.members = List.copyOf(members);
     }
 
+    /** {@code createWorkspace}: a new, unarchived workspace; the first manager, if any, joins it as Manage. */
+    public static Workspace create(String id, WorkspaceName name, Optional<Candidate> firstManager,
+            Instant createdAt) {
+        return new Workspace(id, name, WorkspaceStatus.ACTIVE, createdAt, firstManager
+                .map(manager -> List.of(new Membership(manager.account(), MANAGE)))
+                .orElse(List.of()));
+    }
+
     /** Rebuilds a stored workspace. */
     public static Workspace of(String id, WorkspaceName name, WorkspaceStatus status, Instant createdAt,
             List<Membership> members) {

@@ -1,13 +1,16 @@
 package com.opik.enterprise.workspace.north.remote;
 
+import com.opik.enterprise.shared.Operator;
 import com.opik.enterprise.shared.PlatformAdminOnly;
 import com.opik.enterprise.workspace.north.local.WorkspaceAppService;
 import com.opik.enterprise.workspace.pl.WorkspaceSummary;
 import java.util.List;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestAttribute;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /** The admin console's workspaces (US-WS-01): the list and creating one. Platform admins only. */
@@ -27,7 +30,13 @@ class WorkspacesController {
     }
 
     @PostMapping("/enterprise-api/workspaces")
-    ResponseEntity<Void> create() {
-        return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).build();
+    @ResponseStatus(HttpStatus.CREATED)
+    WorkspaceSummary create(@RequestAttribute(Operator.REQUEST_ATTRIBUTE) Operator operator,
+            @RequestBody CreateWorkspaceRequest request) {
+        return workspaces.createWorkspace(operator.account(), request.name(), request.firstManagerAccount());
+    }
+
+    /** {@code firstManagerAccount} may be left out: a workspace can be created without a manager. */
+    record CreateWorkspaceRequest(String name, String firstManagerAccount) {
     }
 }

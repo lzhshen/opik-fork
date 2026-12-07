@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.opik.enterprise.MySqlTestcontainer;
 import com.opik.enterprise.identity.north.local.IdentityAppService;
+import com.opik.enterprise.workspace.pl.WorkspaceCreated;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -17,6 +18,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
@@ -27,6 +30,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 @SpringBootTest(properties = "enterprise.identity.initial-platform-admins=zhang.wei")
 @AutoConfigureMockMvc
 @Import(MySqlTestcontainer.class)
+@RecordApplicationEvents
 class WorkspacesTest {
 
     static final String WORKSPACES = "/enterprise-api/workspaces";
@@ -39,6 +43,9 @@ class WorkspacesTest {
 
     @Autowired
     IdentityAppService identity;
+
+    @Autowired
+    ApplicationEvents events;
 
     AccessFixtures fixtures;
 
@@ -111,6 +118,50 @@ class WorkspacesTest {
                 .andExpect(jsonPath("$[*].name")
                         .value(org.hamcrest.Matchers.contains(AccessFixtures.CS, AccessFixtures.RISK, AccessFixtures.RD)))
                 .andExpect(jsonPath("$[2].status").value("ARCHIVED"));
+    }
+
+    @Test
+    void ac3CreatingWithAFirstManagerAddsTheWorkspaceWithHerAsItsOnlyManager() throws Exception {
+        String zhangWei = fixtures.signIn("zhang.wei");
+
+        mockMvc.perform(as(zhangWei, create("{\"name\":\"rd-search-team\",\"firstManagerAccount\":\"zhao.min\"}")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value("rd-search-team"))
+                .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.managers[0].account").value("zhao.min"))
+                .andExpect(jsonPath("$.managers[0].name").value("赵敏"))
+                .andExpect(jsonPath("$.memberCount").value(1));
+
+        mockMvc.perform(as(zhangWei, get(WORKSPACES)))
+                .andExpect(jsonPath("$.length()").value(4))
+                .andExpect(jsonPath("$[3].name").value("rd-search-team"))
+                .andExpect(jsonPath("$[3].managers[0].name").value("赵敏"))
+                .andExpect(jsonPath("$[3].memberCount").value(1));
+        assertThat(events.stream(WorkspaceCreated.class))
+                .singleElement()
+                .satisfies(created -> {
+                    assertThat(created.workspaceName()).isEqualTo("rd-search-team");
+                    assertThat(created.firstManagerAccount()).isEqualTo("zhao.min");
+                    assertThat(created.operatorAccount()).isEqualTo("zhang.wei");
+                });
+    }
+
+    @Test
+    void ac3TheFirstManagerEntersTheNewWorkspaceAsManageOnHerNextSignIn() throws Exception {
+        mockMvc.perform(as(fixtures.signIn("zhang.wei"),
+                        create("{\"name\":\"rd-search-team\",\"firstManagerAccount\":\"zhao.min\"}")))
+                .andExpect(status().isCreated());
+
+        String zhaoMin = fixtures.signIn("zhao.min");
+        mockMvc.perform(as(zhaoMin, get(WORKSPACES + "/mine")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].name").value(org.hamcrest.Matchers.contains("rd-search-team")));
+        mockMvc.perform(as(zhaoMin, post("/opik/auth-session").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"workspaceName\":\"rd-search-team\",\"path\":\"/v1/private/retention/rules\","
+                                + "\"requiredPermissions\":[\"workspace_settings_configure\"]}")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user").value("zhao.min"))
+                .andExpect(jsonPath("$.workspaceName").value("rd-search-team"));
     }
 
     static MockHttpServletRequestBuilder create(String body) {
