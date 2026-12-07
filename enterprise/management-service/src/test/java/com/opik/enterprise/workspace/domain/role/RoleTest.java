@@ -1,6 +1,7 @@
 package com.opik.enterprise.workspace.domain.role;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.Arrays;
 import java.util.List;
@@ -10,6 +11,7 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** opik-permission-mapping.md §2: the four built-in roles, each listed name by name. */
 class RoleTest {
@@ -78,5 +80,15 @@ class RoleTest {
         assertThat(Arrays.stream(Permission.values()).filter(Permission::own)).containsExactlyInAnyOrder(
                 Permission.PLAYGROUND_USE, Permission.ONLINE_EVALUATION_RULE_VIEW, Permission.ALERT_VIEW,
                 Permission.MEMBER_MANAGE, Permission.SERVICE_ACCOUNT_MANAGE);
+    }
+
+    @ParameterizedTest(name = "AC-4: {0} cannot be revised or retired")
+    @ValueSource(strings = {"manage", "write", "annotate", "read"})
+    void ac4ABuiltInRoleRefusesToBeRevisedOrRetired(String id) {
+        Role role = Role.builtIn(id).orElseThrow();
+
+        assertThat(role.kind()).isEqualTo(Role.Kind.BUILT_IN);
+        assertThatThrownBy(role::revise).isInstanceOf(BuiltInRoleImmutableException.class);
+        assertThatThrownBy(role::retire).isInstanceOf(BuiltInRoleImmutableException.class);
     }
 }
