@@ -8,7 +8,9 @@ import com.opik.enterprise.identity.domain.user.UserStatus;
 import com.opik.enterprise.identity.south.port.UserRepository;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -42,16 +44,25 @@ class MyBatisUserRepository implements UserRepository {
                 user.platformRole().name(), user.status().name(), user.builtIn(),
                 user.lastLoginAt().orElse(null)));
         mapper.deleteSessions(user.account());
-        user.sessions().forEach(session -> mapper.insertSession(session.id(), user.account(), session.expiresAt()));
+        user.sessions().forEach(session -> mapper.insertSession(session.id(), user.account(), session.expiresAt(),
+                false));
+        user.sessionsEndedByDeactivation().forEach(session -> mapper.insertSession(session.id(), user.account(),
+                session.expiresAt(), true));
     }
 
     private User toUser(UserMapper.UserRow row) {
+        Map<Boolean, List<Session>> sessions = mapper.findSessions(row.account()).stream()
+                .collect(Collectors.partitioningBy(UserMapper.SessionRow::endedByDeactivation,
+                        Collectors.mapping(session -> new Session(session.id(), session.expiresAt()),
+                                Collectors.toList())));
         return User.of(new EmployeeProfile(row.account(), row.displayName(), row.department()),
                 PlatformRole.valueOf(row.platformRole()), UserStatus.valueOf(row.status()), row.builtIn(),
-                mapper.findSessions(row.account()).stream()
-                        .map(session -> new Session(session.id(), session.expiresAt()))
-                        .toList(),
-                row.lastLoginAt());
+                sessions.get(false), sessions.get(true), row.lastLoginAt());
+    }
+
+    @Override
+    public int countOtherActiveEmployeePlatformAdmins(String account) {
+        return mapper.countOtherActiveEmployeePlatformAdmins(account);
     }
 
     @Override

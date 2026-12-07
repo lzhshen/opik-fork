@@ -24,6 +24,11 @@ const adminUsers: Record<keyof typeof zh, string> = {
   lastPlatformAdmin: "At least one platform admin must remain",
   platformRoleChangeFailed:
     "The platform role could not be changed. Please try again later.",
+  deactivate: "Deactivate",
+  reactivate: "Reactivate",
+  deactivatedToast: "Deactivated. This user can no longer sign in.",
+  reactivatedToast: "Reactivated",
+  changeFailed: "The change did not go through. Refresh and try again.",
 };
 
 export default adminUsers;

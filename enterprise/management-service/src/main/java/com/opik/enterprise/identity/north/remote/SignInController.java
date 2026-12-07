@@ -28,6 +28,7 @@ class SignInController {
 
     static final String STATE_COOKIE = "enterpriseSignInState";
     static final String RETURN_TO_COOKIE = "enterpriseSignInReturnTo";
+    static final String ACCOUNT_DISABLED_PAGE = "/account-disabled";
 
     private final IdentityAppService identity;
     private final SessionCookies cookies;
@@ -66,7 +67,13 @@ class SignInController {
                     .location(URI.create(ReturnTo.orHome(ReturnTo.fromCookieValue(returnTo))))
                     .build();
         }
-        return response.location(loginPageWithError(((SignInResult.Refused) result).reason().name())).build();
+        SignInResult.Reason reason = ((SignInResult.Refused) result).reason();
+        if (reason == SignInResult.Reason.DISABLED) {
+            return response.header(HttpHeaders.SET_COOKIE, cookies.clearSession().toString())
+                    .location(URI.create(ACCOUNT_DISABLED_PAGE))
+                    .build();
+        }
+        return response.location(loginPageWithError(reason.name())).build();
     }
 
     /** What the login page may offer before anyone is signed in. */
@@ -90,13 +97,17 @@ class SignInController {
         return ResponseEntity.status(status).body(new ErrorResponse(reason.name()));
     }
 
+    /**
+     * Who is signed in; 401 otherwise. A session ended by deactivating its owner is answered 401 with
+     * {@code ACCOUNT_DEACTIVATED}, so the browser holding it shows the "account deactivated" page (US-USR-03 AC-3).
+     */
     @GetMapping("/me")
-    ResponseEntity<PrincipalResponse> me(
-            @CookieValue(name = SessionCookies.SESSION_COOKIE, required = false) String sessionToken) {
+    ResponseEntity<?> me(@CookieValue(name = SessionCookies.SESSION_COOKIE, required = false) String sessionToken) {
         return identity.whoAmI(sessionToken)
-                .map(PrincipalResponse::of)
-                .map(ResponseEntity::ok)
-                .orElseGet(() -> ResponseEntity.status(HttpStatus.UNAUTHORIZED).build());
+                .<ResponseEntity<?>>map(principal -> ResponseEntity.ok(PrincipalResponse.of(principal)))
+                .orElseGet(() -> identity.endedByDeactivation(sessionToken)
+                        ? ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(new ErrorResponse("ACCOUNT_DEACTIVATED"))
+                        : ResponseEntity.status(HttpStatus.UNAUTHORIZED).build());
     }
 
     /** Signing out ends the session server-side and clears the cookie; 401 without a live session. */

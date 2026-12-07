@@ -251,6 +251,7 @@ describe("US-USR-01 AC-1: everyone who signed in", () => {
       "工作区数",
       "最近登录",
       "状态",
+      "",
     ]);
 
     const [name, department, role, , lastSignIn, status] = cellsOf(
@@ -267,14 +268,14 @@ describe("US-USR-01 AC-1: everyone who signed in", () => {
     expect(zhangWei[2]).toBe("平台管理员");
   });
 
-  it("offers a platform role select in every row but no control to deactivate anyone (US-USR-03)", async () => {
+  it("offers both a platform role select and a status action button in every row", async () => {
     managementService(ZHANG_WEI);
     await openInBrowser("/admin/users");
 
     await waitFor(() => expect(tableRows()).toHaveLength(9));
     tableRows().forEach((row) => {
-      expect(within(row).queryByRole("button")).not.toBeInTheDocument();
       expect(within(row).getByRole("combobox")).toBeInTheDocument();
+      expect(within(row).getByRole("button")).toBeInTheDocument();
     });
   });
 });
@@ -347,7 +348,7 @@ describe("US-USR-01 AC-5: a new employee appears after their first sign-in", () 
     await waitFor(() => expect(tableRows()).toHaveLength(10));
     const row = await rowOf("gao.peng");
     await waitFor(() =>
-      expect(cellsOf(row).slice(2)).toEqual([
+      expect(cellsOf(row).slice(2, 6)).toEqual([
         "普通成员",
         "0",
         expect.stringMatching(/^2026-12-0[67] \d{2}:00:00$/),
@@ -415,6 +416,7 @@ describe("US-USR-01: the page in English (rule 8)", () => {
       "Workspaces",
       "Last sign-in",
       "Status",
+      "",
     ]);
     const zhangWei = await rowOf("zhang.wei");
     await waitFor(() =>
@@ -440,6 +442,139 @@ describe("US-USR-01: the page in English (rule 8)", () => {
     await openInBrowser("/admin/users");
 
     expect(cellsOf(await rowOf("lin.yue"))[5]).toBe("已停用");
+  });
+});
+
+/**
+ * The management service of US-USR-03: `people` as listed, changed by `POST /enterprise-api/users/{account}/deactivate`
+ * and `.../reactivate` the way the service does (the person's row comes back with the new status).
+ */
+const statusChangingService = (people: UserRow[] = signedInPeople()) => {
+  const change =
+    (account: string, status: UserRow["status"]) =>
+    (init: RequestInit | undefined) => {
+      if (init?.method !== "POST") return { status: 405 };
+      const person = people.find((p) => p.account === account)!;
+      person.status = status;
+      return { status: 200, body: person };
+    };
+  return fakeEnterpriseApi({
+    "/enterprise-api/auth/me": { status: 200, body: ZHANG_WEI },
+    "/enterprise-api/workspaces/mine": myWorkspaces(RD, CS),
+    [USERS]: () => ({ status: 200, body: people }),
+    [COUNTS]: { status: 200, body: seededCounts() },
+    [`${USERS}/liu.yang/deactivate`]: change("liu.yang", "DEACTIVATED"),
+    [`${USERS}/liu.yang/reactivate`]: change("liu.yang", "ACTIVE"),
+  });
+};
+
+const actionOf = (row: HTMLElement) =>
+  within(row).getByRole("button") as HTMLButtonElement;
+
+describe("US-USR-03 AC-1: 停用", () => {
+  it("张伟 clicks 停用 on 刘洋's row: the service is asked, a toast says so, the status and the action flip", async () => {
+    const fetchSpy = statusChangingService();
+    await openInBrowser("/admin/users");
+    const row = await rowOf("liu.yang");
+    expect(cellsOf(row)[5]).toBe("正常");
+
+    fireEvent.click(within(row).getByRole("button", { name: "停用" }));
+
+    expect(
+      await screen.findByText("已停用，该用户无法再登录"),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(cellsOf(row)[5]).toBe("已停用"));
+    expect(actionOf(row)).toHaveTextContent("恢复");
+    const [, init] = requested(fetchSpy, `${USERS}/liu.yang/deactivate`)[0];
+    expect(init?.method).toBe("POST");
+  });
+});
+
+describe("US-USR-03 AC-4: 恢复后照旧", () => {
+  it("张伟 clicks 恢复 on deactivated 刘洋's row: a toast says 已恢复, the status is 正常 and the action 停用 again", async () => {
+    const people = signedInPeople();
+    people[3] = { ...people[3], status: "DEACTIVATED" };
+    const fetchSpy = statusChangingService(people);
+    await openInBrowser("/admin/users");
+    const row = await rowOf("liu.yang");
+
+    fireEvent.click(within(row).getByRole("button", { name: "恢复" }));
+
+    expect(await screen.findByText("已恢复")).toBeInTheDocument();
+    await waitFor(() => expect(cellsOf(row)[5]).toBe("正常"));
+    expect(actionOf(row)).toHaveTextContent("停用");
+    expect(requested(fetchSpy, `${USERS}/liu.yang/reactivate`)).toHaveLength(1);
+  });
+});
+
+describe("US-USR-03 AC-5: 不能停用自己和最后一名平台管理员", () => {
+  it("张伟's own row has 停用 disabled, while others' are enabled", async () => {
+    statusChangingService();
+    await openInBrowser("/admin/users");
+
+    expect(actionOf(await rowOf("zhang.wei"))).toBeDisabled();
+    expect(actionOf(await rowOf("li.na"))).toBeEnabled();
+  });
+
+  it("the only active employee platform admin's row has 停用 disabled even for another admin; with two both are enabled", async () => {
+    const people = signedInPeople();
+    people[2] = { ...people[2], platformRole: "PLATFORM_ADMIN" };
+    fakeEnterpriseApi({
+      "/enterprise-api/auth/me": { status: 200, body: ADMIN },
+      "/enterprise-api/workspaces/mine": myWorkspaces(),
+      [USERS]: () => ({ status: 200, body: people }),
+      [COUNTS]: { status: 200, body: seededCounts() },
+    });
+    await openInBrowser("/admin/users");
+    expect(actionOf(await rowOf("zhang.wei"))).toBeEnabled();
+    expect(actionOf(await rowOf("wang.lei"))).toBeEnabled();
+
+    cleanup();
+    people[2] = { ...people[2], status: "DEACTIVATED" };
+    await openInBrowser("/admin/users");
+
+    expect(actionOf(await rowOf("zhang.wei"))).toBeDisabled();
+  });
+
+  it("with two active platform admins, searching down to one of them still leaves 停用 enabled on that row", async () => {
+    const people = signedInPeople();
+    people[2] = { ...people[2], platformRole: "PLATFORM_ADMIN" };
+    fakeEnterpriseApi({
+      "/enterprise-api/auth/me": { status: 200, body: ADMIN },
+      "/enterprise-api/workspaces/mine": myWorkspaces(),
+      [USERS]: (_init, url) => ({
+        status: 200,
+        body: people.filter((person) =>
+          matches(person, url.searchParams.get("q") ?? ""),
+        ),
+      }),
+      [COUNTS]: { status: 200, body: seededCounts() },
+    });
+    await openInBrowser("/admin/users");
+    await waitFor(() => expect(tableRows()).toHaveLength(9));
+
+    search("王磊");
+
+    await waitFor(() => expect(shownNames()).toEqual(["王磊"]));
+    expect(actionOf(await rowOf("wang.lei"))).toBeEnabled();
+  });
+});
+
+describe("US-USR-03: 停用/恢复 in English (rule 8)", () => {
+  it("shows Deactivate / Reactivate and the toasts in English", async () => {
+    statusChangingService();
+    switchTo("en");
+    await openInBrowser("/admin/users");
+    const row = await rowOf("liu.yang");
+
+    fireEvent.click(within(row).getByRole("button", { name: "Deactivate" }));
+    expect(
+      await screen.findByText("Deactivated. This user can no longer sign in."),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(actionOf(row)).toHaveTextContent("Reactivate"));
+
+    fireEvent.click(actionOf(row));
+    expect(await screen.findByText("Reactivated")).toBeInTheDocument();
   });
 });
 
@@ -637,9 +772,6 @@ describe("US-USR-02: the platform role select in English (rule 8)", () => {
         "Admin",
         "All",
       ]),
-    );
-    tableRows().forEach((row) =>
-      expect(within(row).queryByRole("button")).not.toBeInTheDocument(),
     );
   });
 });

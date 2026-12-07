@@ -21,6 +21,11 @@ const adminUsers = {
   platformRoleChangedToast: "{name} 的平台角色已修改",
   lastPlatformAdmin: "至少要保留一名平台管理员",
   platformRoleChangeFailed: "无法修改平台角色，请稍后再试",
+  deactivate: "停用",
+  reactivate: "恢复",
+  deactivatedToast: "已停用，该用户无法再登录",
+  reactivatedToast: "已恢复",
+  changeFailed: "操作未完成，请刷新后重试",
 };
 
 export default adminUsers;

@@ -16,6 +16,8 @@ import com.opik.enterprise.identity.pl.SignInFailed;
 import com.opik.enterprise.identity.pl.SignedIn;
 import com.opik.enterprise.identity.pl.SignedOut;
 import com.opik.enterprise.identity.pl.UserCounts;
+import com.opik.enterprise.identity.pl.UserDeactivated;
+import com.opik.enterprise.identity.pl.UserReactivated;
 import com.opik.enterprise.identity.pl.VerifiedEmployee;
 import com.opik.enterprise.identity.south.port.Authentication;
 import com.opik.enterprise.identity.south.port.BuiltInAdminAuthenticator;
@@ -150,6 +152,18 @@ public class IdentityAppService {
         return users.findBySessionId(sessionId).flatMap(user -> user.principalOf(sessionId, now));
     }
 
+    /** Whether this token's session was ended by deactivating its owner, who is still deactivated (US-USR-03 AC-3). */
+    @Transactional(readOnly = true)
+    public boolean endedByDeactivation(String sessionToken) {
+        if (sessionToken == null || sessionToken.isBlank()) {
+            return false;
+        }
+        String sessionId = new SessionToken(sessionToken).sessionId();
+        return users.findBySessionId(sessionId)
+                .filter(user -> user.endedByDeactivation(sessionId, clock.instant()))
+                .isPresent();
+    }
+
     /**
      * {@code signOut}: ends the session behind this token at once, so neither the browser nor Opik's callback accepts
      * it again (rule 5). False when the token names no live session, in which case nothing changes.
@@ -205,6 +219,52 @@ public class IdentityAppService {
                 .toList();
     }
 
+    private static UserSummary summaryOf(User user) {
+        return new UserSummary(user.account(), user.name(), user.department(), user.platformRole().name(),
+                user.status().name(), user.lastLoginAt().orElse(null));
+    }
+
+    /**
+     * {@code deactivateUser}: the person can no longer sign in and every session they hold ends at once (rule 5).
+     * Counting the other active employee platform admins locks them until commit, so two admins deactivating each
+     * other at the same moment are done one after the other and one of them is refused.
+     *
+     * @throws UserNotFoundException when the account never signed in
+     * @throws com.opik.enterprise.identity.domain.user.UserStatusChangeRefusedException for the operator themselves,
+     *         the last active employee platform admin, or the built-in admin
+     */
+    public UserSummary deactivateUser(String operatorAccount, String account) {
+        platformAdminChanges.lock();
+        try {
+            return transaction.execute(status -> applyDeactivate(operatorAccount, account));
+        } finally {
+            platformAdminChanges.unlock();
+        }
+    }
+
+    private UserSummary applyDeactivate(String operatorAccount, String account) {
+        User user = users.findByAccount(account).orElseThrow(() -> new UserNotFoundException(account));
+        user.deactivate(operatorAccount, users.countOtherActiveEmployeePlatformAdmins(account));
+        users.save(user);
+        events.publishEvent(new UserDeactivated(account, operatorAccount, clock.instant()));
+        return summaryOf(user);
+    }
+
+    /**
+     * {@code reactivateUser}: the person may sign in again, back in the workspaces they were in.
+     *
+     * @throws UserNotFoundException when the account never signed in
+     * @throws com.opik.enterprise.identity.domain.user.UserStatusChangeRefusedException for the built-in admin
+     */
+    @Transactional
+    public UserSummary reactivateUser(String operatorAccount, String account) {
+        User user = users.findByAccount(account).orElseThrow(() -> new UserNotFoundException(account));
+        user.reactivate();
+        users.save(user);
+        events.publishEvent(new UserReactivated(account, operatorAccount, clock.instant()));
+        return summaryOf(user);
+    }
+
     /**
      * {@code changePlatformRole}: a platform admin grants or takes back someone else's platform admin role (US-USR-02,
      * rule 1). Takes effect on the person's next request; their workspace memberships stay as they were.
@@ -230,11 +290,6 @@ public class IdentityAppService {
                     platformRole.name(), clock.instant()));
         }
         return summaryOf(user);
-    }
-
-    private static UserSummary summaryOf(User user) {
-        return new UserSummary(user.account(), user.name(), user.department(), user.platformRole().name(),
-                user.status().name(), user.lastLoginAt().orElse(null));
     }
 
     /**

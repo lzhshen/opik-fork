@@ -26,4 +26,10 @@ public interface UserRepository {
 
     /** How many enrolled employees last signed in at or after {@code since}; the built-in admin is not one. */
     int countEmployeesSignedInSince(Instant since);
+
+    /**
+     * How many active employee platform admins there are besides {@code account}; the built-in admin is not one. They
+     * stay locked until the transaction ends, so concurrent deactivations cannot leave the platform without one.
+     */
+    int countOtherActiveEmployeePlatformAdmins(String account);
 }

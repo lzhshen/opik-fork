@@ -1,6 +1,12 @@
 import React, { useState } from "react";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 
+import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
 import {
   Table,
@@ -10,7 +16,13 @@ import {
   TableHeader,
   TableRow,
 } from "@/ui/table";
-import { EnterpriseUser, fetchUsers, fetchWorkspaceCounts } from "../api";
+import { useToast } from "@/ui/use-toast";
+import {
+  EnterpriseUser,
+  changeUserStatus,
+  fetchUsers,
+  fetchWorkspaceCounts,
+} from "../api";
 import { useMessages } from "../i18n";
 import { usePrincipal } from "../principal";
 import AdminConsolePage from "./AdminConsolePage";
@@ -30,12 +42,57 @@ const formatDateTime = (iso: string) => {
   );
 };
 
+/**
+ * 停用 / 恢复 (prototype `toggleActive`, rule 5): never on one's own row, nor on the last active employee platform
+ * admin's; the service refuses both as well.
+ */
+const StatusAction: React.FC<{ user: EnterpriseUser; locked: boolean }> = ({
+  user,
+  locked,
+}) => {
+  const { adminUsers: messages } = useMessages();
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const active = user.status === "ACTIVE";
+  const changing = useMutation({
+    mutationFn: () =>
+      changeUserStatus(user.account, active ? "deactivate" : "reactivate"),
+    onSuccess: async (updated) => {
+      if (updated === null) {
+        toast({ variant: "destructive", description: messages.changeFailed });
+        return;
+      }
+      toast({
+        description:
+          updated.status === "ACTIVE"
+            ? messages.reactivatedToast
+            : messages.deactivatedToast,
+      });
+      await queryClient.invalidateQueries({ queryKey: USERS_QUERY_KEY });
+    },
+    onError: () =>
+      toast({ variant: "destructive", description: messages.changeFailed }),
+  });
+
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      disabled={locked || changing.isPending}
+      onClick={() => changing.mutate()}
+    >
+      {active ? messages.deactivate : messages.reactivate}
+    </Button>
+  );
+};
+
 const UserRow: React.FC<{
   user: EnterpriseUser;
   isSelf: boolean;
   lastPlatformAdmin: boolean;
+  lastActiveAdmin: boolean;
   workspaceCount: number | undefined;
-}> = ({ user, isSelf, lastPlatformAdmin, workspaceCount }) => {
+}> = ({ user, isSelf, lastPlatformAdmin, lastActiveAdmin, workspaceCount }) => {
   const { adminUsers: messages } = useMessages();
   const platformAdmin = user.platformRole === "PLATFORM_ADMIN";
   return (
@@ -80,13 +137,20 @@ const UserRow: React.FC<{
           </span>
         )}
       </TableCell>
+      <TableCell className="text-right">
+        <StatusAction user={user} locked={isSelf || lastActiveAdmin} />
+      </TableCell>
     </TableRow>
   );
 };
 
+const isActiveAdmin = (user: EnterpriseUser) =>
+  user.platformRole === "PLATFORM_ADMIN" && user.status === "ACTIVE";
+
 /**
  * The admin console's users (prototype `aUsers()`, US-USR-01): everyone who ever signed in, searchable by name,
- * account or department; another platform admin grants or takes back platform admin in the row (US-USR-02). The people come from identity and how many workspaces each is in from the
+ * account or department; another platform admin grants or takes back platform admin in the row (US-USR-02) and
+ * deactivates or reactivates people (US-USR-03). The people come from identity and how many workspaces each is in from the
  * workspace module (design §2.2: the page puts the two together). A platform admin is in all workspaces. Platform
  * admins only: anyone else opening it is sent back by the WorkspacePreloader before it is rendered.
  */
@@ -100,23 +164,20 @@ const AdminUsersPage: React.FC = () => {
     queryFn: () => fetchUsers(trimmed),
     placeholderData: keepPreviousData,
   });
-  // Who else is an active platform admin is judged on everyone, not on the rows a search left (rule 1).
+  // Who else is an active employee platform admin is judged on everyone, not on the rows a search left (rules 1 & 5).
+  // The unfiltered list shares its cache entry with the page when nothing is searched; the built-in admin is never listed.
   const { data: everyone } = useQuery({
     queryKey: [...USERS_QUERY_KEY, ""],
     queryFn: () => fetchUsers(""),
   });
   const activePlatformAdmins = everyone
-    ? everyone
-        .filter(
-          (user) =>
-            user.platformRole === "PLATFORM_ADMIN" && user.status === "ACTIVE",
-        )
-        .map((user) => user.account)
+    ? everyone.filter(isActiveAdmin).map((user) => user.account)
     : undefined;
   const isLastPlatformAdmin = (user: EnterpriseUser) =>
     user.platformRole === "PLATFORM_ADMIN" &&
     (activePlatformAdmins ?? []).filter((account) => account !== user.account)
       .length < 1;
+  const activeAdmins = activePlatformAdmins?.length ?? 0;
   const accounts = (users ?? [])
     .filter((user) => user.platformRole !== "PLATFORM_ADMIN")
     .map((user) => user.account);
@@ -158,6 +219,7 @@ const AdminUsersPage: React.FC = () => {
               <TableHead>{messages.workspaces}</TableHead>
               <TableHead>{messages.lastSignIn}</TableHead>
               <TableHead>{messages.status}</TableHead>
+              <TableHead />
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -167,6 +229,7 @@ const AdminUsersPage: React.FC = () => {
                 user={user}
                 isSelf={user.account === principal?.account}
                 lastPlatformAdmin={isLastPlatformAdmin(user)}
+                lastActiveAdmin={isActiveAdmin(user) && activeAdmins < 2}
                 workspaceCount={
                   counts ? (counts[user.account] ?? 0) : undefined
                 }

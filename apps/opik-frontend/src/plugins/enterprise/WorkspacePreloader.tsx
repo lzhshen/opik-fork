@@ -7,18 +7,20 @@ import useAppStore from "@/store/AppStore";
 import {
   MyWorkspace,
   Principal,
-  fetchCurrentPrincipal,
+  checkSession,
   fetchMyWorkspaces,
   onSessionExpired,
   reportSessionExpired,
 } from "./api";
 import {
+  ACCOUNT_DISABLED_PATH,
   decideLanding,
   readLastWorkspace,
   rememberLastWorkspace,
 } from "./landing";
 import LoginPage from "./login/LoginPage";
 import { MyWorkspacesContext } from "./myWorkspaces";
+import AccountDisabledPage from "./pages/AccountDisabledPage";
 import WorkspaceAccessGate from "./navigation/WorkspaceAccessGate";
 import { PrincipalContext } from "./principal";
 import { rememberVisit } from "./workspaceSelector/preferences";
@@ -30,6 +32,7 @@ type WorkspacePreloaderProps = {
 type SessionState =
   | { status: "checking" }
   | { status: "signed-out" }
+  | { status: "deactivated" }
   | {
       status: "signed-in";
       principal: Principal;
@@ -37,7 +40,8 @@ type SessionState =
     };
 
 const loadSession = async (): Promise<SessionState> => {
-  const principal = await fetchCurrentPrincipal();
+  const principal = await checkSession();
+  if (principal === "deactivated") return { status: "deactivated" };
   if (!principal) return { status: "signed-out" };
   const myWorkspaces = await fetchMyWorkspaces();
   if (!myWorkspaces) return { status: "signed-out" };
@@ -47,7 +51,8 @@ const loadSession = async (): Promise<SessionState> => {
 /**
  * Outermost slot of Opik's WorkspaceGuard (ADR-0003). Without a live session it short-circuits to the login page;
  * when the session ends while working (any 401 from Opik or the management service, US-AUTH-01 AC-6) it switches
- * back to it, keeping the address so signing in again returns there.
+ * back to it, keeping the address so signing in again returns there. A deactivated person gets the "account
+ * deactivated" page instead, also without a session (US-USR-03 AC-2, AC-3).
  *
  * Signed in, it puts the person where they belong (US-AUTH-02): a workspace they can enter is mounted with Opik's
  * layout; the admin console and the "no workspace yet" page are opened on their own, and any other address is
@@ -76,8 +81,19 @@ const WorkspacePreloader: React.FC<WorkspacePreloaderProps> = ({
     };
   }, []);
 
+  // A session can end because the person signed out elsewhere or it expired (back to the login page), or because
+  // they were deactivated (on to "account deactivated", US-USR-03 AC-3): only the management service can tell which.
   useEffect(
-    () => onSessionExpired(() => setSession({ status: "signed-out" })),
+    () =>
+      onSessionExpired(() => {
+        checkSession()
+          .catch(() => null)
+          .then((ended) =>
+            setSession({
+              status: ended === "deactivated" ? "deactivated" : "signed-out",
+            }),
+          );
+      }),
     [],
   );
 
@@ -129,6 +145,13 @@ const WorkspacePreloader: React.FC<WorkspacePreloaderProps> = ({
     if (redirectTo) router.history.replace(redirectTo);
   }, [redirectTo, router]);
 
+  const deactivated = session.status === "deactivated";
+  useEffect(() => {
+    if (deactivated && pathname !== ACCOUNT_DISABLED_PATH) {
+      router.history.replace(ACCOUNT_DISABLED_PATH);
+    }
+  }, [deactivated, pathname, router]);
+
   // Entering a workspace, by landing in it or by switching to it (US-NAV-03 最近访问); not every refresh of the list.
   const account =
     session.status === "signed-in" ? session.principal.account : null;
@@ -140,6 +163,12 @@ const WorkspacePreloader: React.FC<WorkspacePreloaderProps> = ({
   }, [account, workspace, redirectTo]);
 
   if (session.status === "checking") return null;
+  if (
+    deactivated ||
+    (session.status === "signed-out" && pathname === ACCOUNT_DISABLED_PATH)
+  ) {
+    return <AccountDisabledPage />;
+  }
   if (session.status === "signed-out" || !landing) return <LoginPage />;
   if (redirectTo) return null;
 

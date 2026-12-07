@@ -46,6 +46,25 @@ export const fetchCurrentPrincipal = async (): Promise<Principal | null> => {
   return response.ok ? ((await response.json()) as Principal) : null;
 };
 
+/**
+ * What the session in this browser is: who it belongs to, `"deactivated"` when it was ended by deactivating its owner
+ * (US-USR-03 AC-3), or null when there is none. Unlike the other calls it never reports the session as expired, so
+ * it can be asked when deciding what such a report means.
+ */
+export const checkSession = async (): Promise<
+  Principal | "deactivated" | null
+> => {
+  const response = await fetch("/enterprise-api/auth/me", {
+    credentials: "same-origin",
+  });
+  if (response.ok) return (await response.json()) as Principal;
+  if (response.status !== 401) return null;
+  const body = (await response.json().catch(() => null)) as {
+    code?: string;
+  } | null;
+  return body?.code === "ACCOUNT_DEACTIVATED" ? "deactivated" : null;
+};
+
 export const fetchSignInOptions = async (): Promise<SignInOptions> => {
   const response = await send("/enterprise-api/auth/sign-in-options");
   if (!response.ok) return { builtInAdminEnabled: false };
@@ -152,6 +171,18 @@ export const fetchUsers = async (
   const query = new URLSearchParams({ q: keyword });
   const response = await send(`/enterprise-api/users?${query}`);
   return response.ok ? ((await response.json()) as EnterpriseUser[]) : null;
+};
+
+/** Deactivates or reactivates someone (US-USR-03); their row as it is now, or null when refused or unavailable. */
+export const changeUserStatus = async (
+  account: string,
+  action: "deactivate" | "reactivate",
+): Promise<EnterpriseUser | null> => {
+  const response = await send(
+    `/enterprise-api/users/${encodeURIComponent(account)}/${action}`,
+    { method: "POST" },
+  );
+  return response.ok ? ((await response.json()) as EnterpriseUser) : null;
 };
 
 export type PlatformRoleRefusal =
