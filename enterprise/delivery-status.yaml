@@ -18,20 +18,20 @@ stories:
     title: "身份源适配器：登录认证与员工目录"
     wave: 2
     priority: P0
-    status: pending
-    pr: ""
+    status: done
+    pr: "#3"
   EN-03:
     title: "领域模型与权限判定"
     wave: 2
     priority: P0
-    status: pending
-    pr: ""
+    status: done
+    pr: "#2"
   EN-04:
     title: "新增界面的中英文切换"
     wave: 2
     priority: P0
-    status: pending
-    pr: ""
+    status: done
+    pr: "#4"
   # --- Wave 3（可并行）---
   US-AUTH-01:
     title: "企业账号登录与退出"

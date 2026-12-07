@@ -137,14 +137,29 @@ fi
 
 # ---------------------------------------------------------------------------
 # Gate 2: Enterprise backend Maven verify (JUnit 5 *Test + *IT + ArchUnit)
-# Targets only the canonical top-level pom.xml to avoid duplicate child runs.
+# Runs only when backend or deploy files changed; pins JDK 17 (if installed) & TZ=UTC.
 # ---------------------------------------------------------------------------
 backend_pom="enterprise/management-service/pom.xml"
-if [ -f "$backend_pom" ]; then
+be_changed=$(printf '%s\n' "$changed_files" | grep -E '^(enterprise/management-service/|enterprise/deploy/)' || true)
+if [ -f "$backend_pom" ] && [ -n "$be_changed" ]; then
   total=$((total + 1))
   be_log="$dir/1-backend-maven-verify.log"
-  if ! (cd enterprise/management-service && mvn -B verify) > "$be_log" 2>&1; then
-    record_fail "maven-verify:enterprise/management-service" "$be_log"
+  jdk17_home=""
+  if [ -d "/opt/homebrew/opt/openjdk@17" ]; then
+    jdk17_home="/opt/homebrew/opt/openjdk@17"
+  elif [ -d "/usr/local/opt/openjdk@17" ]; then
+    jdk17_home="/usr/local/opt/openjdk@17"
+  elif command -v /usr/libexec/java_home >/dev/null 2>&1; then
+    jdk17_home=$(/usr/libexec/java_home -v 17 2>/dev/null || true)
+  fi
+  if [ -n "$jdk17_home" ]; then
+    if ! (cd enterprise/management-service && JAVA_HOME="$jdk17_home" TZ=UTC mvn -B verify) > "$be_log" 2>&1; then
+      record_fail "maven-verify:enterprise/management-service" "$be_log"
+    fi
+  else
+    if ! (cd enterprise/management-service && TZ=UTC mvn -B verify) > "$be_log" 2>&1; then
+      record_fail "maven-verify:enterprise/management-service" "$be_log"
+    fi
   fi
 fi
 
