@@ -33,12 +33,15 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Identity use cases for the browser and for the other contexts: sign-in, sessions, and directory search. */
 @Service
@@ -54,10 +57,16 @@ public class IdentityAppService {
     private final ApplicationEventPublisher events;
     private final IdentityProperties properties;
     private final Clock clock;
+    private final TransactionTemplate transaction;
+    /**
+     * Changes that could leave the platform without an employee platform admin run one at a time, each committed
+     * before the next one counts the admins (design §3.3: two admins demoting each other at once).
+     */
+    private final ReentrantLock platformAdminChanges = new ReentrantLock();
 
     IdentityAppService(IdentityProviderPort identityProvider, BuiltInAdminAuthenticator builtInAdmin,
             EmployeeDirectoryPort directory, UserRepository users, ApplicationEventPublisher events,
-            IdentityProperties properties, Clock clock) {
+            IdentityProperties properties, Clock clock, PlatformTransactionManager transactionManager) {
         this.identityProvider = identityProvider;
         this.builtInAdmin = builtInAdmin;
         this.directory = directory;
@@ -65,6 +74,7 @@ public class IdentityAppService {
         this.events = events;
         this.properties = properties;
         this.clock = clock;
+        this.transaction = new TransactionTemplate(transactionManager);
     }
 
     public URI signInPage(String state, String accountHint) {
@@ -201,8 +211,16 @@ public class IdentityAppService {
      *
      * @throws UserNotFoundException when nobody signed in under {@code account}
      */
-    @Transactional
     public UserSummary changePlatformRole(String operatorAccount, String account, PlatformRole platformRole) {
+        platformAdminChanges.lock();
+        try {
+            return transaction.execute(status -> applyPlatformRole(operatorAccount, account, platformRole));
+        } finally {
+            platformAdminChanges.unlock();
+        }
+    }
+
+    private UserSummary applyPlatformRole(String operatorAccount, String account, PlatformRole platformRole) {
         User user = users.findByAccount(account).orElseThrow(() -> new UserNotFoundException(account));
         PlatformRole previous = user.platformRole();
         user.changePlatformRole(operatorAccount, platformRole, users.countOtherActivePlatformAdmins(account));

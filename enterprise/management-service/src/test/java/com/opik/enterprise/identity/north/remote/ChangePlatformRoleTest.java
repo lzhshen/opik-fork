@@ -8,6 +8,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.opik.enterprise.MySqlTestcontainer;
+import com.opik.enterprise.identity.domain.user.LastPlatformAdminException;
+import com.opik.enterprise.identity.domain.user.PlatformRole;
 import com.opik.enterprise.identity.north.local.IdentityAppService;
 import com.opik.enterprise.identity.pl.PlatformRoleChanged;
 import com.opik.enterprise.identity.pl.VerifiedEmployee;
@@ -15,6 +17,11 @@ import jakarta.servlet.http.Cookie;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -183,6 +190,42 @@ class ChangePlatformRoleTest {
 
         assertThat(everyonesPlatformRole()).isEqualTo(before);
         assertThat(events.stream(PlatformRoleChanged.class)).isEmpty();
+    }
+
+    @Test
+    void ac4TwoAdminsDemotingEachOtherAtOnceLeaveOneOfThemAPlatformAdmin() throws Exception {
+        for (int round = 0; round < 20; round++) {
+            changeRole("li.na", "PLATFORM_ADMIN");
+            CountDownLatch start = new CountDownLatch(1);
+            ExecutorService pool = Executors.newFixedThreadPool(2);
+            try {
+                List<Future<?>> attempts = List.of(
+                        pool.submit(() -> demoteAfter(start, "zhang.wei", "li.na")),
+                        pool.submit(() -> demoteAfter(start, "li.na", "zhang.wei")));
+                start.countDown();
+                for (Future<?> attempt : attempts) {
+                    attempt.get(30, TimeUnit.SECONDS);
+                }
+            } finally {
+                pool.shutdownNow();
+            }
+
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM identity_user WHERE built_in = FALSE"
+                    + " AND platform_role = 'PLATFORM_ADMIN'", Integer.class))
+                    .as("employee platform admins after round %d", round)
+                    .isEqualTo(1);
+            jdbc.update("UPDATE identity_user SET platform_role = 'PLATFORM_ADMIN' WHERE account = 'zhang.wei'");
+        }
+    }
+
+    private Void demoteAfter(CountDownLatch start, String operator, String target) throws InterruptedException {
+        start.await();
+        try {
+            identity.changePlatformRole(operator, target, PlatformRole.MEMBER);
+        } catch (LastPlatformAdminException refused) {
+            // the other demotion went first
+        }
+        return null;
     }
 
     /** Arranges the target's platform role the way another admin would, without recording it as the act tested. */
