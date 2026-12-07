@@ -193,3 +193,28 @@ export const fetchWorkspaceMembers = async (
   );
   return response.ok ? ((await response.json()) as WorkspaceMember[]) : null;
 };
+
+/** A manager to contact; name and department are null when nothing is known about them. */
+export type WorkspaceManager = {
+  account: string;
+  name: string | null;
+  department: string | null;
+};
+
+/** What a member sees about a workspace on its overview (`getWorkspaceSummary`); projects are asked of Opik. */
+export type WorkspaceOverview = {
+  name: string;
+  createdAt: string;
+  memberCount: number;
+  managers: WorkspaceManager[];
+};
+
+/** Null without a live session, outside the workspace or when unavailable. */
+export const fetchWorkspaceOverview = async (
+  workspaceName: string,
+): Promise<WorkspaceOverview | null> => {
+  const response = await send(
+    `/enterprise-api/workspaces/${encodeURIComponent(workspaceName)}/summary`,
+  );
+  return response.ok ? ((await response.json()) as WorkspaceOverview) : null;
+};
