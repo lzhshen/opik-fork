@@ -76,32 +76,32 @@ stories:
     title: "指定管理者"
     wave: 6
     priority: P0
-    status: pending
-    pr: ""
+    status: done
+    pr: "#12"
   US-MEM-02:
     title: "添加成员"
     wave: 6
     priority: P0
-    status: pending
-    pr: ""
+    status: done
+    pr: "#13"
   US-NAV-02:
     title: "原有页面按角色显示按钮并拒绝越权"
     wave: 6
     priority: P0
-    status: pending
-    pr: ""
+    status: done
+    pr: "#11"
   US-SA-01:
     title: "申请服务账号"
     wave: 6
     priority: P0
-    status: pending
-    pr: ""
+    status: done
+    pr: "#15"
   US-OVW-01:
     title: "工作区概览（成员视角）"
     wave: 6
     priority: P0
-    status: pending
-    pr: ""
+    status: done
+    pr: "#14"
   # --- Wave 7（可并行）---
   US-MEM-03:
     title: "修改角色与移除成员"
