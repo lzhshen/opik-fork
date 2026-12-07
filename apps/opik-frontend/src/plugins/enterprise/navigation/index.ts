@@ -97,7 +97,7 @@ const PROJECT_GROUPS: Group[] = [
   },
 ];
 
-const PROJECT_PAGES =PROJECT_GROUPS.flatMap((group) => group.pages);
+const PROJECT_PAGES = PROJECT_GROUPS.flatMap((group) => group.pages);
 
 const WORKSPACE_PREFIX = "/$workspaceName";
 const PROJECT_PREFIX = "/$workspaceName/projects/$projectId";

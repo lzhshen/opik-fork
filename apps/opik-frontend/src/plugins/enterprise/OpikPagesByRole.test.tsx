@@ -142,23 +142,126 @@ const memberOf = (principal: object, workspace: string, role: BuiltInRole) =>
       myPermissions(role),
   });
 
-const projectPage = (workspace: string, project: { id: string }, page: string) =>
-  `/${workspace}/projects/${project.id}/${page}`;
+const projectPage = (
+  workspace: string,
+  project: { id: string },
+  page: string,
+) => `/${workspace}/projects/${project.id}/${page}`;
 
 describe("US-NAV-02 AC-1: Opik's own pages show only the buttons the role can use", () => {
   it.each([
-    ["王磊", RD, "Write", `/${RD}/projects`, "Projects", "code-review-bot", "Create project", true, WANG_LEI],
-    ["刘洋", RD, "Read", `/${RD}/projects`, "Projects", "code-review-bot", "Create project", false, LIU_YANG],
-    ["王磊", RD, "Write", projectPage(RD, SUPPORT_AGENT, "prompts"), "Prompt library", "greeting", "Prompt", true, WANG_LEI],
-    ["刘洋", RD, "Read", projectPage(RD, SUPPORT_AGENT, "prompts"), "Prompt library", "greeting", "Prompt", false, LIU_YANG],
-    ["刘洋", RD, "Read", projectPage(RD, SUPPORT_AGENT, "datasets"), "Datasets", "faq-cases", "Create dataset", false, LIU_YANG],
-    ["刘洋", RD, "Read", projectPage(RD, SUPPORT_AGENT, "annotation-queues"), "Annotation queues", "weekly-review", "Create queue", false, LIU_YANG],
-    ["陈静", CS, "Annotate", projectPage(CS, ONLINE_ASSISTANT, "annotation-queues"), "Annotation queues", "weekly-review", "Annotator's view", true, CHEN_JING],
-    ["刘洋", RD, "Read", projectPage(RD, SUPPORT_AGENT, "annotation-queues"), "Annotation queues", "weekly-review", "Annotator's view", false, LIU_YANG],
-    ["陈静", CS, "Annotate", `/${CS}/projects`, "Projects", "code-review-bot", "Create project", false, CHEN_JING],
+    [
+      "王磊",
+      RD,
+      "Write",
+      `/${RD}/projects`,
+      "Projects",
+      "code-review-bot",
+      "Create project",
+      true,
+      WANG_LEI,
+    ],
+    [
+      "刘洋",
+      RD,
+      "Read",
+      `/${RD}/projects`,
+      "Projects",
+      "code-review-bot",
+      "Create project",
+      false,
+      LIU_YANG,
+    ],
+    [
+      "王磊",
+      RD,
+      "Write",
+      projectPage(RD, SUPPORT_AGENT, "prompts"),
+      "Prompt library",
+      "greeting",
+      "Prompt",
+      true,
+      WANG_LEI,
+    ],
+    [
+      "刘洋",
+      RD,
+      "Read",
+      projectPage(RD, SUPPORT_AGENT, "prompts"),
+      "Prompt library",
+      "greeting",
+      "Prompt",
+      false,
+      LIU_YANG,
+    ],
+    [
+      "刘洋",
+      RD,
+      "Read",
+      projectPage(RD, SUPPORT_AGENT, "datasets"),
+      "Datasets",
+      "faq-cases",
+      "Create dataset",
+      false,
+      LIU_YANG,
+    ],
+    [
+      "刘洋",
+      RD,
+      "Read",
+      projectPage(RD, SUPPORT_AGENT, "annotation-queues"),
+      "Annotation queues",
+      "weekly-review",
+      "Create queue",
+      false,
+      LIU_YANG,
+    ],
+    [
+      "陈静",
+      CS,
+      "Annotate",
+      projectPage(CS, ONLINE_ASSISTANT, "annotation-queues"),
+      "Annotation queues",
+      "weekly-review",
+      "Annotator's view",
+      true,
+      CHEN_JING,
+    ],
+    [
+      "刘洋",
+      RD,
+      "Read",
+      projectPage(RD, SUPPORT_AGENT, "annotation-queues"),
+      "Annotation queues",
+      "weekly-review",
+      "Annotator's view",
+      false,
+      LIU_YANG,
+    ],
+    [
+      "陈静",
+      CS,
+      "Annotate",
+      `/${CS}/projects`,
+      "Projects",
+      "code-review-bot",
+      "Create project",
+      false,
+      CHEN_JING,
+    ],
   ] as const)(
     "%s (%s, %s) opens %s → %s listing %s, 「%s」 shown: %s",
-    async (_, workspace, role, path, heading, listed, button, shown, principal) => {
+    async (
+      _,
+      workspace,
+      role,
+      path,
+      heading,
+      listed,
+      button,
+      shown,
+      principal,
+    ) => {
       memberOf(principal, workspace, role as BuiltInRole);
       await openInBrowser(path);
 
@@ -217,7 +320,9 @@ describe("US-NAV-02 AC-5: only a manager gets into the Configuration page", () =
     memberOf(WANG_LEI, RD, "Write");
     const router = await openInBrowser(`/${RD}/configuration`);
 
-    expect(await screen.findByRole("heading", { name: "概览" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "概览" }),
+    ).toBeInTheDocument();
     expect(router.state.location.pathname).toBe(`/${RD}/overview`);
     expect(
       screen.queryByRole("heading", { name: "Configuration" }),
@@ -227,7 +332,9 @@ describe("US-NAV-02 AC-5: only a manager gets into the Configuration page", () =
     }
     expect(
       opikRequests.filter(({ url }) =>
-        /feedback-definitions|environments|llm-provider-key|workspaces\/configurations/.test(url),
+        /feedback-definitions|environments|llm-provider-key|workspaces\/configurations/.test(
+          url,
+        ),
       ),
     ).toEqual([]);
   });
@@ -252,7 +359,9 @@ describe("US-NAV-02: the annotator's view cannot be opened past the hidden butto
       `/${RD}/sme?queueId=q-${SUPPORT_AGENT.name}`,
     );
 
-    expect(await screen.findByRole("heading", { name: "概览" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "概览" }),
+    ).toBeInTheDocument();
     expect(router.state.location.pathname).toBe(`/${RD}/overview`);
     expect(
       opikRequests.filter(({ url }) => url.includes("/annotation-queues/")),
@@ -293,9 +402,7 @@ describe("US-NAV-02 AC-3: what the role allows still works", () => {
     );
 
     expect(await screen.findByText("tmp-check")).toBeInTheDocument();
-    expect(
-      opikRequests.filter(({ method }) => method === "post"),
-    ).toEqual([
+    expect(opikRequests.filter(({ method }) => method === "post")).toEqual([
       expect.objectContaining({
         url: "/v1/private/projects/",
         workspace: RD,
