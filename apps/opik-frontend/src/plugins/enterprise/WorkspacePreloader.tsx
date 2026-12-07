@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Outlet, useRouter, useRouterState } from "@tanstack/react-router";
 import { isAxiosError } from "axios";
 
 import api from "@/api/api";
 import useAppStore from "@/store/AppStore";
 import {
+  MyWorkspace,
   Principal,
   fetchCurrentPrincipal,
   fetchMyWorkspaces,
@@ -17,6 +18,7 @@ import {
   rememberLastWorkspace,
 } from "./landing";
 import LoginPage from "./login/LoginPage";
+import { MyWorkspacesContext } from "./myWorkspaces";
 import { PrincipalContext } from "./principal";
 
 type WorkspacePreloaderProps = {
@@ -26,7 +28,11 @@ type WorkspacePreloaderProps = {
 type SessionState =
   | { status: "checking" }
   | { status: "signed-out" }
-  | { status: "signed-in"; principal: Principal; myWorkspaces: string[] };
+  | {
+      status: "signed-in";
+      principal: Principal;
+      myWorkspaces: MyWorkspace[];
+    };
 
 const loadSession = async (): Promise<SessionState> => {
   const principal = await fetchCurrentPrincipal();
@@ -72,6 +78,21 @@ const WorkspacePreloader: React.FC<WorkspacePreloaderProps> = ({
     [],
   );
 
+  const refreshMyWorkspaces = useCallback(async () => {
+    const latest = await fetchMyWorkspaces().catch(() => null);
+    if (!latest) return;
+    setSession((current) =>
+      current.status === "signed-in"
+        ? { ...current, myWorkspaces: latest }
+        : current,
+    );
+  }, []);
+  const myWorkspaces = session.status === "signed-in" ? session.myWorkspaces : null;
+  const myWorkspacesValue = useMemo(
+    () => ({ workspaces: myWorkspaces ?? [], refresh: refreshMyWorkspaces }),
+    [myWorkspaces, refreshMyWorkspaces],
+  );
+
   const signedIn = session.status === "signed-in";
   useEffect(() => {
     if (!signedIn) return;
@@ -88,7 +109,7 @@ const WorkspacePreloader: React.FC<WorkspacePreloaderProps> = ({
     session.status === "signed-in"
       ? decideLanding({
           principal: session.principal,
-          myWorkspaces: session.myWorkspaces,
+          myWorkspaces: session.myWorkspaces.map(({ name }) => name),
           pathname,
           lastWorkspace: readLastWorkspace(session.principal.account),
         })
@@ -116,7 +137,13 @@ const WorkspacePreloader: React.FC<WorkspacePreloaderProps> = ({
 
   return (
     <PrincipalContext.Provider value={session.principal}>
-      {landing.page === "workspace" ? children : <Outlet />}
+      {landing.page === "workspace" ? (
+        <MyWorkspacesContext.Provider value={myWorkspacesValue}>
+          {children}
+        </MyWorkspacesContext.Provider>
+      ) : (
+        <Outlet />
+      )}
     </PrincipalContext.Provider>
   );
 };

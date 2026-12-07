@@ -81,3 +81,9 @@ export const myWorkspaces = (...names: string[]) => ({
   status: 200,
   body: names.map((name) => ({ name })),
 });
+
+/** The `GET /enterprise-api/workspaces/mine` reply listing these workspaces with the role held in each, oldest first. */
+export const myWorkspacesWithRoles = (...entries: [string, string][]) => ({
+  status: 200,
+  body: entries.map(([name, role]) => ({ name, role })),
+});

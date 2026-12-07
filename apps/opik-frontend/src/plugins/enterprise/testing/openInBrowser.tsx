@@ -21,9 +21,11 @@ import usePluginsStore from "@/store/PluginsStore";
 import { DEFAULT_PERMISSIONS } from "@/types/permissions";
 import { TooltipProvider } from "@/ui/tooltip";
 import TopBar from "@/v2/layout/TopBar/TopBar";
+import WorkspaceSidebarContent from "@/v2/layout/SideBar/WorkspaceSidebarContent";
 import HomePage from "@/v2/pages/HomePage/HomePage";
 import ProjectsPage from "@/v2/pages/ProjectsPage/ProjectsPage";
 import manifest from "../manifest";
+import SidebarWorkspaceSelector from "../SidebarWorkspaceSelector";
 import UserMenu from "../UserMenu";
 import WorkspacePreloader from "../WorkspacePreloader";
 
@@ -73,11 +75,12 @@ export const fakeOpikBackend = (
 
 /**
  * Opens `path` in the browser the way Opik's router does: the enterprise WorkspacePreloader around Opik's real top
- * bar and pages under the workspace guard, Opik's Projects page plus every route the plugin manifest registers.
+ * bar, workspace sidebar and pages under the workspace guard, Opik's Projects page plus every route the plugin
+ * manifest registers.
  */
 export const openInBrowser = async (path: string) => {
   window.history.replaceState(null, "", path);
-  usePluginsStore.setState({ UserMenu });
+  usePluginsStore.setState({ UserMenu, SidebarWorkspaceSelector });
 
   const rootRoute = createRootRoute();
   const workspaceGuard = createRoute({
@@ -86,6 +89,9 @@ export const openInBrowser = async (path: string) => {
     component: () => (
       <WorkspacePreloader>
         <TopBar />
+        <nav aria-label="sidebar">
+          <WorkspaceSidebarContent expanded />
+        </nav>
         <Outlet />
       </WorkspacePreloader>
     ),
