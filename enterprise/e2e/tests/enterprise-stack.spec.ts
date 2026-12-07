@@ -20,10 +20,30 @@ test.describe("AC-1 one command brings up the whole stack", () => {
     test(`opening ${path} shows the login page rendered by the enterprise plugin`, async ({ page }) => {
       await page.goto(path);
 
-      await expect(page.getByRole("heading", { name: "登录 Opik 企业版" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "登录企业 Opik 平台" })).toBeVisible();
       await expect(page.getByRole("button", { name: "使用企业账号登录" })).toBeVisible();
     });
   }
+});
+
+// US-AUTH-01 AC-1 · 没有登录时任何页面都回到登录页
+test.describe("US-AUTH-01 AC-1 without a session every page goes back to the login page", () => {
+  test("opening rd-agent-platform's projects shows the login page and keeps the address to return to", async ({
+    page,
+  }) => {
+    const opikRequests: string[] = [];
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname.startsWith("/api/")) opikRequests.push(request.url());
+    });
+
+    await page.goto("/rd-agent-platform/projects");
+
+    await expect(page.getByRole("heading", { name: "登录企业 Opik 平台" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "使用企业账号登录" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Projects" })).toHaveCount(0);
+    await expect(page.locator('form input[name="returnTo"]')).toHaveValue("/rd-agent-platform/projects");
+    expect(opikRequests).toEqual([]);
+  });
 });
 
 // AC-2 · 不带凭据的接口请求被拒

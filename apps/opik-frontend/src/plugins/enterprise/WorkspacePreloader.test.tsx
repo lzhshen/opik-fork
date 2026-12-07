@@ -1,11 +1,17 @@
 import { render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LI_NA, fakeEnterpriseApi } from "./testing/fakeEnterpriseApi";
 import WorkspacePreloader from "./WorkspacePreloader";
 
+beforeEach(() => {
+  window.localStorage.clear();
+});
+
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  window.history.replaceState(null, "", "/");
 });
 
 const renderPreloader = () =>
@@ -27,7 +33,7 @@ describe("enterprise WorkspacePreloader", () => {
     renderPreloader();
 
     expect(
-      await screen.findByRole("heading", { name: "登录 Opik 企业版" }),
+      await screen.findByRole("heading", { name: "登录企业 Opik 平台" }),
     ).toBeInTheDocument();
     expect(screen.queryByTestId("workspace-content")).not.toBeInTheDocument();
   });

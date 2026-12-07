@@ -15,8 +15,30 @@ export type SignInOptions = {
 
 export const SIGN_IN_ENTRY = "/enterprise-api/auth/sign-in";
 
-const send = (path: string, init?: RequestInit) =>
-  fetch(path, { credentials: "same-origin", ...init });
+type SessionExpiredListener = () => void;
+const sessionExpiredListeners = new Set<SessionExpiredListener>();
+
+/** Tells the listener whenever a request finds the session over (401); returns the unsubscribe. */
+export const onSessionExpired = (listener: SessionExpiredListener) => {
+  sessionExpiredListeners.add(listener);
+  return () => {
+    sessionExpiredListeners.delete(listener);
+  };
+};
+
+export const reportSessionExpired = () =>
+  sessionExpiredListeners.forEach((listener) => listener());
+
+// Built-in admin sign-in answers 401 for a wrong password: that is no session ending.
+const NOT_SESSION_BOUND = new Set(["/enterprise-api/auth/local-login"]);
+
+const send = async (path: string, init?: RequestInit) => {
+  const response = await fetch(path, { credentials: "same-origin", ...init });
+  if (response.status === 401 && !NOT_SESSION_BOUND.has(path)) {
+    reportSessionExpired();
+  }
+  return response;
+};
 
 /** Who is signed in, or null without a live session. */
 export const fetchCurrentPrincipal = async (): Promise<Principal | null> => {
@@ -43,4 +65,9 @@ export const signInAsBuiltInAdmin = async (
   });
   if (response.ok) return "signed-in";
   return response.status === 401 ? "bad-credentials" : "unavailable";
+};
+
+/** Ends the session server-side; a session that already ended answers 401, which leaves the person signed out too. */
+export const signOut = async (): Promise<void> => {
+  await send("/enterprise-api/auth/sign-out", { method: "POST" });
 };

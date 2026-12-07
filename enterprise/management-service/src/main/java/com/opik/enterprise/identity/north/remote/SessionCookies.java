@@ -29,12 +29,24 @@ class SessionCookies {
         return cookie(SESSION_COOKIE, token, "/", sessionTtl);
     }
 
+    ResponseCookie clearSession() {
+        return cookie(SESSION_COOKIE, "", "/", Duration.ZERO);
+    }
+
     ResponseCookie signInState(String state) {
         return cookie(SignInController.STATE_COOKIE, state, "/enterprise-api/auth", SIGN_IN_STATE_TTL);
     }
 
     ResponseCookie clearSignInState() {
         return cookie(SignInController.STATE_COOKIE, "", "/enterprise-api/auth", Duration.ZERO);
+    }
+
+    ResponseCookie returnTo(String path) {
+        return cookie(SignInController.RETURN_TO_COOKIE, ReturnTo.toCookieValue(path), "/enterprise-api/auth", SIGN_IN_STATE_TTL);
+    }
+
+    ResponseCookie clearReturnTo() {
+        return cookie(SignInController.RETURN_TO_COOKIE, "", "/enterprise-api/auth", Duration.ZERO);
     }
 
     private ResponseCookie cookie(String name, String value, String path, Duration maxAge) {

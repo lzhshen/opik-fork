@@ -9,6 +9,7 @@ import com.opik.enterprise.identity.pl.SessionPrincipal;
 import com.opik.enterprise.identity.pl.SessionTicket;
 import com.opik.enterprise.identity.pl.SignInFailed;
 import com.opik.enterprise.identity.pl.SignedIn;
+import com.opik.enterprise.identity.pl.SignedOut;
 import com.opik.enterprise.identity.pl.VerifiedEmployee;
 import com.opik.enterprise.identity.south.port.Authentication;
 import com.opik.enterprise.identity.south.port.BuiltInAdminAuthenticator;
@@ -123,6 +124,29 @@ public class IdentityAppService {
         String sessionId = new SessionToken(sessionToken).sessionId();
         Instant now = clock.instant();
         return users.findBySessionId(sessionId).flatMap(user -> user.principalOf(sessionId, now));
+    }
+
+    /**
+     * {@code signOut}: ends the session behind this token at once, so neither the browser nor Opik's callback accepts
+     * it again (rule 5). False when the token names no live session, in which case nothing changes.
+     */
+    @Transactional
+    public boolean signOut(String sessionToken) {
+        if (sessionToken == null || sessionToken.isBlank()) {
+            return false;
+        }
+        String sessionId = new SessionToken(sessionToken).sessionId();
+        Instant now = clock.instant();
+        Optional<User> owner = users.findBySessionId(sessionId)
+                .filter(user -> user.principalOf(sessionId, now).isPresent());
+        if (owner.isEmpty()) {
+            return false;
+        }
+        User user = owner.get();
+        user.closeSession(sessionId);
+        users.save(user);
+        events.publishEvent(new SignedOut(user.account(), now));
+        return true;
     }
 
     /** Who this session token belongs to; empty when the session is unknown, expired or the account deactivated. */

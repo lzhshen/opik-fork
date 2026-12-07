@@ -4,6 +4,7 @@ const userMenu = {
   product: "Opik",
   platformAdmin: "平台管理员",
   member: "普通成员",
+  signOut: "退出登录",
 };
 
 export default userMenu;
