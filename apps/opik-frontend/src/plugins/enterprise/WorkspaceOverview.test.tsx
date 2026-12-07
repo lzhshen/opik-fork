@@ -720,3 +720,60 @@ describe("US-OVW-02 AC-5: other members see none of it", () => {
     },
   );
 });
+
+describe("US-OVW-02: the manager's overview in English (rule 8)", () => {
+  it("李娜 switched to English sees the manager view's labels in English", async () => {
+    switchTo("en");
+    opikHas(RD_PROJECTS);
+    managerSignedIn(LI_NA, {
+      members: [...RD_MEMBERS, XU_LI_MEMBER],
+      serviceAccounts: [
+        ...RD_SERVICE_ACCOUNTS,
+        {
+          ...RD_SERVICE_ACCOUNTS[2],
+          id: "sa-agent-chat-dev",
+          name: "agent-chat-dev",
+        },
+      ],
+    });
+    await openInBrowser(`/${RD}/overview`);
+
+    await waitFor(() => expect(card("Service accounts")).toBe("2"));
+    const toDo = await screen.findByRole("region", { name: "To do" });
+    const items = within(toDo).getAllByRole("listitem");
+    expect(items.map((item) => item.textContent)).toEqual([
+      "In review2 service account request(s) waiting for a platform admin: rag-search-prompts, agent-chat-devView",
+      "Note1 member(s) have never signed in: 徐丽View",
+    ]);
+
+    const members = screen.getByRole("region", { name: "Members (4)" });
+    expect(roleRows(members)).toEqual(["Manage1", "Write1", "Read2"]);
+    expect(
+      within(members).getByRole("link", { name: "Manage members →" }),
+    ).toBeInTheDocument();
+
+    const serviceAccounts = screen.getByRole("region", {
+      name: "Service accounts",
+    });
+    expect(
+      within(serviceAccounts).getByRole("link", {
+        name: "Manage service accounts →",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("a manager of a workspace without members or service accounts is told so in English", async () => {
+    switchTo("en");
+    opikHas(RD_PROJECTS);
+    managerSignedIn(ZHANG_WEI, { members: [], serviceAccounts: [] });
+    await openInBrowser(`/${RD}/overview`);
+
+    expect(await screen.findByText("No members yet")).toBeInTheDocument();
+    expect(
+      await screen.findByText("No service accounts yet"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("region", { name: "Members (0)" }),
+    ).toBeInTheDocument();
+  });
+});
