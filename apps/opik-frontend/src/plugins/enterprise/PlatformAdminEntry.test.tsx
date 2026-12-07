@@ -207,3 +207,54 @@ describe("US-WS-05 AC-1: from the admin console, search and go to a workspace", 
     expect(menu.getByText("No workspaces found")).toBeInTheDocument();
   });
 });
+
+const workspaceMenu = async () =>
+  within(await screen.findByRole("navigation", { name: "工作区" }))
+    .getAllByRole("link")
+    .map((link) => link.textContent);
+
+const workspaceButton = async () =>
+  within(await screen.findByRole("complementary")).findByRole("button", {
+    name: /切换工作区|switch workspace/i,
+  });
+
+describe("US-WS-05 AC-2: inside a workspace the platform admin is shown as its manager", () => {
+  it("张伟 in cs-chatbot sees the manager's menu and 工作区 · 平台管理员, and is not in its member list", async () => {
+    zhangWeiSignedIn();
+    await openInBrowser(`/${CS}/overview`);
+
+    await waitFor(async () =>
+      expect(await workspaceMenu()).toEqual([
+        "概览",
+        "项目",
+        "仪表盘",
+        "配置",
+        "访问管理",
+      ]),
+    );
+    expect(await workspaceButton()).toHaveTextContent("工作区 · 平台管理员");
+    expect(await workspaceButton()).toHaveTextContent(CS);
+
+    fireEvent.click(await screen.findByRole("link", { name: "访问管理" }));
+    await landsOn(`/${CS}/access`);
+    await waitFor(() => expect(screen.getAllByRole("row")).toHaveLength(4));
+    const members = screen
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) => row.textContent ?? "");
+    expect(members.join()).toContain("周婷");
+    expect(members.join()).not.toContain("张伟");
+  });
+
+  it("reads Workspace · Platform admin in English", async () => {
+    switchLanguageTo("en");
+    zhangWeiSignedIn();
+    await openInBrowser(`/${CS}/overview`);
+
+    await waitFor(async () =>
+      expect(await workspaceButton()).toHaveTextContent(
+        "Workspace · Platform admin",
+      ),
+    );
+  });
+});
