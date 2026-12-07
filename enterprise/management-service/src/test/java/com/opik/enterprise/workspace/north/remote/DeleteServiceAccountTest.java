@@ -140,6 +140,66 @@ class DeleteServiceAccountTest {
         });
     }
 
+    @Test
+    void ac4AnApplicationWaitingForApprovalCannotBeDeletedAndNothingChanges() throws Exception {
+        Snapshot before = snapshot();
+
+        deleteInWorkspace(liNa, RD, ragSearchId)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("SERVICE_ACCOUNT_NOT_ACTIVE"));
+        deleteFromAdminConsole(zhangWei, ragSearchId)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("SERVICE_ACCOUNT_NOT_ACTIVE"));
+
+        assertThat(snapshot()).isEqualTo(before);
+        assertThat(events.stream(ServiceAccountDeleted.class)).isEmpty();
+    }
+
+    @Test
+    void anUnknownServiceAccountOrOneOfAnotherWorkspaceIsNotFoundAndNothingChanges() throws Exception {
+        Snapshot before = snapshot();
+
+        deleteInWorkspace(liNa, RD, "no-such-service-account")
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("SERVICE_ACCOUNT_NOT_FOUND"));
+        deleteInWorkspace(zhouTing, CS, ciRegressionId)
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("SERVICE_ACCOUNT_NOT_FOUND"));
+        deleteFromAdminConsole(zhangWei, "no-such-service-account")
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("SERVICE_ACCOUNT_NOT_FOUND"));
+
+        assertThat(snapshot()).isEqualTo(before);
+        assertThat(events.stream(ServiceAccountDeleted.class)).isEmpty();
+    }
+
+    @Test
+    void ac6AfterDeletionTheSameNameCanBeAppliedForAgainWithNoKey() throws Exception {
+        deleteInWorkspace(liNa, RD, ciRegressionId).andExpect(status().isNoContent());
+
+        apply(liNa, RD, "ci-regression-eval", "Write", "CI 流水线跑回归评测，写入实验结果")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value("ci-regression-eval"))
+                .andExpect(jsonPath("$.status").value("PENDING_APPROVAL"))
+                .andExpect(jsonPath("$.keyCount").value(0));
+
+        list(liNa, RD).andExpect(jsonPath("$[?(@.name == 'ci-regression-eval')].keyCount").value(0));
+        for (String key : ciRegressionKeys) {
+            refused(callback(key, RD, OTLP_TRACES));
+        }
+    }
+
+    private Snapshot snapshot() {
+        return new Snapshot(
+                jdbc.queryForList("SELECT id, workspace_id, name, role_id, purpose, status, requested_by"
+                        + " FROM service_account ORDER BY id"),
+                jdbc.queryForList("SELECT id, service_account_id, prefix, secret_hash"
+                        + " FROM service_account_api_key ORDER BY id"));
+    }
+
+    private record Snapshot(List<Map<String, Object>> serviceAccounts, List<Map<String, Object>> keys) {
+    }
+
     private void allowedAs(ResultActions result, String account) throws Exception {
         result.andExpect(status().isOk()).andExpect(jsonPath("$.user").value(account));
     }

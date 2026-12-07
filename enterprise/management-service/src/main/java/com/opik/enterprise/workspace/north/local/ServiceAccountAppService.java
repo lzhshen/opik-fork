@@ -164,6 +164,21 @@ public class ServiceAccountAppService {
         });
     }
 
+    /**
+     * {@code deleteServiceAccount} from the admin console: the same, for a service account of any workspace. Who may
+     * call it is decided at the entry point.
+     *
+     * @throws ServiceAccountNotFoundException when there is no such service account
+     * @throws com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccountRuleViolation while it waits for
+     *         approval
+     */
+    @Transactional
+    public void deleteAnyServiceAccount(String operatorAccount, String serviceAccountId) {
+        ServiceAccount serviceAccount = serviceAccounts.findById(serviceAccountId)
+                .orElseThrow(() -> new ServiceAccountNotFoundException(serviceAccountId));
+        delete(serviceAccount, workspaceOf(serviceAccount), operatorAccount);
+    }
+
     private void delete(ServiceAccount serviceAccount, Workspace workspace, String operatorAccount) {
         serviceAccount.delete();
         serviceAccounts.remove(serviceAccount);

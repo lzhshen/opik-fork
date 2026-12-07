@@ -111,6 +111,14 @@ class ServiceAccountsController {
         return ResponseEntity.noContent().build();
     }
 
+    @PostMapping("/enterprise-api/service-accounts/{id}/delete")
+    @PlatformAdminOnly
+    ResponseEntity<Void> deleteAny(@RequestAttribute(Operator.REQUEST_ATTRIBUTE) Operator operator,
+            @PathVariable String id) {
+        serviceAccounts.deleteAnyServiceAccount(operator.account(), id);
+        return ResponseEntity.noContent().build();
+    }
+
     private static String commentOf(ReviewRequest request) {
         return request == null ? null : request.comment();
     }
@@ -129,7 +137,7 @@ class ServiceAccountsController {
             case NOT_PENDING -> refuse(HttpStatus.CONFLICT, "SERVICE_ACCOUNT_NOT_PENDING",
                     "Only a request waiting for approval can be withdrawn, approved or rejected");
             case NOT_ACTIVE -> refuse(HttpStatus.CONFLICT, "SERVICE_ACCOUNT_NOT_ACTIVE",
-                    "Keys can only be created after the request is approved");
+                    "Only a service account in effect can have keys or be deleted");
         };
     }
 
