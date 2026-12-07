@@ -51,26 +51,26 @@ stories:
     title: "工作区列表与创建"
     wave: 5
     priority: P0
-    status: pending
-    pr: ""
+    status: done
+    pr: "#9"
   US-MEM-01:
     title: "成员列表"
     wave: 5
     priority: P0
-    status: pending
-    pr: ""
+    status: done
+    pr: "#8"
   US-NAV-01:
     title: "按角色显示菜单"
     wave: 5
     priority: P0
-    status: pending
-    pr: ""
+    status: done
+    pr: "#7"
   US-NAV-03:
     title: "工作区切换器"
     wave: 5
     priority: P0
-    status: pending
-    pr: ""
+    status: done
+    pr: "#10"
   # --- Wave 6（可并行）---
   US-WS-02:
     title: "指定管理者"
