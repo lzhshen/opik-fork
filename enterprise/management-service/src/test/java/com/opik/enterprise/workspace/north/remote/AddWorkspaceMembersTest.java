@@ -195,10 +195,26 @@ class AddWorkspaceMembersTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[*].name").value(org.hamcrest.Matchers.contains(RD)))
                 .andExpect(jsonPath("$[0].role").value("Read"));
-        mockMvc.perform(get("/enterprise-api/workspaces/{name}/permissions", RD)
+        mockMvc.perform(get("/enterprise-api/workspaces/{name}/my-permissions", RD)
                         .cookie(new Cookie("sessionToken", maChao)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.roleId").value("read"));
+                .andExpect(jsonPath("$.roleId").value("read"))
+                .andExpect(jsonPath("$.role").value("Read"))
+                .andExpect(jsonPath("$.permissions").value(org.hamcrest.Matchers.containsInAnyOrder(
+                        "alert_view", "annotation_queue_view", "dashboard_view", "dataset_view", "experiment_view",
+                        "generative_ui_view", "online_evaluation_rule_view", "optimization_run_view",
+                        "project_data_view", "prompt_view")))
+                .andExpect(jsonPath("$.permissions").value(
+                        org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem("member_manage"))));
+        mockMvc.perform(post("/opik/auth-session")
+                        .cookie(new Cookie("sessionToken", maChao))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"workspaceName\":\"" + RD + "\",\"path\":\"/v1/private/projects\","
+                                + "\"requiredPermissions\":[\"project_data_view\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user").value("ma.chao"))
+                .andExpect(jsonPath("$.workspaceId").value(fixtures.workspaceId(RD)))
+                .andExpect(jsonPath("$.workspaceName").value(RD));
     }
 
     @Test
