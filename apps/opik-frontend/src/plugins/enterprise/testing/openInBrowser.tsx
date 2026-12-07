@@ -29,6 +29,7 @@ import AnnotationQueuesPage from "@/v2/pages/AnnotationQueuesPage/AnnotationQueu
 import ConfigurationPage from "@/v2/pages/ConfigurationPage/ConfigurationPage";
 import DatasetsPage from "@/v2/pages/DatasetsPage/DatasetsPage";
 import HomePage from "@/v2/pages/HomePage/HomePage";
+import LogsPage from "@/v2/pages/LogsPage/LogsPage";
 import ProjectHomePage from "@/v2/pages/ProjectHomePage/ProjectHomePage";
 import ProjectPage from "@/v2/pages/ProjectPage/ProjectPage";
 import ProjectsPage from "@/v2/pages/ProjectsPage/ProjectsPage";
@@ -136,7 +137,7 @@ const WorkspaceGuardLayout = () => {
  * Opens `path` in the browser the way Opik's router does: the enterprise WorkspacePreloader around the plugin's
  * PermissionsProvider and Opik's PermissionsGuard (as `WorkspaceGuard.tsx` nests them), then Opik's real side bar
  * (with the plugin's sidebar section and workspace switcher, as the host collects them), top bar and pages under the
- * workspace guard: Opik's Projects page and project routes (prompts, datasets, annotation queues), its workspace
+ * workspace guard: Opik's Projects page and project routes (logs, prompts, datasets, annotation queues), its workspace
  * Configuration page and annotator's view, plus every route the plugin manifest registers, and Opik's toaster beside
  * the router as in `v2/App.tsx`.
  */
@@ -194,6 +195,11 @@ export const openInBrowser = async (path: string) => {
     path: "/home",
     component: ProjectHomePage,
   });
+  const logsRoute = createRoute({
+    getParentRoute: () => projectRoute,
+    path: "/logs",
+    component: LogsPage,
+  });
   const promptsRoute = createRoute({
     getParentRoute: () => projectRoute,
     path: "/prompts",
@@ -241,6 +247,7 @@ export const openInBrowser = async (path: string) => {
           projectsListRoute,
           projectRoute.addChildren([
             projectHomeRoute,
+            logsRoute,
             promptsRoute,
             datasetsRoute,
             annotationQueuesRoute.addChildren([

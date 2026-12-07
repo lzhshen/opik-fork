@@ -19,6 +19,7 @@ import {
   rememberLastWorkspace,
 } from "./landing";
 import LoginPage from "./login/LoginPage";
+import HostPageTranslator from "./hostI18n/HostPageTranslator";
 import { MyWorkspacesContext } from "./myWorkspaces";
 import AccountDisabledPage from "./pages/AccountDisabledPage";
 import WorkspaceAccessGate from "./navigation/WorkspaceAccessGate";
@@ -57,7 +58,8 @@ const loadSession = async (): Promise<SessionState> => {
  * Signed in, it puts the person where they belong (US-AUTH-02): a workspace they can enter is mounted with Opik's
  * layout; the admin console and the "no workspace yet" page are opened on their own, and any other address is
  * redirected before anything of it is rendered, so no Opik request is sent for a workspace they cannot enter.
- * Inside a workspace, its pages wait for the person's permissions there (US-NAV-01, WorkspaceAccessGate).
+ * Inside a workspace, its pages wait for the person's permissions there (US-NAV-01, WorkspaceAccessGate) and Opik's
+ * own words on them follow the person's language (EN-06, HostPageTranslator).
  */
 const WorkspacePreloader: React.FC<WorkspacePreloaderProps> = ({
   children,
@@ -180,6 +182,7 @@ const WorkspacePreloader: React.FC<WorkspacePreloaderProps> = ({
             workspace={landing.workspace}
             pathname={pathname}
           >
+            <HostPageTranslator />
             {children}
           </WorkspaceAccessGate>
         ) : (

@@ -1,0 +1,86 @@
+import {
+  act,
+  cleanup,
+  renderHook,
+  screen,
+  within,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import useAppStore from "@/store/AppStore";
+import usePluginsStore from "@/store/PluginsStore";
+import { useLocale } from "./i18n";
+import {
+  WANG_LEI,
+  fakeEnterpriseApi,
+  myPermissions,
+  myWorkspaces,
+} from "./testing/fakeEnterpriseApi";
+import {
+  OpikRequest,
+  fakeOpikBackend,
+  openInBrowser,
+} from "./testing/openInBrowser";
+
+const RD = "rd-agent-platform";
+const SUPPORT_AGENT = { id: "p-support-agent", name: "support-agent" };
+
+/** What Opik's backend holds: rd-agent-platform's project support-agent. */
+const opikAnswers = (url: string): unknown => {
+  if (url.endsWith(`/projects/${SUPPORT_AGENT.id}`)) return SUPPORT_AGENT;
+  if (url.endsWith("/projects/stats")) return { content: [] };
+  if (url.endsWith("/projects/")) {
+    return { content: [SUPPORT_AGENT], total: 1, page: 1, size: 10 };
+  }
+  return undefined;
+};
+
+let opikRequests: OpikRequest[] = [];
+let restoreOpik: () => void;
+
+beforeEach(() => {
+  window.localStorage.clear();
+  opikRequests = [];
+  restoreOpik = fakeOpikBackend(opikRequests, undefined, opikAnswers);
+  useAppStore.getState().setActiveWorkspaceName("");
+  useAppStore.getState().setActiveProjectId(null);
+  // 王磊 is a member of rd-agent-platform with the Write role; his language is the default, Chinese.
+  fakeEnterpriseApi({
+    "/enterprise-api/auth/me": { status: 200, body: WANG_LEI },
+    "/enterprise-api/workspaces/mine": myWorkspaces(RD),
+    [`/enterprise-api/workspaces/${RD}/my-permissions`]: myPermissions("Write"),
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  restoreOpik();
+  usePluginsStore.setState({ UserMenu: null, sidebarSections: [] });
+  const { result } = renderHook(() => useLocale());
+  if (result.current.locale !== "zh") act(() => result.current.toggleLocale());
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  window.history.replaceState(null, "", "/");
+});
+
+describe("EN-06 AC-1: Opik's own menu and titles are Chinese in the Chinese UI", () => {
+  it("王磊 entering support-agent sees 日志、提示词库、数据集、实验、标注队列 and the Logs page titled 日志", async () => {
+    await openInBrowser(`/${RD}/projects/${SUPPORT_AGENT.id}/logs`);
+
+    const menu = within(await screen.findByRole("navigation", { name: "项目" }))
+      .getAllByRole("link")
+      .map((link) => link.textContent);
+    expect(menu).toEqual(
+      expect.arrayContaining([
+        "日志",
+        "提示词库",
+        "数据集",
+        "实验",
+        "标注队列",
+      ]),
+    );
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "日志" }),
+    ).toBeInTheDocument();
+  });
+});

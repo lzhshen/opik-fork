@@ -118,7 +118,7 @@ describe("US-USR-03 AC-3: 已登录的会话立即失效", () => {
     const meAnswers = liuYangInRd();
     await openInBrowser(`/${RD}/projects`);
     expect(
-      await screen.findByRole("heading", { name: "Projects" }),
+      await screen.findByRole("heading", { name: "项目" }),
     ).toBeInTheDocument();
 
     meAnswers(DEACTIVATED);
@@ -132,7 +132,7 @@ describe("US-USR-03 AC-3: 已登录的会话立即失效", () => {
       expect(window.location.pathname).toBe("/account-disabled"),
     );
     expect(
-      screen.queryByRole("heading", { name: "Projects" }),
+      screen.queryByRole("heading", { name: /^(Projects|项目)$/ }),
     ).not.toBeInTheDocument();
   });
 
@@ -140,7 +140,7 @@ describe("US-USR-03 AC-3: 已登录的会话立即失效", () => {
     const meAnswers = liuYangInRd();
     await openInBrowser(`/${RD}/projects`);
     expect(
-      await screen.findByRole("heading", { name: "Projects" }),
+      await screen.findByRole("heading", { name: "项目" }),
     ).toBeInTheDocument();
 
     meAnswers(DEACTIVATED);
@@ -155,7 +155,7 @@ describe("US-USR-03 AC-3: 已登录的会话立即失效", () => {
     const meAnswers = liuYangInRd();
     await openInBrowser(`/${RD}/projects`);
     expect(
-      await screen.findByRole("heading", { name: "Projects" }),
+      await screen.findByRole("heading", { name: "项目" }),
     ).toBeInTheDocument();
 
     meAnswers({ status: 401 });
