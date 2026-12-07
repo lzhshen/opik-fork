@@ -16,6 +16,13 @@ const overview = {
   roleRead: "可查看数据，不能修改。",
   contactManagers: "需要更多权限或添加同事，请联系本工作区的管理者：",
   noManagers: "暂无管理者，请联系平台管理员",
+  serviceAccountCount: "服务账号",
+  members: "成员 ({count})",
+  manageMembers: "管理成员 →",
+  membersOfRole: "{count} 人",
+  noMembers: "还没有成员",
+  serviceAccounts: "服务账号",
+  manageServiceAccounts: "管理服务账号 →",
 };
 
 export default overview;
