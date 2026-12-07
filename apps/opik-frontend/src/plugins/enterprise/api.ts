@@ -103,6 +103,26 @@ export const fetchUserSummary = async (): Promise<UserCounts | null> => {
   return response.ok ? ((await response.json()) as UserCounts) : null;
 };
 
+/** An identity-source adapter a deployment can choose; an unimplemented one is listed but not selectable yet. */
+export type IdentityAdapter = {
+  name: string;
+  implemented: boolean;
+};
+
+/** The settings page's identity source (US-SET-01): deployment configuration, read-only. */
+export type IdentitySettings = {
+  activeAdapter: string;
+  availableAdapters: IdentityAdapter[];
+  builtInAdminEnabled: boolean;
+};
+
+/** The identity source as deployed; platform admins only, null when refused or unavailable. */
+export const fetchIdentitySettings =
+  async (): Promise<IdentitySettings | null> => {
+    const response = await send("/enterprise-api/settings/identity");
+    return response.ok ? ((await response.json()) as IdentitySettings) : null;
+  };
+
 /** A workspace the signed-in person can enter, with the name of the role they hold there (built-in or custom). */
 export type MyWorkspace = {
   name: string;

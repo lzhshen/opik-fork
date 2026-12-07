@@ -25,6 +25,7 @@ import com.opik.enterprise.identity.south.port.DirectoryUnavailableException;
 import com.opik.enterprise.identity.south.port.EmployeeDirectoryPort;
 import com.opik.enterprise.identity.south.port.EmployeeProfile;
 import com.opik.enterprise.identity.south.port.IdentityProviderPort;
+import com.opik.enterprise.identity.south.port.IdentitySourceCatalog;
 import com.opik.enterprise.identity.south.port.UserRepository;
 import java.net.URI;
 import java.time.Clock;
@@ -54,6 +55,7 @@ public class IdentityAppService {
 
     private final IdentityProviderPort identityProvider;
     private final BuiltInAdminAuthenticator builtInAdmin;
+    private final IdentitySourceCatalog identitySource;
     private final EmployeeDirectoryPort directory;
     private final UserRepository users;
     private final ApplicationEventPublisher events;
@@ -67,10 +69,11 @@ public class IdentityAppService {
     private final ReentrantLock platformAdminChanges = new ReentrantLock();
 
     IdentityAppService(IdentityProviderPort identityProvider, BuiltInAdminAuthenticator builtInAdmin,
-            EmployeeDirectoryPort directory, UserRepository users, ApplicationEventPublisher events,
+            IdentitySourceCatalog identitySource, EmployeeDirectoryPort directory, UserRepository users, ApplicationEventPublisher events,
             IdentityProperties properties, Clock clock, PlatformTransactionManager transactionManager) {
         this.identityProvider = identityProvider;
         this.builtInAdmin = builtInAdmin;
+        this.identitySource = identitySource;
         this.directory = directory;
         this.users = users;
         this.events = events;
@@ -365,6 +368,17 @@ public class IdentityAppService {
     public UserCounts getUserSummary() {
         return new UserCounts(users.countEmployees(),
                 users.countEmployeesSignedInSince(clock.instant().minus(RECENTLY_ACTIVE)));
+    }
+
+    /**
+     * {@code getIdentitySettings}: the settings page's identity-source section (US-SET-01), straight from deployment
+     * configuration; nothing here can be changed at runtime.
+     */
+    public IdentitySettings getIdentitySettings() {
+        List<IdentitySettings.Adapter> available = identitySource.availableAdapters().stream()
+                .map(adapter -> new IdentitySettings.Adapter(adapter.name(), adapter.implemented()))
+                .toList();
+        return new IdentitySettings(identitySource.activeAdapter(), available, builtInAdmin.enabled());
     }
 
     private boolean isPlatformAdmin(String account, Optional<User> user) {
