@@ -1,10 +1,11 @@
-import React from "react";
-import { useQuery } from "@tanstack/react-query";
+import React, { useState } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 
 import { Button } from "@/ui/button";
 import { Tag, TagProps } from "@/ui/tag";
 import {
+  fetchDailySpans,
   fetchServiceAccountSummary,
   fetchUserSummary,
   fetchWorkspaceSummary,
@@ -12,6 +13,7 @@ import {
 import { useMessages } from "../i18n";
 import { ADMIN_SERVICE_ACCOUNTS_PATH, ADMIN_WORKSPACES_PATH } from "../landing";
 import AdminConsolePage from "./AdminConsolePage";
+import SpansTrend, { TrendRange } from "./SpansTrend";
 
 type ToDo = {
   key: string;
@@ -60,6 +62,13 @@ const AdminOverviewPage: React.FC = () => {
   const { data: users } = useQuery({
     queryKey: ["enterprise", "admin-overview", "users"],
     queryFn: fetchUserSummary,
+  });
+
+  const [days, setDays] = useState<TrendRange>(30);
+  const { data: dailySpans } = useQuery({
+    queryKey: ["enterprise", "admin-overview", "daily-spans", days],
+    queryFn: () => fetchDailySpans(days),
+    placeholderData: keepPreviousData,
   });
 
   const pending = serviceAccounts?.pendingApprovalCount ?? 0;
@@ -146,6 +155,7 @@ const AdminOverviewPage: React.FC = () => {
           }
         />
       </div>
+      <SpansTrend days={days} onDaysChange={setDays} data={dailySpans} />
     </AdminConsolePage>
   );
 };

@@ -1,0 +1,217 @@
+import {
+  act,
+  cleanup,
+  fireEvent,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import useAppStore from "@/store/AppStore";
+import usePluginsStore from "@/store/PluginsStore";
+import { useLocale } from "./i18n";
+import { ZHANG_WEI, fakeEnterpriseApi, myWorkspaces } from "./testing/fakeEnterpriseApi";
+import {
+  OpikRequest,
+  fakeOpikBackend,
+  openInBrowser,
+} from "./testing/openInBrowser";
+
+const RD = "rd-agent-platform";
+const CS = "cs-chatbot";
+const RISK = "risk-llm-eval";
+const DAILY_SPANS = "/enterprise-api/usage/daily-spans";
+
+/** CAP-USAGE's 90 days up to yesterday (2026-12-01) as the stand-in gives them: yesterday 150,976, +8% on the day before. */
+const TREND = Array.from({ length: 90 }, (_, i) => {
+  const date = new Date(Date.UTC(2026, 11, 1) - (89 - i) * 86_400_000);
+  const weekend = [0, 6].includes(date.getUTCDay());
+  return {
+    date: date.toISOString().slice(0, 10),
+    spans: Math.round((90_000 + i * 600) * (weekend ? 0.7 : 1)),
+  };
+});
+TREND[88].spans = 139_793;
+TREND[89].spans = 150_976;
+
+const sumOf = (points: typeof TREND) =>
+  points.reduce((total, { spans }) => total + spans, 0);
+
+const dailySpans = (days: number) => {
+  const points = TREND.slice(-days);
+  return {
+    available: true,
+    days,
+    total: sumOf(points),
+    yesterday: { spans: 150_976, changePercent: 8 },
+    points,
+  };
+};
+
+/** fixtures.md's usage by workspace over the last 30 days. */
+const WORKSPACE_USAGE = {
+  available: true,
+  workspaces: [
+    { workspace: CS, spans: 2_870_112, sharePercent: 71.9 },
+    { workspace: RD, spans: 1_102_330, sharePercent: 27.6 },
+    { workspace: RISK, spans: 18_930, sharePercent: 0.5 },
+  ],
+};
+
+const summary = (
+  name: string,
+  managers: [string, string][],
+  memberCount: number,
+  serviceAccountCount: number,
+) => ({
+  name,
+  status: "ACTIVE",
+  managers: managers.map(([account, personName]) => ({
+    account,
+    name: personName,
+  })),
+  memberCount,
+  serviceAccountCount,
+  createdAt: "2026-11-03T09:00:00Z",
+});
+
+/** fixtures.md's three workspaces as the admin console lists them. */
+const WORKSPACES = [
+  summary(RD, [["li.na", "李娜"]], 3, 2),
+  summary(CS, [["zhou.ting", "周婷"]], 3, 1),
+  summary(RISK, [["sun.hao", "孙浩"]], 2, 0),
+];
+
+/** Opik's number of projects per workspace. */
+const PROJECTS = { [RD]: 3, [CS]: 2, [RISK]: 1 };
+
+/** 张伟 signed in to the management service; `usage` false answers every usage query "not available". */
+const managementService = ({ usage = true } = {}) =>
+  fakeEnterpriseApi({
+    "/enterprise-api/auth/me": { status: 200, body: ZHANG_WEI },
+    "/enterprise-api/workspaces/mine": myWorkspaces(RD, CS),
+    "/enterprise-api/workspaces": { status: 200, body: WORKSPACES },
+    "/enterprise-api/workspaces/summary": {
+      status: 200,
+      body: { activeCount: 3, archivedCount: 0, workspacesWithoutManager: [] },
+    },
+    "/enterprise-api/users/summary": {
+      status: 200,
+      body: { totalCount: 9, activeLast7DaysCount: 6 },
+    },
+    "/enterprise-api/service-accounts/summary": {
+      status: 200,
+      body: { activeCount: 3, pendingApprovalCount: 1 },
+    },
+    [DAILY_SPANS]: (_init, url) => {
+      const days = Number(url.searchParams.get("days"));
+      return {
+        status: 200,
+        body: usage
+          ? dailySpans(days)
+          : { available: false, days, total: null, yesterday: null, points: [] },
+      };
+    },
+    "/enterprise-api/usage/workspaces": {
+      status: 200,
+      body: usage ? WORKSPACE_USAGE : { available: false, workspaces: [] },
+    },
+  });
+
+const requestedDays = (spy: ReturnType<typeof fakeEnterpriseApi>) =>
+  spy.mock.calls
+    .map(([input]) => new URL(String(input), "http://localhost"))
+    .filter(({ pathname }) => pathname === DAILY_SPANS)
+    .map(({ searchParams }) => Number(searchParams.get("days")));
+
+/** Switches the page language the way the language toggle does (rule 8). */
+const switchTo = (target: "zh" | "en") => {
+  const { result, unmount } = renderHook(() => useLocale());
+  if (result.current.locale !== target)
+    act(() => result.current.toggleLocale());
+  unmount();
+};
+
+const region = async (name: string) =>
+  within(await screen.findByRole("region", { name }));
+
+/** The data points of the trend chart, each labelled with its day. */
+const chartPoints = async (chartName = "每日 span 数趋势") =>
+  within(await screen.findByRole("img", { name: chartName })).getAllByLabelText(
+    /^\d{4}-\d{2}-\d{2}$/,
+  );
+
+let opikRequests: OpikRequest[] = [];
+let restoreOpik: () => void;
+
+beforeEach(() => {
+  window.localStorage.clear();
+  opikRequests = [];
+  restoreOpik = fakeOpikBackend(opikRequests, () => 200, PROJECTS);
+  useAppStore.getState().setActiveWorkspaceName("");
+});
+
+afterEach(() => {
+  cleanup();
+  switchTo("zh");
+  restoreOpik();
+  usePluginsStore.setState({
+    UserMenu: null,
+    SidebarWorkspaceSelector: null,
+    sidebarSections: [],
+  });
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  window.history.replaceState(null, "", "/");
+});
+
+describe("US-ADM-02 AC-1: switching the trend's range", () => {
+  it.each([7, 30, 90])(
+    "张伟 picks 近 %i 天 and sees that many days with their total under the title",
+    async (days) => {
+      const fetchSpy = managementService();
+      await openInBrowser("/admin/overview");
+      const trend = await region("每日 span 数");
+
+      fireEvent.click(trend.getByRole("button", { name: `近 ${days} 天` }));
+
+      await waitFor(() => expect(requestedDays(fetchSpy)).toContain(days));
+      await waitFor(async () =>
+        expect(await chartPoints()).toHaveLength(days),
+      );
+      const points = await chartPoints();
+      expect(points[0]).toHaveAccessibleName(TREND[90 - days].date);
+      expect(points[days - 1]).toHaveAccessibleName("2026-12-01");
+      const total = sumOf(TREND.slice(-days));
+      const totalText =
+        total >= 10_000
+          ? `${(total / 10_000).toLocaleString("en-US", { maximumFractionDigits: 1 })} 万`
+          : total.toLocaleString("en-US");
+      expect(
+        trend.getByText(`近 ${days} 天合计 ${totalText}，全平台`),
+      ).toBeInTheDocument();
+    },
+  );
+});
+
+describe("US-ADM-02 AC-2: hovering a day", () => {
+  it("张伟 points at 2026-11-28 and a tooltip shows that day and its spans", async () => {
+    managementService();
+    await openInBrowser("/admin/overview");
+    const day = TREND.find(({ date }) => date === "2026-11-28")!;
+
+    const point = (await chartPoints()).find(
+      (element) => element.getAttribute("aria-label") === day.date,
+    )!;
+    fireEvent.mouseEnter(point);
+
+    const tooltip = await screen.findByRole("tooltip");
+    expect(tooltip).toHaveTextContent(day.date);
+    expect(tooltip).toHaveTextContent(day.spans.toLocaleString("en-US"));
+
+    fireEvent.mouseLeave(point);
+    await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+  });
+});

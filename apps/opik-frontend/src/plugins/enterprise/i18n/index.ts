@@ -18,6 +18,7 @@ import enOverview from "./en/overview";
 import enPlatformAdmin from "./en/platformAdmin";
 import enRoles from "./en/roles";
 import enServiceAccounts from "./en/serviceAccounts";
+import enUsage from "./en/usage";
 import enUserMenu from "./en/userMenu";
 import enWorkspaceDetail from "./en/workspaceDetail";
 import enWorkspaceSelector from "./en/workspaceSelector";
@@ -40,6 +41,7 @@ import zhOverview from "./zh/overview";
 import zhPlatformAdmin from "./zh/platformAdmin";
 import zhRoles from "./zh/roles";
 import zhServiceAccounts from "./zh/serviceAccounts";
+import zhUsage from "./zh/usage";
 import zhUserMenu from "./zh/userMenu";
 import zhWorkspaceDetail from "./zh/workspaceDetail";
 import zhWorkspaceSelector from "./zh/workspaceSelector";
@@ -65,6 +67,7 @@ const messages = {
     platformAdmin: zhPlatformAdmin,
     roles: zhRoles,
     serviceAccounts: zhServiceAccounts,
+    usage: zhUsage,
     userMenu: zhUserMenu,
     workspaceDetail: zhWorkspaceDetail,
     workspaceSelector: zhWorkspaceSelector,
@@ -89,6 +92,7 @@ const messages = {
     platformAdmin: enPlatformAdmin,
     roles: enRoles,
     serviceAccounts: enServiceAccounts,
+    usage: enUsage,
     userMenu: enUserMenu,
     workspaceDetail: enWorkspaceDetail,
     workspaceSelector: enWorkspaceSelector,
