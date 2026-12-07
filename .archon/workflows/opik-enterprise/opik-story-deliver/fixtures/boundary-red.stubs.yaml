@@ -14,11 +14,7 @@ load-story:
   scenario_count: 5
   issue_number: 0
   issue_url: ""
-assemble-context:
-  ok: true
-  criteria_count: 5
-  seams_summary: "前端插件菜单槽位接缝"
-  question: ""
+assemble-context: '{"ok":true,"criteria_count":5,"seams_summary":"前端插件菜单槽位接缝","question":""}'
 implement:
   done: true
   summary: "误改了开源导航组件"

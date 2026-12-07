@@ -14,11 +14,7 @@ load-story:
   scenario_count: 6
   issue_number: 0
   issue_url: ""
-assemble-context:
-  ok: true
-  criteria_count: 6
-  seams_summary: "1. WorkspaceController HTTP 接缝; 2. WorkspaceRepo 端口"
-  question: ""
+assemble-context: '{"ok":true,"criteria_count":6,"seams_summary":"1. WorkspaceController HTTP 接缝; 2. WorkspaceRepo 端口","question":""}'
 implement:
   done: true
   summary: "完成 6 条 Gherkin 切片 TDD"
@@ -29,20 +25,9 @@ verify-gates:
   failed: []
   head: "abc1234"
   dir: "/tmp/stub"
-review-standards:
-  blocking: false
-  findings: []
-  smells: []
-review-spec:
-  blocking: false
-  findings: []
-  notes: []
-acceptance:
-  ui_touched: true
-  passed: 6
-  unverified: 0
-  failed: []
-  summary: "6/6 通过"
+review-standards: '{"blocking":false,"findings":[],"smells":[]}'
+review-spec: '{"blocking":false,"findings":[],"notes":[]}'
+acceptance: '{"ui_touched":true,"passed":6,"unverified":0,"failed":[],"summary":"6/6 通过"}'
 pr-body: "已写入 pr-body.md 与 pr-title.txt"
 draft-pr:
   url: "https://github.com/lzhshen/opik-fork/pull/101"

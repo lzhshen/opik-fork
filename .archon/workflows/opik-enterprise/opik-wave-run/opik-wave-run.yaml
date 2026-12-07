@@ -124,12 +124,6 @@ nodes:
     trigger_rule: all_done
     when: "$INPUTS.run_arch_survey == 'true' || $INPUTS.run_arch_survey == 'auto' && $plan-wave.output.is_milestone == 'true' && $plan-wave.output.all_done == 'true'"
     mutates_checkout: false
-    output_format:
-      type: object
-      properties:
-        candidates_count: { type: integer }
-        top_recommendation: { type: string }
-      required: [candidates_count, top_recommendation]
 
   # trigger_rule: all_done 且通过文件读取 arch-survey.md，避免可选体检失败拖垮波次汇总。
   - id: wave-summary
@@ -139,11 +133,3 @@ nodes:
     depends_on: [dispatch-parallel, dispatch-serial-head, arch-survey]
     trigger_rule: all_done
     mutates_checkout: false
-    output_format:
-      type: object
-      properties:
-        wave: { type: integer }
-        completed_count: { type: integer }
-        failed_count: { type: integer }
-        summary: { type: string }
-      required: [wave, completed_count, failed_count, summary]

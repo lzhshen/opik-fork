@@ -18,4 +18,4 @@
 - **`smells`（非阻塞判断建议）**：对照 `.archon/policy/coding-standards.md` 第 5 节 12 条 Fowler 坏味道基线（跳过已被 Linter/ArchUnit 自动拦截的项），以启发式建议写出（如 `"possible Feature Envy in Foo.java:42 — ..."`）。项目成文规范优先于基线。
 - `blocking`：当且仅当 `findings` 非空时为 `true`。
 
-保持克制与高信噪比，不要凑数。返回 JSON：`blocking`、`findings`、`smells`。
+保持克制与高信噪比，不要凑数。**必须**将合法 JSON 写入 `$ARTIFACTS_DIR/review/standards.json`（先 `mkdir -p "$ARTIFACTS_DIR/review"`；字段：`blocking` boolean、`findings` 数组每项含 `where`/`rule`/`finding`、`smells` 字符串数组），完成后简短确认即可。
