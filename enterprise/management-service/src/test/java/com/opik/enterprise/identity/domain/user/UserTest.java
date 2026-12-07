@@ -193,4 +193,102 @@ class UserTest {
         assertThatThrownBy(() -> user.openSession("s-1", NOW, TTL)).isInstanceOf(UserDisabledException.class);
         assertThat(user.lastLoginAt()).contains(before);
     }
+
+    // US-USR-03: deactivate and reactivate
+
+    @Test
+    void ac1DeactivatingAMemberEndsAllTheirSessionsAndKeepsThemFromSigningIn() {
+        User liuYang = User.enroll("liu.yang", "刘洋", "产品部", false);
+        liuYang.openSession("laptop", NOW, TTL);
+        liuYang.openSession("phone", NOW, TTL);
+
+        liuYang.deactivate("zhang.wei", 1);
+
+        assertThat(liuYang.status()).isEqualTo(UserStatus.DEACTIVATED);
+        assertThat(liuYang.sessions()).isEmpty();
+        assertThat(liuYang.principalOf("laptop", NOW)).isEmpty();
+        assertThatThrownBy(() -> liuYang.openSession("again", NOW, TTL)).isInstanceOf(UserDisabledException.class);
+    }
+
+    @Test
+    void ac3ASessionEndedByDeactivationIsKnownAsSuchWhileOthersAreNot() {
+        User liuYang = User.enroll("liu.yang", "刘洋", "产品部", false);
+        liuYang.openSession("laptop", NOW, TTL);
+        liuYang.openSession("closed", NOW, TTL);
+        liuYang.closeSession("closed");
+
+        liuYang.deactivate("zhang.wei", 1);
+
+        assertThat(liuYang.endedByDeactivation("laptop", NOW)).isTrue();
+        assertThat(liuYang.endedByDeactivation("closed", NOW)).isFalse();
+        assertThat(liuYang.endedByDeactivation("unknown", NOW)).isFalse();
+        assertThat(liuYang.endedByDeactivation("laptop", NOW.plus(TTL))).as("it would have expired anyway").isFalse();
+    }
+
+    @Test
+    void ac4AReactivatedUserCanSignInAgainAndOldSessionsStayEnded() {
+        User liuYang = User.enroll("liu.yang", "刘洋", "产品部", false);
+        liuYang.openSession("laptop", NOW, TTL);
+        liuYang.deactivate("zhang.wei", 1);
+
+        liuYang.reactivate();
+
+        assertThat(liuYang.status()).isEqualTo(UserStatus.ACTIVE);
+        assertThat(liuYang.principalOf("laptop", NOW)).isEmpty();
+        assertThat(liuYang.endedByDeactivation("laptop", NOW)).isFalse();
+        liuYang.openSession("again", NOW, TTL);
+        assertThat(liuYang.principalOf("again", NOW))
+                .contains(new Principal("liu.yang", "刘洋", "产品部", PlatformRole.MEMBER));
+    }
+
+    @Test
+    void ac5NoOneCanDeactivateThemselves() {
+        User zhangWei = User.enroll("zhang.wei", "张伟", "AI 平台部", true);
+        zhangWei.openSession("s-1", NOW, TTL);
+
+        assertThatThrownBy(() -> zhangWei.deactivate("zhang.wei", 3))
+                .isInstanceOfSatisfying(UserStatusChangeRefusedException.class,
+                        e -> assertThat(e.reason()).isEqualTo(UserStatusChangeRefusedException.Reason.SELF));
+        assertUntouched(zhangWei);
+    }
+
+    @Test
+    void ac5TheLastEmployeePlatformAdminCannotBeDeactivated() {
+        User zhangWei = User.enroll("zhang.wei", "张伟", "AI 平台部", true);
+        zhangWei.openSession("s-1", NOW, TTL);
+
+        assertThatThrownBy(() -> zhangWei.deactivate("admin", 0))
+                .isInstanceOfSatisfying(UserStatusChangeRefusedException.class, e -> assertThat(e.reason())
+                        .isEqualTo(UserStatusChangeRefusedException.Reason.LAST_PLATFORM_ADMIN));
+        assertUntouched(zhangWei);
+    }
+
+    @Test
+    void ac5APlatformAdminCanBeDeactivatedWhileAnotherActiveOneRemains() {
+        User wangLei = User.enroll("wang.lei", "王磊", "研发 · Agent 组", true);
+
+        wangLei.deactivate("zhang.wei", 1);
+
+        assertThat(wangLei.status()).isEqualTo(UserStatus.DEACTIVATED);
+    }
+
+    @Test
+    void ac5TheBuiltInAdminCanNeitherBeDeactivatedNorReactivated() {
+        User admin = User.builtInAdmin("admin");
+        admin.openSession("s-1", NOW, TTL);
+
+        assertThatThrownBy(() -> admin.deactivate("zhang.wei", 1))
+                .isInstanceOfSatisfying(UserStatusChangeRefusedException.class,
+                        e -> assertThat(e.reason()).isEqualTo(UserStatusChangeRefusedException.Reason.BUILT_IN));
+        assertUntouched(admin);
+        assertThatThrownBy(admin::reactivate)
+                .isInstanceOfSatisfying(UserStatusChangeRefusedException.class,
+                        e -> assertThat(e.reason()).isEqualTo(UserStatusChangeRefusedException.Reason.BUILT_IN));
+    }
+
+    private static void assertUntouched(User user) {
+        assertThat(user.status()).isEqualTo(UserStatus.ACTIVE);
+        assertThat(user.sessions()).extracting(Session::id).containsExactly("s-1");
+        assertThat(user.principalOf("s-1", NOW)).isPresent();
+    }
 }
