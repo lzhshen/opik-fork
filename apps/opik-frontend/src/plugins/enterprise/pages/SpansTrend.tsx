@@ -54,6 +54,7 @@ const SpansTrend: React.FC<{
   const { locale } = useLocale();
   const points = data?.available ? data.points : [];
   const [hovered, setHovered] = useState<Hovered | null>(null);
+  const [showTable, setShowTable] = useState(false);
 
   return (
     <section
@@ -87,6 +88,16 @@ const SpansTrend: React.FC<{
             </Button>
           ))}
         </div>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          aria-expanded={showTable}
+          disabled={points.length === 0}
+          onClick={() => setShowTable((shown) => !shown)}
+        >
+          {showTable ? messages.hideTable : messages.showTable}
+        </Button>
       </div>
       {points.length > 0 && (
         // Drawn at a fixed size and scaled to the card through the SVG's viewBox, so it needs no layout measuring.
@@ -145,6 +156,30 @@ const SpansTrend: React.FC<{
               </div>
             </div>
           )}
+        </div>
+      )}
+      {showTable && points.length > 0 && (
+        <div className="mt-2 max-h-52 overflow-y-auto">
+          <table className="comet-body-s w-full">
+            <thead>
+              <tr className="text-left text-muted-slate">
+                <th className="py-1 font-medium">{messages.columnDate}</th>
+                <th className="py-1 text-right font-medium">
+                  {messages.columnSpans}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {[...points].reverse().map(({ date, spans }) => (
+                <tr key={date} className="border-t">
+                  <td className="py-1">{date}</td>
+                  <td className="py-1 text-right">
+                    {spans.toLocaleString("en-US")}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
     </section>

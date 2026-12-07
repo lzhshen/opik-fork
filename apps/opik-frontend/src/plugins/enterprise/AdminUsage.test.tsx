@@ -215,3 +215,36 @@ describe("US-ADM-02 AC-2: hovering a day", () => {
     await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
   });
 });
+
+describe("US-ADM-02 AC-3: the same data as a table", () => {
+  it("张伟 clicks 数据表: a table lists the spans per day newest first and the button reads 收起数据表", async () => {
+    managementService();
+    await openInBrowser("/admin/overview");
+    const trend = await region("每日 span 数");
+    fireEvent.click(trend.getByRole("button", { name: "近 7 天" }));
+    await waitFor(async () => expect(await chartPoints()).toHaveLength(7));
+
+    fireEvent.click(trend.getByRole("button", { name: "数据表" }));
+
+    const table = trend.getByRole("table");
+    const rows = within(table)
+      .getAllByRole("row")
+      .map((row) =>
+        within(row)
+          .queryAllByRole("cell")
+          .map((cell) => cell.textContent),
+      );
+    expect(within(table).getAllByRole("columnheader").map((th) => th.textContent)).toEqual(["日期", "span 数"]);
+    expect(rows.slice(1)).toEqual(
+      [...TREND.slice(-7)]
+        .reverse()
+        .map(({ date, spans }) => [date, spans.toLocaleString("en-US")]),
+    );
+    const hide = trend.getByRole("button", { name: "收起数据表" });
+
+    fireEvent.click(hide);
+
+    expect(trend.queryByRole("table")).toBeNull();
+    expect(trend.getByRole("button", { name: "数据表" })).toBeInTheDocument();
+  });
+});
