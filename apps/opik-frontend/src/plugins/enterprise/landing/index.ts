@@ -20,6 +20,7 @@ export const ADMIN_WORKSPACES_PATH = "/admin/workspaces";
 export const ADMIN_ROLES_PATH = "/admin/roles";
 export const ADMIN_SERVICE_ACCOUNTS_PATH = "/admin/service-accounts";
 export const ADMIN_USERS_PATH = "/admin/users";
+export const ADMIN_SETTINGS_PATH = "/admin/settings";
 export const NO_WORKSPACE_PATH = "/no-workspace";
 export const ACCOUNT_DISABLED_PATH = "/account-disabled";
 
@@ -51,6 +52,7 @@ const ADMIN_CONSOLE_PAGES = [
   ADMIN_USERS_PATH,
   ADMIN_ROLES_PATH,
   ADMIN_SERVICE_ACCOUNTS_PATH,
+  ADMIN_SETTINGS_PATH,
 ];
 
 const isWorkspaceDetailPath = (pathname: string) =>

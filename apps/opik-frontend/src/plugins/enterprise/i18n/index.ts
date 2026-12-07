@@ -8,6 +8,7 @@ import enAdminConsole from "./en/adminConsole";
 import enAdminOverview from "./en/adminOverview";
 import enAdminRoles from "./en/adminRoles";
 import enAdminServiceAccounts from "./en/adminServiceAccounts";
+import enAdminSettings from "./en/adminSettings";
 import enAdminUsers from "./en/adminUsers";
 import enArchiveWorkspace from "./en/archiveWorkspace";
 import enLanguage from "./en/language";
@@ -20,6 +21,7 @@ import enPermissions from "./en/permissions";
 import enPlatformAdmin from "./en/platformAdmin";
 import enRoles from "./en/roles";
 import enServiceAccounts from "./en/serviceAccounts";
+import enUsage from "./en/usage";
 import enUserMenu from "./en/userMenu";
 import enWorkspaceDetail from "./en/workspaceDetail";
 import enWorkspaceSelector from "./en/workspaceSelector";
@@ -32,6 +34,7 @@ import zhAdminConsole from "./zh/adminConsole";
 import zhAdminOverview from "./zh/adminOverview";
 import zhAdminRoles from "./zh/adminRoles";
 import zhAdminServiceAccounts from "./zh/adminServiceAccounts";
+import zhAdminSettings from "./zh/adminSettings";
 import zhAdminUsers from "./zh/adminUsers";
 import zhArchiveWorkspace from "./zh/archiveWorkspace";
 import zhLanguage from "./zh/language";
@@ -44,6 +47,7 @@ import zhPermissions from "./zh/permissions";
 import zhPlatformAdmin from "./zh/platformAdmin";
 import zhRoles from "./zh/roles";
 import zhServiceAccounts from "./zh/serviceAccounts";
+import zhUsage from "./zh/usage";
 import zhUserMenu from "./zh/userMenu";
 import zhWorkspaceDetail from "./zh/workspaceDetail";
 import zhWorkspaceSelector from "./zh/workspaceSelector";
@@ -59,6 +63,7 @@ const messages = {
     adminOverview: zhAdminOverview,
     adminRoles: zhAdminRoles,
     adminServiceAccounts: zhAdminServiceAccounts,
+    adminSettings: zhAdminSettings,
     adminUsers: zhAdminUsers,
     archiveWorkspace: zhArchiveWorkspace,
     language: zhLanguage,
@@ -71,6 +76,7 @@ const messages = {
     platformAdmin: zhPlatformAdmin,
     roles: zhRoles,
     serviceAccounts: zhServiceAccounts,
+    usage: zhUsage,
     userMenu: zhUserMenu,
     workspaceDetail: zhWorkspaceDetail,
     workspaceSelector: zhWorkspaceSelector,
@@ -85,6 +91,7 @@ const messages = {
     adminOverview: enAdminOverview,
     adminRoles: enAdminRoles,
     adminServiceAccounts: enAdminServiceAccounts,
+    adminSettings: enAdminSettings,
     adminUsers: enAdminUsers,
     archiveWorkspace: enArchiveWorkspace,
     language: enLanguage,
@@ -97,6 +104,7 @@ const messages = {
     platformAdmin: enPlatformAdmin,
     roles: enRoles,
     serviceAccounts: enServiceAccounts,
+    usage: enUsage,
     userMenu: enUserMenu,
     workspaceDetail: enWorkspaceDetail,
     workspaceSelector: enWorkspaceSelector,

@@ -10,6 +10,10 @@ const SUPPORT_AGENT = "support-agent";
 const ONLINE_ASSISTANT = "online-assistant";
 const TMP_CHECK = "tmp-check";
 
+// Opik's own words show in Chinese by default (EN-06). A button or heading that must be absent is looked for in
+// both languages, so the check still means something whatever language the page is in.
+const CREATE_PROJECT = /^(新建项目|Create project)$/;
+
 const people: Record<string, BrowserContext> = {};
 const as = (account: string) => people[account];
 
@@ -133,9 +137,9 @@ test.describe("US-NAV-02 AC-1 & AC-3 the Projects page follows the role", () => 
     const page = await as("liu.yang").newPage();
     await page.goto(`/${RD}/projects`);
 
-    await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "项目", exact: true })).toBeVisible();
     await expect(page.getByText(SUPPORT_AGENT)).toBeVisible();
-    await expect(page.getByRole("button", { name: "Create project" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: CREATE_PROJECT })).toHaveCount(0);
     await page.close();
   });
 
@@ -143,9 +147,9 @@ test.describe("US-NAV-02 AC-1 & AC-3 the Projects page follows the role", () => 
     const page = await as("wang.lei").newPage();
     await page.goto(`/${RD}/projects`);
 
-    await page.getByRole("button", { name: "Create project" }).first().click();
+    await page.getByRole("button", { name: "新建项目", exact: true }).first().click();
     await page.getByPlaceholder("Project name").fill(TMP_CHECK);
-    await page.getByRole("dialog").getByRole("button", { name: "Create project" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "新建项目", exact: true }).click();
     await page.goto(`/${RD}/projects`);
 
     await expect(page.getByText(TMP_CHECK, { exact: true })).toBeVisible();
@@ -185,17 +189,17 @@ test.describe("US-NAV-02 AC-5 only a manager gets into the Configuration page", 
     await page.goto(`/${RD}/configuration`);
 
     await expect(page).toHaveURL(new RegExp(`/${RD}/overview$`));
-    await expect(page.getByRole("heading", { name: "Configuration" })).toHaveCount(0);
-    await expect(page.getByRole("tab", { name: "AI Providers" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: /^(配置|Configuration)$/ })).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: /^(AI 供应商|AI Providers)$/ })).toHaveCount(0);
     await page.close();
   });
 
-  test("李娜 opening the same address sees its four tabs", async () => {
+  test("李娜 opening the same address sees its four tabs in Chinese", async () => {
     const page = await as("li.na").newPage();
     await page.goto(`/${RD}/configuration`);
 
-    for (const tab of ["Feedback definitions", "Environments", "AI Providers", "Workspace preferences"]) {
-      await expect(page.getByRole("tab", { name: tab })).toBeVisible();
+    for (const tab of ["反馈定义", "环境", "AI 供应商", "工作区偏好"]) {
+      await expect(page.getByRole("tab", { name: tab, exact: true })).toBeVisible();
     }
     await page.close();
   });

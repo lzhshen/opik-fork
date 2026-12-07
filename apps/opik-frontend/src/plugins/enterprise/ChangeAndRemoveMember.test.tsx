@@ -240,7 +240,7 @@ describe("US-MEM-03 AC-1: changing a role changes the person's menu at once", ()
 });
 
 describe("US-MEM-03 AC-2: raising a role takes effect at once too", () => {
-  it("李娜 changes 刘洋 from 只读 to 读写; 刘洋 sees 「Create project」 and creates a project", async () => {
+  it("李娜 changes 刘洋 from 只读 to 读写; 刘洋 sees 「新建项目」 and creates a project", async () => {
     const service = rdService();
     await liNaOpensAccess();
 
@@ -254,15 +254,13 @@ describe("US-MEM-03 AC-2: raising a role takes effect at once too", () => {
     closePage();
     service.state.signedIn = LIU_YANG;
     await openInBrowser(`/${RD}/projects`);
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Create project" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "新建项目" }));
     fireEvent.change(await screen.findByPlaceholderText("Project name"), {
       target: { value: "liu-check" },
     });
     fireEvent.click(
       within(await screen.findByRole("dialog")).getByRole("button", {
-        name: "Create project",
+        name: "新建项目",
       }),
     );
 

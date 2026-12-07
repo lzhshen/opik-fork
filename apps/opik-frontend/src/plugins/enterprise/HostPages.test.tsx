@@ -91,7 +91,7 @@ describe("Opik's own pages next to the enterprise plugin", () => {
     vi.restoreAllMocks();
   });
 
-  it("keeps the Projects title in English while the plugin UI is Chinese", async () => {
+  it("renders Opik's page beside the plugin's Chinese user menu without console errors (outside a workspace session nothing of Opik's is translated)", async () => {
     const consoleError = vi.spyOn(console, "error");
 
     await openProjectsPage();
@@ -217,7 +217,7 @@ describe("US-AUTH-01 AC-1: opening a workspace page without a session", () => {
       await screen.findByRole("heading", { name: "登录企业 Opik 平台" }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("heading", { name: "Projects" }),
+      screen.queryByRole("heading", { name: /^(Projects|项目)$/ }),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "打开用户菜单" }),
@@ -241,7 +241,7 @@ describe("US-AUTH-01 AC-1: opening a workspace page without a session", () => {
       }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("heading", { name: "Projects" }),
+      screen.queryByRole("heading", { name: /^(Projects|项目)$/ }),
     ).not.toBeInTheDocument();
     expect(opikRequests).toBe(0);
 
@@ -282,11 +282,11 @@ describe("US-AUTH-01 AC-6: a session that expires while working", () => {
     });
     await openWorkspaceInBrowser("/rd-agent-platform/projects");
     expect(
-      await screen.findByRole("heading", { name: "Projects" }),
+      await screen.findByRole("heading", { name: "项目" }),
     ).toBeInTheDocument();
 
     opikStatus = 401;
-    fireEvent.change(screen.getByPlaceholderText("Search by name"), {
+    fireEvent.change(screen.getByPlaceholderText("按名称搜索"), {
       target: { value: "agent" },
     });
 
@@ -298,7 +298,7 @@ describe("US-AUTH-01 AC-6: a session that expires while working", () => {
       ),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("heading", { name: "Projects" }),
+      screen.queryByRole("heading", { name: /^(Projects|项目)$/ }),
     ).not.toBeInTheDocument();
     const form = screen
       .getByRole("button", { name: "使用企业账号登录" })

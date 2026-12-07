@@ -5,6 +5,7 @@ const adminConsole = {
   users: "用户",
   roles: "角色与权限",
   serviceAccounts: "服务账号",
+  settings: "设置",
 };
 
 export default adminConsole;

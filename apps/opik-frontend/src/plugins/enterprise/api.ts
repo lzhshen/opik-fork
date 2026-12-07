@@ -103,6 +103,26 @@ export const fetchUserSummary = async (): Promise<UserCounts | null> => {
   return response.ok ? ((await response.json()) as UserCounts) : null;
 };
 
+/** An identity-source adapter a deployment can choose; an unimplemented one is listed but not selectable yet. */
+export type IdentityAdapter = {
+  name: string;
+  implemented: boolean;
+};
+
+/** The settings page's identity source (US-SET-01): deployment configuration, read-only. */
+export type IdentitySettings = {
+  activeAdapter: string;
+  availableAdapters: IdentityAdapter[];
+  builtInAdminEnabled: boolean;
+};
+
+/** The identity source as deployed; platform admins only, null when refused or unavailable. */
+export const fetchIdentitySettings =
+  async (): Promise<IdentitySettings | null> => {
+    const response = await send("/enterprise-api/settings/identity");
+    return response.ok ? ((await response.json()) as IdentitySettings) : null;
+  };
+
 /** A workspace the signed-in person can enter, with the name of the role they hold there (built-in or custom). */
 export type MyWorkspace = {
   name: string;
@@ -827,4 +847,50 @@ export type RoleCatalog = {
 export const fetchRoles = async (): Promise<RoleCatalog | null> => {
   const response = await send("/enterprise-api/roles");
   return response.ok ? ((await response.json()) as RoleCatalog) : null;
+};
+
+/** The platform's spans per day up to yesterday, oldest first (`getDailySpans`); `available` false shows "no data". */
+export type DailySpans = {
+  available: boolean;
+  days: number;
+  total: number | null;
+  yesterday: { spans: number; changePercent: number | null } | null;
+  points: { date: string; spans: number }[];
+};
+
+/** Platform admins only; null when refused or the request failed. */
+export const fetchDailySpans = async (
+  days: number,
+): Promise<DailySpans | null> => {
+  const response = await send(`/enterprise-api/usage/daily-spans?days=${days}`);
+  return response.ok ? ((await response.json()) as DailySpans) : null;
+};
+
+/** Every workspace's spans in the last 30 days, highest first, with its share in percent (`getWorkspaceUsage`). */
+export type WorkspaceUsage = {
+  available: boolean;
+  workspaces: { workspace: string; spans: number; sharePercent: number }[];
+};
+
+/** Platform admins only; null when refused or the request failed. */
+export const fetchWorkspaceUsage = async (): Promise<WorkspaceUsage | null> => {
+  const response = await send("/enterprise-api/usage/workspaces");
+  return response.ok ? ((await response.json()) as WorkspaceUsage) : null;
+};
+
+/** One workspace's spans in the last 30 days; `spans` is null when usage is not available. */
+export type OneWorkspaceUsage = {
+  available: boolean;
+  workspace: string;
+  spans: number | null;
+};
+
+/** Platform admins and the workspace's members; null when refused or the request failed. */
+export const fetchOneWorkspaceUsage = async (
+  workspaceName: string,
+): Promise<OneWorkspaceUsage | null> => {
+  const response = await send(
+    `/enterprise-api/usage/workspaces/${encodeURIComponent(workspaceName)}`,
+  );
+  return response.ok ? ((await response.json()) as OneWorkspaceUsage) : null;
 };

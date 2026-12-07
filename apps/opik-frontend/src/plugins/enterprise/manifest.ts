@@ -9,6 +9,7 @@ import AccountDisabledPage from "./pages/AccountDisabledPage";
 import AdminOverviewPage from "./pages/AdminOverviewPage";
 import AdminRolesPage from "./pages/AdminRolesPage";
 import AdminServiceAccountsPage from "./pages/AdminServiceAccountsPage";
+import AdminSettingsPage from "./pages/AdminSettingsPage";
 import AdminUsersPage from "./pages/AdminUsersPage";
 import AdminWorkspaceDetailPage from "./pages/AdminWorkspaceDetailPage";
 import AdminWorkspacesPage from "./pages/AdminWorkspacesPage";
@@ -48,6 +49,11 @@ export default definePlugin({
       path: "/admin/service-accounts",
       getParentRoute: () => workspaceGuard,
       component: AdminServiceAccountsPage,
+    }),
+    createRoute({
+      path: "/admin/settings",
+      getParentRoute: () => workspaceGuard,
+      component: AdminSettingsPage,
     }),
     createRoute({
       path: "/admin/users",

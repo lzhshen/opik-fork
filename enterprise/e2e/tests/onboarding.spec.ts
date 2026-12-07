@@ -27,6 +27,10 @@ const as = async (browser: Browser, account: string) => {
 
 const sidebar = (page: Page) => page.getByRole("navigation");
 
+// Opik's own words show in Chinese by default (EN-06). A button or heading that must be absent is looked for in
+// both languages, so the check still means something whatever language the page is in.
+const CREATE_PROJECT = /^(新建项目|Create project)$/;
+
 /**
  * A page for this person. Opik greets a workspace it has not seen yet with its own "Welcome to Opik" wizard; the person
  * skips it whenever it shows up, as they would.
@@ -109,7 +113,7 @@ test.describe("US-ACC-01 AC-1 from creating the workspace to working in Opik's o
     await page.close();
   });
 
-  test("高鹏 signs in, clicks 「Create project」 for agent-chat and opens its 「日志」 and 「提示词库」", async ({
+  test("高鹏 signs in, clicks 「新建项目」 for agent-chat and opens its 「日志」 and 「提示词库」", async ({
     browser,
   }) => {
     const gaoPeng = await as(browser, "gao.peng");
@@ -124,10 +128,10 @@ test.describe("US-ACC-01 AC-1 from creating the workspace to working in Opik's o
     await expect(page).toHaveURL(new RegExp(`/${SEARCH_TEAM}/`));
 
     await sidebar(page).getByRole("link", { name: "项目" }).click();
-    await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible();
-    await page.getByRole("button", { name: "Create project" }).first().click();
+    await expect(page.getByRole("heading", { name: "项目", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "新建项目", exact: true }).first().click();
     await page.getByPlaceholder("Project name").fill(AGENT_CHAT);
-    await page.getByRole("dialog").getByRole("button", { name: "Create project" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "新建项目", exact: true }).click();
 
     await page.goto(`/${SEARCH_TEAM}/projects`);
     await page.getByRole("cell", { name: AGENT_CHAT, exact: true }).click();
@@ -140,22 +144,22 @@ test.describe("US-ACC-01 AC-1 from creating the workspace to working in Opik's o
 
     await project.getByRole("link", { name: "提示词库" }).click();
     await expect(page).toHaveURL(/\/prompts/);
-    await expect(page.getByRole("heading", { name: "Prompt library" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "提示词库", exact: true })).toBeVisible();
 
     expect(failures, "Opik API calls refused while 高鹏 worked").toEqual([]);
     await page.close();
   });
 
-  test("何芳 signs in and sees agent-chat but no 「Create project」; creating one directly is refused", async ({
+  test("何芳 signs in and sees agent-chat but no 「新建项目」; creating one directly is refused", async ({
     browser,
   }) => {
     const heFang = await as(browser, "he.fang");
     const page = await pageOf(heFang);
     await page.goto(`/${SEARCH_TEAM}/projects`);
 
-    await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "项目", exact: true })).toBeVisible();
     await expect(page.getByText(AGENT_CHAT, { exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Create project" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: CREATE_PROJECT })).toHaveCount(0);
     await page.close();
 
     const name = "us-acc-01-refused-project";
@@ -207,14 +211,17 @@ test.describe("US-ACC-01 AC-3 the role smoke list, person by person", () => {
 
   const createProjectThroughThePage = async (page: Page, workspace: string, name: string) => {
     await page.goto(`/${workspace}/projects`);
-    await page.getByRole("button", { name: "Create project" }).first().click();
+    await page.getByRole("button", { name: "新建项目", exact: true }).first().click();
     await page.getByPlaceholder("Project name").fill(name);
-    await page.getByRole("dialog").getByRole("button", { name: "Create project" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "新建项目", exact: true }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
   };
 
-  /** Opik's creating buttons: 「Create …」 everywhere, and the prompt library's 「Prompt」 menu. */
-  const CREATE = /^(Create|Prompt$)/;
+  /**
+   * Opik's creating buttons: 「新建…」/「创建…」 where the glossary has them, 「Create …」 where it does not (EN-06), and
+   * the prompt library's 「Prompt」 menu.
+   */
+  const CREATE = /^(新建|创建|Create|Prompt$)/;
 
   const workspaceMenu = (page: Page) => page.getByRole("navigation", { name: "工作区" });
   const projectMenu = (page: Page) => page.getByRole("navigation", { name: "项目" });
@@ -229,9 +236,9 @@ test.describe("US-ACC-01 AC-3 the role smoke list, person by person", () => {
 
     await page.goto(`/${RD}/overview`);
     await workspaceMenu(page).getByRole("link", { name: "配置" }).click();
-    for (const tab of ["Feedback definitions", "Environments", "AI Providers", "Workspace preferences"]) {
-      await page.getByRole("tab", { name: tab }).click();
-      await expect(page.getByRole("tab", { name: tab })).toHaveAttribute("aria-selected", "true");
+    for (const tab of ["反馈定义", "环境", "AI 供应商", "工作区偏好"]) {
+      await page.getByRole("tab", { name: tab, exact: true }).click();
+      await expect(page.getByRole("tab", { name: tab, exact: true })).toHaveAttribute("aria-selected", "true");
     }
 
     await workspaceMenu(page).getByRole("link", { name: "访问管理" }).click();
@@ -262,14 +269,14 @@ test.describe("US-ACC-01 AC-3 the role smoke list, person by person", () => {
       await createPrompt.click();
     }
     const promptSheet = page.getByRole("dialog");
-    await promptSheet.getByRole("textbox", { name: "Name" }).fill(SMOKE.writerPrompt);
+    await promptSheet.getByRole("textbox", { name: "名称", exact: true }).fill(SMOKE.writerPrompt);
     await promptSheet.getByRole("textbox", { name: "Type your prompt..." }).fill("请回答：{{question}}");
-    await promptSheet.getByRole("button", { name: "Create prompt" }).click();
+    await promptSheet.getByRole("button", { name: "创建提示词", exact: true }).click();
     await expect.poll(async () => count(await api.get(`/prompts?name=${SMOKE.writerPrompt}`))).toBe(1);
 
     await page.goto(projectPage(fixture.rd, "datasets"));
-    // An empty list offers the ways to create right on the page; otherwise they sit behind 「Create dataset」.
-    const createOrSdk = page.getByRole("button", { name: /^(Use SDK|Create dataset)/ }).first();
+    // An empty list offers the ways to create right on the page; otherwise they sit behind 「创建数据集」.
+    const createOrSdk = page.getByRole("button", { name: /^(Use SDK|创建数据集)/ }).first();
     await expect(createOrSdk).toBeVisible();
     if ((await createOrSdk.textContent())?.startsWith("Use SDK")) {
       await createOrSdk.click();
@@ -279,13 +286,13 @@ test.describe("US-ACC-01 AC-3 the role smoke list, person by person", () => {
     }
     // Opik's dataset sheet is not announced as a dialog: its name field and button are found on the page.
     await page.getByPlaceholder("Name your dataset...").fill(SMOKE.writerDataset);
-    await page.getByRole("button", { name: "Create dataset", exact: true }).last().click();
+    await page.getByRole("button", { name: "创建数据集", exact: true }).last().click();
     await expect.poll(async () => count(await api.get(`/datasets?name=${SMOKE.writerDataset}`))).toBe(1);
 
     await page.goto(projectPage(fixture.rd, "overview"));
     await projectMenu(page).getByRole("link", { name: "提示词调试台" }).click();
     await expect(page).toHaveURL(/\/playground/);
-    await expect(page.getByRole("heading", { name: "Playground" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "调试台", exact: true })).toBeVisible();
 
     expect(refused, "Opik refusing 王磊").toEqual([]);
     await page.close();
@@ -339,7 +346,7 @@ test.describe("US-ACC-01 AC-3 the role smoke list, person by person", () => {
 
     await page.goto(projectPage(fixture.rd, `annotation-queues/${fixture.rd.queueId}`));
     await expect(page.getByRole("button", { name: "Export queue" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Annotate" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^(开始标注|Annotate)$/ })).toHaveCount(0);
 
     expect(refused, "Opik refusing 刘洋").toEqual([]);
     await page.close();
@@ -382,7 +389,7 @@ test.describe("US-ACC-01 AC-3 the role smoke list, person by person", () => {
       .toContainEqual([HELPFULNESS, 1]);
 
     await page.goto(projectPage(fixture.cs, `annotation-queues/${fixture.cs.queueId}`));
-    const annotate = page.getByRole("link", { name: "Annotate" });
+    const annotate = page.getByRole("link", { name: "开始标注", exact: true });
     await expect(annotate).toBeVisible();
     await page.goto((await annotate.getAttribute("href"))!);
     await page.getByRole("button", { name: /^(Start|Resume) annotating$/ }).click();
@@ -393,15 +400,15 @@ test.describe("US-ACC-01 AC-3 the role smoke list, person by person", () => {
     await page.close();
   });
 
-  test("标注 · 陈静 has no 「Create project」 nor prompts, datasets or dashboards, and creating a project directly is refused", async ({
+  test("标注 · 陈静 has no 「新建项目」 nor prompts, datasets or dashboards, and creating a project directly is refused", async ({
     browser,
   }) => {
     const chenJing = await as(browser, "chen.jing");
     const page = await pageOf(chenJing);
     await page.goto(`/${CS}/projects`);
-    await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "项目", exact: true })).toBeVisible();
     await expect(page.getByText(ONLINE_ASSISTANT, { exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Create project" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: CREATE_PROJECT })).toHaveCount(0);
     await expect(workspaceMenu(page).getByRole("link", { name: "仪表盘" })).toHaveCount(0);
 
     await page.goto(projectPage(fixture.cs, "logs"));
