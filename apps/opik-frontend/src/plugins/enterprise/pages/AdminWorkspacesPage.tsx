@@ -17,7 +17,10 @@ import { useMessages } from "../i18n";
 import { adminWorkspacePath } from "../landing";
 import AdminConsolePage from "./AdminConsolePage";
 import AppointManagerDialog from "./AppointManagerDialog";
-import { ArchiveWorkspaceDialog } from "./ArchiveWorkspace";
+import {
+  ArchiveWorkspaceDialog,
+  RestoreWorkspaceButton,
+} from "./ArchiveWorkspace";
 import CreateWorkspaceDialog from "./CreateWorkspaceDialog";
 
 export const WORKSPACES_QUERY_KEY = ["enterprise", "admin-workspaces"];
@@ -60,7 +63,8 @@ const WorkspaceRow: React.FC<{
   workspace: WorkspaceSummary;
   onAppointManager: (workspace: string) => void;
   onArchive: (workspace: string) => void;
-}> = ({ workspace, onAppointManager, onArchive }) => {
+  onRestored: () => Promise<unknown>;
+}> = ({ workspace, onAppointManager, onArchive, onRestored }) => {
   const { workspaces, archiveWorkspace } = useMessages();
   return (
     <TableRow>
@@ -95,7 +99,13 @@ const WorkspaceRow: React.FC<{
         {formatDate(workspace.createdAt)}
       </TableCell>
       <TableCell className="whitespace-nowrap text-right">
-        {workspace.status === "ACTIVE" && (
+        {workspace.status === "ARCHIVED" ? (
+          <RestoreWorkspaceButton
+            workspace={workspace.name}
+            label={archiveWorkspace.restore}
+            onRestored={onRestored}
+          />
+        ) : (
           <>
             <Button
               variant="outline"
@@ -171,6 +181,7 @@ const AdminWorkspacesPage: React.FC = () => {
                 workspace={workspace}
                 onAppointManager={setAppointingIn}
                 onArchive={setArchiving}
+                onRestored={refresh}
               />
             ))}
           </TableBody>

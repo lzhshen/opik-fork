@@ -256,3 +256,77 @@ describe("US-WS-04 AC-1: archiving first says what it does", () => {
     expect(await screen.findByText("Workspace archived")).toBeInTheDocument();
   });
 });
+
+describe("US-WS-04 AC-4: an archived workspace in the list and in its detail", () => {
+  it("cs-chatbot comes last, marked 已归档, with — projects and only 恢复", async () => {
+    zhangWeiWith({ archived: [CS] });
+    await openInBrowser("/admin/workspaces");
+
+    const cs = await rowOf(CS);
+    await waitFor(() => expect(listedNames()).toEqual([RD, RISK, CS]));
+    expect(within(cs).getByText("已归档")).toBeInTheDocument();
+    expect(within(cs).getAllByRole("cell")[3]).toHaveTextContent("—");
+    expect(
+      within(cs)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["恢复"]);
+    expect(
+      within(await rowOf(RD))
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["指定管理者", "归档"]);
+    await waitFor(() =>
+      expect(
+        opikRequests.filter(({ url }) => url.includes("projects")).length,
+      ).toBe(2),
+    );
+    expect(opikRequests.map(({ workspace }) => workspace)).not.toContain(CS);
+  });
+
+  it("its detail page says when it was archived and offers only 恢复工作区", async () => {
+    zhangWeiWith({ archived: [CS] });
+    await openInBrowser(`/admin/workspaces/${CS}`);
+
+    expect(
+      await screen.findByText(
+        "该工作区已于 2026-12-02 归档。成员无法进入，服务账号 Key 已停用，数据仍然保留。",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "恢复工作区" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "归档" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("a detail page in use offers 归档 and no archived notice", async () => {
+    zhangWeiWith();
+    await openInBrowser(`/admin/workspaces/${CS}`);
+
+    expect(
+      await screen.findByRole("button", { name: "归档" }),
+    ).toBeEnabled();
+    expect(screen.queryByText(/该工作区已于/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "恢复工作区" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("says the same in English", async () => {
+    zhangWeiWith({ archived: [CS] });
+    await openInBrowser(`/admin/workspaces/${CS}`);
+    await screen.findByRole("button", { name: "恢复工作区" });
+    await switchToEnglish();
+
+    expect(
+      await screen.findByText(
+        "Archived on 2026-12-02. Members cannot enter, service account keys are disabled, and the data is kept.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Restore workspace" }),
+    ).toBeInTheDocument();
+  });
+});
