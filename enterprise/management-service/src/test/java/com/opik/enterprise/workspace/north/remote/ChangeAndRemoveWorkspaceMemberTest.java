@@ -252,6 +252,57 @@ class ChangeAndRemoveWorkspaceMemberTest {
         assertThat(events.stream(MemberRemoved.class)).isEmpty();
     }
 
+    @Test
+    void ac8NonManagersOutsidersAndAnArchivedWorkspaceAreRefusedWith403AndLiuYangKeepsHisRole() throws Exception {
+        String zhouTing = fixtures.signIn("zhou.ting", "周婷", "客服部");
+        String zhangWei = fixtures.signIn("zhang.wei", "张伟", "AI 平台部");
+        Snapshot active = snapshot();
+
+        changeRole(wangLei, RD, "liu.yang", "write").andExpect(status().isForbidden());
+        remove(wangLei, RD, "liu.yang").andExpect(status().isForbidden());
+        changeRole(liuYang, RD, "wang.lei", "read").andExpect(status().isForbidden());
+        remove(liuYang, RD, "wang.lei").andExpect(status().isForbidden());
+        changeRole(zhouTing, RD, "liu.yang", "write").andExpect(status().isForbidden());
+        remove(zhouTing, RD, "liu.yang").andExpect(status().isForbidden());
+        changeRole(liNa, "no-such-workspace", "liu.yang", "write").andExpect(status().isForbidden());
+        remove(liNa, "no-such-workspace", "liu.yang").andExpect(status().isForbidden());
+        assertThat(snapshot()).isEqualTo(active);
+
+        fixtures.setStatus(RD, "ARCHIVED");
+        Snapshot archived = snapshot();
+        changeRole(liNa, RD, "liu.yang", "write").andExpect(status().isForbidden());
+        remove(liNa, RD, "liu.yang").andExpect(status().isForbidden());
+        changeRole(zhangWei, RD, "liu.yang", "write").andExpect(status().isForbidden());
+        remove(zhangWei, RD, "liu.yang").andExpect(status().isForbidden());
+
+        assertThat(snapshot()).isEqualTo(archived);
+        assertThat(jdbc.queryForObject("SELECT role_id FROM workspace_member WHERE account = 'liu.yang'",
+                String.class)).isEqualTo("read");
+        assertThat(events.stream(MemberRoleChanged.class)).isEmpty();
+        assertThat(events.stream(MemberRemoved.class)).isEmpty();
+    }
+
+    @Test
+    void dodWithoutALiveSessionChangingOrRemovingIsRefusedWith401AndNothingChanges() throws Exception {
+        String signedOut = fixtures.signIn("li.na", "李娜", "研发 · Agent 组");
+        identity.signOut(signedOut);
+        Snapshot before = snapshot();
+
+        mockMvc.perform(put("/enterprise-api/workspaces/{name}/members/{account}/role", RD, "liu.yang")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"roleId\":\"write\"}"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(delete("/enterprise-api/workspaces/{name}/members/{account}", RD, "liu.yang"))
+                .andExpect(status().isUnauthorized());
+        changeRole("not-a-session", RD, "liu.yang", "write").andExpect(status().isUnauthorized());
+        remove("not-a-session", RD, "liu.yang").andExpect(status().isUnauthorized());
+        changeRole(signedOut, RD, "liu.yang", "write").andExpect(status().isUnauthorized());
+        remove(signedOut, RD, "liu.yang").andExpect(status().isUnauthorized());
+
+        assertThat(snapshot()).isEqualTo(before);
+        assertThat(events.stream(MemberRoleChanged.class)).isEmpty();
+        assertThat(events.stream(MemberRemoved.class)).isEmpty();
+    }
+
     ResultActions changeRole(String sessionToken, String workspace, String account, String roleId)
             throws Exception {
         String body = "{\"roleId\":" + (roleId == null ? "null" : "\"" + roleId + "\"") + "}";
