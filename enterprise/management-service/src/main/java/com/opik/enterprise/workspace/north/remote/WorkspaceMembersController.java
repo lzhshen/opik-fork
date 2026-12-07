@@ -1,5 +1,7 @@
 package com.opik.enterprise.workspace.north.remote;
 
+import com.opik.enterprise.workspace.domain.workspace.CandidateNotAdmissibleException;
+import com.opik.enterprise.workspace.domain.workspace.MemberAlreadyInWorkspaceException;
 import com.opik.enterprise.workspace.north.local.Guarded;
 import com.opik.enterprise.workspace.north.local.WorkspaceMembersAppService;
 import com.opik.enterprise.workspace.pl.MyPermissions;
@@ -8,6 +10,7 @@ import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CookieValue;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -47,12 +50,33 @@ class WorkspaceMembersController {
         return respond(members.getMyPermissions(sessionToken, workspaceName));
     }
 
+    /** Someone picked already belongs here: nobody in the batch is added. */
+    @ExceptionHandler(MemberAlreadyInWorkspaceException.class)
+    ResponseEntity<ErrorResponse> alreadyAMember() {
+        return refuse(HttpStatus.CONFLICT, "ALREADY_A_MEMBER", "Someone picked is already a member of the workspace");
+    }
+
+    /** Someone picked is a platform admin or not in the employee directory: nobody in the batch is added. */
+    @ExceptionHandler(CandidateNotAdmissibleException.class)
+    ResponseEntity<ErrorResponse> notAdmissible() {
+        return refuse(HttpStatus.BAD_REQUEST, "NOT_ADMISSIBLE",
+                "Only employees who are not platform admins can be members");
+    }
+
+    private static ResponseEntity<ErrorResponse> refuse(HttpStatus status, String code, String message) {
+        return ResponseEntity.status(status).body(new ErrorResponse(code, message));
+    }
+
     private static <T> ResponseEntity<T> respond(Guarded<T> answer) {
         return switch (answer.outcome()) {
             case ALLOWED -> ResponseEntity.ok(answer.value());
             case UNAUTHENTICATED -> ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
             case FORBIDDEN -> ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         };
+    }
+
+    /** {@code code} tells the page which message to show in the person's language. */
+    record ErrorResponse(String code, String message) {
     }
 
     /** Everyone in {@code accounts} joins with the role {@code roleId}. */

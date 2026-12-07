@@ -112,6 +112,37 @@ class AddWorkspaceMembersTest {
         });
     }
 
+    @Test
+    void ac2HeFangAndXuLiJoinTogetherAsAnnotate() throws Exception {
+        add(liNa, RD, "annotate", "he.fang", "xu.li")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.length()").value(2));
+
+        members(liNa, RD)
+                .andExpect(jsonPath("$.length()").value(5))
+                .andExpect(jsonPath("$[?(@.account == 'he.fang')].roleName").value(org.hamcrest.Matchers.contains("Annotate")))
+                .andExpect(jsonPath("$[?(@.account == 'xu.li')].roleName").value(org.hamcrest.Matchers.contains("Annotate")));
+        assertThat(events.stream(MembersAdded.class)).singleElement()
+                .satisfies(added -> assertThat(added.accounts()).containsExactly("he.fang", "xu.li"));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest(name = "AC-4: adding gao.peng together with {0} is refused with {1} {2}")
+    @org.junit.jupiter.params.provider.CsvSource({
+            "wang.lei,  409, ALREADY_A_MEMBER",
+            "zhang.wei, 400, NOT_ADMISSIBLE",
+            "ghost,     400, NOT_ADMISSIBLE"})
+    void ac4AMemberAPlatformAdminOrSomeoneOutsideTheDirectoryRefusesTheWholeBatch(String account, int status,
+            String code) throws Exception {
+        Snapshot before = snapshot();
+
+        add(liNa, RD, "write", "gao.peng", account)
+                .andExpect(status().is(status))
+                .andExpect(jsonPath("$.code").value(code));
+
+        assertThat(snapshot()).isEqualTo(before);
+        assertThat(events.stream(MembersAdded.class)).isEmpty();
+    }
+
     ResultActions add(String sessionToken, String workspace, String roleId, String... accounts) throws Exception {
         String body = "{\"roleId\":" + (roleId == null ? "null" : "\"" + roleId + "\"") + ",\"accounts\":["
                 + String.join(",", java.util.Arrays.stream(accounts).map(a -> "\"" + a + "\"").toList()) + "]}";
