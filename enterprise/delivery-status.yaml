@@ -188,20 +188,20 @@ stories:
     title: "归档与恢复工作区"
     wave: 10
     priority: P1
-    status: pending
-    pr: ""
+    status: done
+    pr: "#30"
   US-USR-02:
     title: "授予与收回平台管理员"
     wave: 10
     priority: P1
-    status: pending
-    pr: ""
+    status: done
+    pr: "#29"
   US-USR-03:
     title: "停用与恢复账号"
     wave: 10
     priority: P1
-    status: pending
-    pr: ""
+    status: done
+    pr: "#31"
   # --- Wave 11（可并行）---
   EN-06:
     title: "Opik 原有页面中文化"
