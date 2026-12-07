@@ -10,7 +10,16 @@ public sealed interface Requirement {
         return new Permissions(Set.copyOf(permissions));
     }
 
+    static Requirement unrecognized() {
+        return Unrecognized.INSTANCE;
+    }
+
     /** Every one of these names must be held. */
     record Permissions(Set<Permission> permissions) implements Requirement {
+    }
+
+    /** The request could not be recognised (a name outside the catalog, an address outside the address table). */
+    enum Unrecognized implements Requirement {
+        INSTANCE
     }
 }

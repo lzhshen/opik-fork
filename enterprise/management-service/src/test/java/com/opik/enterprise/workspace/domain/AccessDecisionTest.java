@@ -117,6 +117,14 @@ class AccessDecisionTest {
                 .outcome()).isEqualTo(Decision.Outcome.FORBIDDEN);
     }
 
+    @Test
+    void unrecognisedRequestIsRefusedEvenToManageAndPlatformAdmin() {
+        assertThat(decide(Subject.employee("li.na"), Requirement.unrecognized(), "rd-agent-platform").outcome())
+                .as("AC-9/AC-10: Manage member").isEqualTo(Decision.Outcome.FORBIDDEN);
+        assertThat(decide(Subject.platformAdmin("zhang.wei"), Requirement.unrecognized(), "rd-agent-platform")
+                .outcome()).as("AC-9/AC-10: platform admin").isEqualTo(Decision.Outcome.FORBIDDEN);
+    }
+
     private Decision decide(Subject subject, Requirement requirement, String workspace) {
         return accessDecision.decide(subject, requirement, Optional.of(WORKSPACES.get(workspace)));
     }
