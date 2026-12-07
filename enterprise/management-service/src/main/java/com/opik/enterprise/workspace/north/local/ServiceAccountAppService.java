@@ -4,6 +4,8 @@ import com.opik.enterprise.workspace.domain.Requirement;
 import com.opik.enterprise.workspace.domain.role.Permission;
 import com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccount;
 import com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccountRole;
+import com.opik.enterprise.workspace.domain.workspace.Workspace;
+import com.opik.enterprise.workspace.pl.ServiceAccountApproved;
 import com.opik.enterprise.workspace.pl.ServiceAccountItem;
 import com.opik.enterprise.workspace.pl.ServiceAccountRequested;
 import com.opik.enterprise.workspace.pl.ServiceAccountWithdrawn;
@@ -122,6 +124,33 @@ public class ServiceAccountAppService {
                     .issueKey(workspace.isUsable());
             return null;
         });
+    }
+
+    /**
+     * {@code approveApplication}: a platform admin lets an application waiting for approval take effect, still with
+     * no key; {@link ServiceAccountApproved} carries the comment (null or blank when none) and is published in the
+     * same transaction. Who may call it is decided at the entry point.
+     *
+     * @throws ServiceAccountNotFoundException when there is no such application (withdrawn meanwhile)
+     * @throws com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccountRuleViolation when it is already in
+     *         effect or its workspace is archived
+     */
+    @Transactional
+    public ServiceAccountItem approveApplication(String operatorAccount, String serviceAccountId, String comment) {
+        ServiceAccount application = serviceAccounts.findById(serviceAccountId)
+                .orElseThrow(() -> new ServiceAccountNotFoundException(serviceAccountId));
+        Workspace workspace = workspaceOf(application);
+        ServiceAccount approved = application.approve(workspace.isUsable(), comment);
+        serviceAccounts.saveStatus(approved);
+        events.publishEvent(new ServiceAccountApproved(approved.id(), approved.name(), workspace.id(),
+                workspace.name().value(), approved.role().roleName(), approved.requestedBy(), comment,
+                operatorAccount, clock.instant()));
+        return itemsOf(List.of(approved), Map.of(workspace.id(), workspace.name().value())).get(0);
+    }
+
+    private Workspace workspaceOf(ServiceAccount serviceAccount) {
+        return workspaces.findById(serviceAccount.workspaceId()).orElseThrow(
+                () -> new IllegalStateException("Service account without a workspace: " + serviceAccount.id()));
     }
 
     /** {@code listServiceAccounts} for the admin console: every workspace's, those waiting for approval first. */
