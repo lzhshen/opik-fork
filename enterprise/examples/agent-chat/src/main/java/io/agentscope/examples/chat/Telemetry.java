@@ -7,14 +7,21 @@ import io.agentscope.core.middleware.MiddlewareBase;
 import io.agentscope.core.tracing.OtelTracingMiddleware;
 import io.opentelemetry.api.common.AttributeKey;
 import io.opentelemetry.api.common.Attributes;
+import io.opentelemetry.exporter.internal.FailedExportException;
 import io.opentelemetry.exporter.otlp.http.trace.OtlpHttpSpanExporter;
 import io.opentelemetry.exporter.otlp.http.trace.OtlpHttpSpanExporterBuilder;
 import io.opentelemetry.sdk.OpenTelemetrySdk;
 import io.opentelemetry.sdk.resources.Resource;
 import io.opentelemetry.sdk.trace.SdkTracerProvider;
+import io.opentelemetry.sdk.common.CompletableResultCode;
+import io.opentelemetry.sdk.trace.data.SpanData;
 import io.opentelemetry.sdk.trace.export.BatchSpanProcessor;
+import io.opentelemetry.sdk.trace.export.SpanExporter;
 import java.time.Duration;
+import java.util.Collection;
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * 追踪导出的装配：一个应用自己持有的 OpenTelemetry SDK，经 OTLP/HTTP 把 span 发到 Opik 的接收地址，
@@ -62,7 +69,9 @@ final class Telemetry implements AutoCloseable {
                                                                         "service.name"),
                                                                 serviceName))))
                         .addSpanProcessor(
-                                BatchSpanProcessor.builder(exporter.build())
+                                BatchSpanProcessor.builder(
+                                                new RefusalLogging(
+                                                        exporter.build(), workspace, projectName))
                                         .setScheduleDelay(Duration.ofSeconds(1))
                                         .build())
                         .build();
@@ -74,6 +83,60 @@ final class Telemetry implements AutoCloseable {
 
     private static void header(OtlpHttpSpanExporterBuilder exporter, String name, String value) {
         if (value != null && !value.isBlank()) exporter.addHeader(name, value.trim());
+    }
+
+    /**
+     * 上报结果写进应用日志：被 Opik 拒绝（401/403）或失败时记一条警告，说明状态码、工作区和项目，绝不带 Key。
+     * 上报在后台批量进行，失败不影响对话。
+     */
+    private static final class RefusalLogging implements SpanExporter {
+        private static final Logger log = LoggerFactory.getLogger(Telemetry.class);
+        private final SpanExporter delegate;
+        private final String target;
+
+        RefusalLogging(SpanExporter delegate, String workspace, String projectName) {
+            this.delegate = delegate;
+            this.target = "工作区 " + workspace + "，项目 " + projectName;
+        }
+
+        @Override
+        public CompletableResultCode export(Collection<SpanData> spans) {
+            CompletableResultCode result = delegate.export(spans);
+            result.whenComplete(
+                    () -> {
+                        if (!result.isSuccess()) log.warn(describe(result.getFailureThrowable(), spans.size()));
+                    });
+            return result;
+        }
+
+        private String describe(Throwable failure, int count) {
+            // HttpExportException 在 exporter 的 internal 包里，版本由 opentelemetry-bom 锁定。
+            if (failure instanceof FailedExportException.HttpExportException http
+                    && http.failedWithResponse()) {
+                int status = http.getResponse().getStatusCode();
+                String reason =
+                        switch (status) {
+                            case 401 -> "Key 无效或已删除";
+                            case 403 -> "Key 没有向这个工作区上报的权限（只读服务账号、或 Key 不属于这个工作区）";
+                            default -> "Opik 答复错误";
+                        };
+                String verdict = status == 401 || status == 403 ? "上报被拒" : "上报失败";
+                return "Opik " + verdict + "：HTTP " + status + "，" + reason + "（" + target + "），"
+                        + count + " 个 span 未写入；对话不受影响。";
+            }
+            String cause = failure == null ? "未知原因" : failure.getClass().getSimpleName();
+            return "Opik 上报失败：" + cause + "（" + target + "），" + count + " 个 span 未写入；对话不受影响。";
+        }
+
+        @Override
+        public CompletableResultCode flush() {
+            return delegate.flush();
+        }
+
+        @Override
+        public CompletableResultCode shutdown() {
+            return delegate.shutdown();
+        }
     }
 
     boolean enabled() {
