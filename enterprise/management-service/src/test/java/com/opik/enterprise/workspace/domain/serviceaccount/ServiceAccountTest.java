@@ -113,6 +113,49 @@ class ServiceAccountTest {
         assertThat(active().lastUsedAt()).contains(Instant.parse("2026-12-06T10:00:00Z"));
     }
 
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"用途明确，只读够用"})
+    void sa02Ac3Ac5APendingApplicationIsApprovedIntoEffectWithNoKeyCommentOrNot(String comment) {
+        ServiceAccount approved = pending().approve(true, comment);
+
+        assertThat(approved.status()).isEqualTo(ServiceAccountStatus.ACTIVE);
+        assertThat(approved.id()).isEqualTo("sa-1");
+        assertThat(approved.name()).isEqualTo("rag-search-prompts");
+        assertThat(approved.role()).isEqualTo(ServiceAccountRole.READ);
+        assertThat(approved.requestedBy()).isEqualTo("li.na");
+        assertThat(approved.keyCount()).isZero();
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"请说明是线上还是调试用"})
+    void sa02Ac4Ac5APendingApplicationCanBeRejectedCommentOrNot(String comment) {
+        assertThatCode(() -> pending().reject(comment)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void sa02AnApplicationInAnArchivedWorkspaceIsNotApproved() {
+        assertThatThrownBy(() -> pending().approve(false, null))
+                .isInstanceOfSatisfying(ServiceAccountRuleViolation.class,
+                        refused -> assertThat(refused.rule()).isEqualTo(Rule.WORKSPACE_ARCHIVED));
+    }
+
+    @Test
+    void sa02AServiceAccountInEffectIsNeitherApprovedNorRejectedAgain() {
+        assertThatThrownBy(() -> active().approve(true, null))
+                .isInstanceOfSatisfying(ServiceAccountRuleViolation.class,
+                        refused -> assertThat(refused.rule()).isEqualTo(Rule.NOT_PENDING));
+        assertThatThrownBy(() -> active().reject(null))
+                .isInstanceOfSatisfying(ServiceAccountRuleViolation.class,
+                        refused -> assertThat(refused.rule()).isEqualTo(Rule.NOT_PENDING));
+    }
+
+    private static ServiceAccount pending() {
+        return ServiceAccount.apply("sa-1", "ws-rd", true, "rag-search-prompts", ServiceAccountRole.READ,
+                "搜索服务运行时从提示词库读取提示词", "li.na", NOW);
+    }
+
     private static ServiceAccount active() {
         return ServiceAccount.of("sa-2", "ws-rd", "ci-regression-eval", ServiceAccountRole.WRITE,
                 "CI 流水线跑回归评测，写入实验结果", ServiceAccountStatus.ACTIVE, "li.na", NOW,
