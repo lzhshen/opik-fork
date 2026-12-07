@@ -178,6 +178,74 @@ const openWorkspaceInBrowser = async (path: string) => {
   });
 };
 
+describe("US-AUTH-01 AC-1: opening a workspace page without a session", () => {
+  let opikRequests = 0;
+  let restoreOpik: () => void;
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    opikRequests = 0;
+    restoreOpik = fakeOpikBackend(() => {
+      opikRequests += 1;
+      return 200;
+    });
+    fakeEnterpriseApi({
+      "/enterprise-api/auth/me": { status: 401 },
+      "/enterprise-api/auth/sign-in-options": {
+        status: 200,
+        body: { builtInAdminEnabled: false },
+      },
+    });
+  });
+
+  afterEach(() => {
+    restoreOpik();
+    usePluginsStore.setState({ UserMenu: null });
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("shows the login page instead of Opik's Projects page, sends nothing to Opik and keeps the address to return to", async () => {
+    await openWorkspaceInBrowser("/rd-agent-platform/projects");
+
+    expect(
+      await screen.findByRole("heading", { name: "登录企业 Opik 平台" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Projects" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "打开用户菜单" }),
+    ).not.toBeInTheDocument();
+    expect(opikRequests).toBe(0);
+    const form = screen
+      .getByRole("button", { name: "使用企业账号登录" })
+      .closest("form")!;
+    expect(
+      form.querySelector<HTMLInputElement>('input[name="returnTo"]')?.value,
+    ).toBe("/rd-agent-platform/projects");
+  });
+
+  it('titles the login page "Sign in to your company\'s Opik" in English', async () => {
+    await openWorkspaceInBrowser("/rd-agent-platform/projects");
+    fireEvent.click(await screen.findByRole("button", { name: "English" }));
+
+    expect(
+      await screen.findByRole("heading", {
+        name: "Sign in to your company's Opik",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Projects" }),
+    ).not.toBeInTheDocument();
+    expect(opikRequests).toBe(0);
+
+    // The language choice is a browser-wide preference; put it back for the next page.
+    fireEvent.click(screen.getByRole("button", { name: "中文" }));
+  });
+});
+
 describe("US-AUTH-01 AC-6: a session that expires while working", () => {
   let opikStatus = 200;
   let restoreOpik: () => void;
