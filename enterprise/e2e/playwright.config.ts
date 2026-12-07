@@ -1,0 +1,32 @@
+import { defineConfig, devices } from "@playwright/test";
+
+/**
+ * Projects map to the stack each acceptance scenario needs:
+ * - boundary: no containers (AC-4)
+ * - enterprise: the enterprise stack from enterprise/deploy/up.sh (AC-1, AC-2)
+ * - enterprise-fail-closed: same stack, stops management-service while it runs (AC-3); runs after enterprise
+ * - open-source: the stack from `enterprise/deploy/up.sh --open-source` (AC-5)
+ * enterprise/e2e/run.sh brings each stack up and down around its projects.
+ */
+export default defineConfig({
+  testDir: "./tests",
+  fullyParallel: false,
+  workers: 1,
+  reporter: [["list"]],
+  timeout: 60_000,
+  use: {
+    ...devices["Desktop Chrome"],
+    baseURL: process.env.OPIK_BASE_URL,
+    trace: "retain-on-failure",
+  },
+  projects: [
+    { name: "boundary", testMatch: /boundary\.spec\.ts/ },
+    { name: "enterprise", testMatch: /enterprise-stack\.spec\.ts/ },
+    {
+      name: "enterprise-fail-closed",
+      testMatch: /management-service-down\.spec\.ts/,
+      dependencies: ["enterprise"],
+    },
+    { name: "open-source", testMatch: /open-source\.spec\.ts/ },
+  ],
+});
