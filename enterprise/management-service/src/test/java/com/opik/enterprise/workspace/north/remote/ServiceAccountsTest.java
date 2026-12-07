@@ -3,9 +3,12 @@ package com.opik.enterprise.workspace.north.remote;
 import static com.opik.enterprise.workspace.north.remote.AccessFixtures.CS;
 import static com.opik.enterprise.workspace.north.remote.AccessFixtures.RD;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -261,6 +264,73 @@ class ServiceAccountsTest {
 
         assertThat(snapshot()).isEqualTo(before);
         list(liNa, RD).andExpect(jsonPath("$[?(@.name == 'rag-search-prompts')].keyCount").value(0));
+    }
+
+    @Test
+    void ac7NonManagersOutsidersAndArchivedWorkspacesAreRefusedWith403AndNothingChanges() throws Exception {
+        String wangLei = fixtures.signIn("wang.lei", "王磊", "研发 · Agent 组");
+        String liuYang = fixtures.signIn("liu.yang", "刘洋", "产品部");
+        String zhouTing = fixtures.signIn("zhou.ting", "周婷", "客服部");
+        String zhangWei = fixtures.signIn("zhang.wei", "张伟", "AI 平台部");
+        Snapshot before = snapshot();
+
+        for (String refused : List.of(wangLei, liuYang, zhouTing)) {
+            expectForbidden(list(refused, RD));
+            expectForbidden(apply(refused, RD, "search-eval-ci", "Write", "搜索组流水线写入评测结果"));
+            expectForbidden(withdraw(refused, RD, ragSearchId));
+            expectForbidden(issueKey(refused, RD, ragSearchId));
+        }
+        fixtures.setStatus(RD, "ARCHIVED");
+        for (String manager : List.of(liNa, zhangWei)) {
+            expectForbidden(list(manager, RD));
+            expectForbidden(apply(manager, RD, "search-eval-ci", "Write", "搜索组流水线写入评测结果"));
+            expectForbidden(withdraw(manager, RD, ragSearchId));
+            expectForbidden(issueKey(manager, RD, ragSearchId));
+        }
+        expectForbidden(allServiceAccounts(liNa));
+        expectForbidden(allServiceAccounts(wangLei));
+
+        assertThat(snapshot()).isEqualTo(before);
+        assertThat(events.stream(ServiceAccountRequested.class)).isEmpty();
+        assertThat(events.stream(ServiceAccountWithdrawn.class)).isEmpty();
+    }
+
+    @Test
+    void ac7AManagerAndThePlatformAdminAreLetIn() throws Exception {
+        list(liNa, RD).andExpect(status().isOk());
+        String zhangWei = fixtures.signIn("zhang.wei", "张伟", "AI 平台部");
+        list(zhangWei, RD).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(3));
+        allServiceAccounts(zhangWei).andExpect(status().isOk());
+    }
+
+    @Test
+    void ac7WithoutALiveSessionEveryEndpointAnswers401AndNothingChanges() throws Exception {
+        String signedOut = fixtures.signIn("li.na", "李娜", "研发 · Agent 组");
+        identity.signOut(signedOut);
+        Snapshot before = snapshot();
+
+        expectUnauthenticated(mockMvc.perform(get("/enterprise-api/workspaces/{name}/service-accounts", RD)));
+        expectUnauthenticated(mockMvc.perform(get("/enterprise-api/service-accounts")));
+        for (String session : List.of("not-a-session", signedOut)) {
+            expectUnauthenticated(list(session, RD));
+            expectUnauthenticated(apply(session, RD, "search-eval-ci", "Write", "搜索组流水线写入评测结果"));
+            expectUnauthenticated(withdraw(session, RD, ragSearchId));
+            expectUnauthenticated(issueKey(session, RD, ragSearchId));
+            expectUnauthenticated(allServiceAccounts(session));
+        }
+
+        assertThat(snapshot()).isEqualTo(before);
+    }
+
+    private void expectForbidden(ResultActions result) throws Exception {
+        result.andExpect(status().isForbidden())
+                .andExpect(content().string(not(containsString("support-agent-prod"))))
+                .andExpect(content().string(not(containsString("rag-search-prompts"))));
+    }
+
+    private void expectUnauthenticated(ResultActions result) throws Exception {
+        result.andExpect(status().isUnauthorized())
+                .andExpect(content().string(not(containsString("support-agent-prod"))));
     }
 
     private String serviceAccount(String workspace, String name, String roleId, String purpose, String status,
