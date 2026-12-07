@@ -14,6 +14,7 @@ import com.opik.enterprise.workspace.pl.IssuedApiKey;
 import com.opik.enterprise.workspace.pl.NewServiceAccount;
 import com.opik.enterprise.workspace.pl.ServiceAccountApproved;
 import com.opik.enterprise.workspace.pl.ServiceAccountCreated;
+import com.opik.enterprise.workspace.pl.ServiceAccountDeleted;
 import com.opik.enterprise.workspace.pl.ServiceAccountItem;
 import com.opik.enterprise.workspace.pl.ServiceAccountRejected;
 import com.opik.enterprise.workspace.pl.ServiceAccountRequested;
@@ -36,9 +37,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Service accounts and their keys (US-SA-01, US-SA-03): in a workspace, listing, applying or creating, withdrawing,
- * and issuing, listing and revoking keys, only for whoever holds {@code service_account_manage} there; across
- * workspaces, the admin console's list and review.
+ * Service accounts and their keys (US-SA-01, US-SA-03, US-SA-05): in a workspace, listing, applying or creating,
+ * withdrawing, deleting, and issuing, listing and revoking keys, only for whoever holds {@code service_account_manage} there; across
+ * workspaces, the admin console's list, review and deletion.
  */
 @Service
 public class ServiceAccountAppService {
@@ -142,6 +143,32 @@ public class ServiceAccountAppService {
                     workspace.name().value(), subject.account(), clock.instant()));
             return null;
         });
+    }
+
+    /**
+     * {@code deleteServiceAccount} from access management: a service account in effect is deleted with all its keys,
+     * so none of them is good for Opik's next callback, and {@link ServiceAccountDeleted} is published in the same
+     * transaction. Nothing it wrote into Opik is touched.
+     *
+     * @throws ServiceAccountNotFoundException when the workspace has no service account with this id
+     * @throws com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccountRuleViolation while it waits for
+     *         approval (it is withdrawn instead)
+     */
+    @Transactional
+    public Guarded<Void> deleteServiceAccount(String sessionToken, String workspaceName, String serviceAccountId) {
+        return gate.inWorkspace(sessionToken, workspaceName, MANAGE_SERVICE_ACCOUNTS, (subject, workspace) -> {
+            ServiceAccount serviceAccount = serviceAccounts.findInWorkspace(workspace.id(), serviceAccountId)
+                    .orElseThrow(() -> new ServiceAccountNotFoundException(serviceAccountId));
+            delete(serviceAccount, workspace, subject.account());
+            return null;
+        });
+    }
+
+    private void delete(ServiceAccount serviceAccount, Workspace workspace, String operatorAccount) {
+        serviceAccount.delete();
+        serviceAccounts.remove(serviceAccount);
+        events.publishEvent(new ServiceAccountDeleted(serviceAccount.id(), serviceAccount.name(), workspace.id(),
+                workspace.name().value(), operatorAccount, clock.instant()));
     }
 
     /** {@code listApiKeys}: the service account's keys, oldest first, by prefix only. */

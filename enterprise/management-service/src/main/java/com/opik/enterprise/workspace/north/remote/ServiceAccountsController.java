@@ -26,7 +26,10 @@ import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Access management's service accounts and their keys (US-SA-01, US-SA-03), and the admin console's list. */
+/**
+ * Access management's service accounts and their keys (US-SA-01, US-SA-03, US-SA-05), and the admin console's list,
+ * review and deletion.
+ */
 @RestController
 class ServiceAccountsController {
 
@@ -59,6 +62,13 @@ class ServiceAccountsController {
     ResponseEntity<Void> withdraw(@PathVariable String workspaceName, @PathVariable String id,
             @CookieValue(name = "sessionToken", required = false) String sessionToken) {
         return respond(serviceAccounts.withdrawApplication(sessionToken, workspaceName, id), HttpStatus.NO_CONTENT);
+    }
+
+    /** Deletes a service account in effect; an application still waiting is withdrawn with {@code DELETE} instead. */
+    @PostMapping("/enterprise-api/workspaces/{workspaceName}/service-accounts/{id}/delete")
+    ResponseEntity<Void> delete(@PathVariable String workspaceName, @PathVariable String id,
+            @CookieValue(name = "sessionToken", required = false) String sessionToken) {
+        return respond(serviceAccounts.deleteServiceAccount(sessionToken, workspaceName, id), HttpStatus.NO_CONTENT);
     }
 
     @GetMapping("/enterprise-api/workspaces/{workspaceName}/service-accounts/{id}/keys")
