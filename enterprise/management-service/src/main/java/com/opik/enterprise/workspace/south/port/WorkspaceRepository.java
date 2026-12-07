@@ -10,6 +10,9 @@ public interface WorkspaceRepository {
 
     Optional<Workspace> findByName(String name);
 
+    /** Every workspace, archived ones after the others, each group oldest first (ties by name). */
+    List<Workspace> findAll();
+
     /** Every workspace that is not archived, oldest first (ties by name). */
     List<WorkspaceName> findUsableNames();
 

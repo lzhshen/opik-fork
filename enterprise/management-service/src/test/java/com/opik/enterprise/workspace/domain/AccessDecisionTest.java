@@ -8,6 +8,7 @@ import com.opik.enterprise.workspace.domain.workspace.Membership;
 import com.opik.enterprise.workspace.domain.workspace.Workspace;
 import com.opik.enterprise.workspace.domain.workspace.WorkspaceName;
 import com.opik.enterprise.workspace.domain.workspace.WorkspaceStatus;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -153,6 +154,6 @@ class AccessDecisionTest {
     }
 
     static Workspace workspace(String name, WorkspaceStatus status, Membership... members) {
-        return Workspace.of("id-" + name, WorkspaceName.of(name), status, List.of(members));
+        return Workspace.of("id-" + name, WorkspaceName.of(name), status, Instant.EPOCH, List.of(members));
     }
 }

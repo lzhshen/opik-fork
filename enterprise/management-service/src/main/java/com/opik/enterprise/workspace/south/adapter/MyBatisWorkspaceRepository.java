@@ -20,11 +20,12 @@ class MyBatisWorkspaceRepository implements WorkspaceRepository {
 
     @Override
     public Optional<Workspace> findByName(String name) {
-        return mapper.findByName(name).map(row -> Workspace.of(row.id(), WorkspaceName.of(row.name()),
-                WorkspaceStatus.valueOf(row.status()),
-                mapper.findMembers(row.id()).stream()
-                        .map(member -> new Membership(member.account(), member.roleId()))
-                        .toList()));
+        return mapper.findByName(name).map(this::rebuild);
+    }
+
+    @Override
+    public List<Workspace> findAll() {
+        return mapper.findAll().stream().map(this::rebuild).toList();
     }
 
     @Override
@@ -35,5 +36,13 @@ class MyBatisWorkspaceRepository implements WorkspaceRepository {
     @Override
     public List<WorkspaceName> findUsableNamesWithMember(String account) {
         return mapper.findActiveNamesWithMember(account).stream().map(WorkspaceName::of).toList();
+    }
+
+    private Workspace rebuild(WorkspaceMapper.WorkspaceRow row) {
+        return Workspace.of(row.id(), WorkspaceName.of(row.name()), WorkspaceStatus.valueOf(row.status()),
+                row.createdAt(),
+                mapper.findMembers(row.id()).stream()
+                        .map(member -> new Membership(member.account(), member.roleId()))
+                        .toList());
     }
 }

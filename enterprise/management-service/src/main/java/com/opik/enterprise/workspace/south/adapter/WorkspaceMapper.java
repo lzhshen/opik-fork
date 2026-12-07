@@ -1,5 +1,6 @@
 package com.opik.enterprise.workspace.south.adapter;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.apache.ibatis.annotations.Mapper;
@@ -9,8 +10,12 @@ import org.apache.ibatis.annotations.Select;
 @Mapper
 interface WorkspaceMapper {
 
-    @Select("SELECT id, name, status FROM workspace WHERE name = #{name}")
+    @Select("SELECT id, name, status, created_at FROM workspace WHERE name = #{name}")
     Optional<WorkspaceRow> findByName(@Param("name") String name);
+
+    @Select("SELECT id, name, status, created_at FROM workspace"
+            + " ORDER BY status = 'ARCHIVED', created_at, name")
+    List<WorkspaceRow> findAll();
 
     @Select("SELECT name FROM workspace WHERE status = 'ACTIVE' ORDER BY created_at, name")
     List<String> findActiveNames();
@@ -25,7 +30,7 @@ interface WorkspaceMapper {
     @Select("SELECT id FROM workspace_role WHERE id = #{id}")
     Optional<String> findRoleId(@Param("id") String id);
 
-    record WorkspaceRow(String id, String name, String status) {
+    record WorkspaceRow(String id, String name, String status, Instant createdAt) {
     }
 
     record MemberRow(String account, String roleId) {

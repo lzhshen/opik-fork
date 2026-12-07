@@ -1,6 +1,8 @@
 package com.opik.enterprise.workspace.north.remote;
 
 import com.opik.enterprise.shared.PlatformAdminOnly;
+import com.opik.enterprise.workspace.north.local.WorkspaceAppService;
+import com.opik.enterprise.workspace.pl.WorkspaceSummary;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -13,9 +15,15 @@ import org.springframework.web.bind.annotation.RestController;
 @PlatformAdminOnly
 class WorkspacesController {
 
+    private final WorkspaceAppService workspaces;
+
+    WorkspacesController(WorkspaceAppService workspaces) {
+        this.workspaces = workspaces;
+    }
+
     @GetMapping("/enterprise-api/workspaces")
-    List<Object> list() {
-        return List.of();
+    List<WorkspaceSummary> list() {
+        return workspaces.listWorkspaces();
     }
 
     @PostMapping("/enterprise-api/workspaces")

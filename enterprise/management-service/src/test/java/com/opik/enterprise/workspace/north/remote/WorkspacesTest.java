@@ -3,6 +3,7 @@ package com.opik.enterprise.workspace.north.remote;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.opik.enterprise.MySqlTestcontainer;
@@ -78,6 +79,38 @@ class WorkspacesTest {
     @Test
     void ac1APlatformAdminIsLetIn() throws Exception {
         mockMvc.perform(as(fixtures.signIn("zhang.wei"), get(WORKSPACES))).andExpect(status().isOk());
+    }
+
+    @Test
+    void ac2TheListShowsEveryWorkspaceWithItsManagersMembersServiceAccountsAndCreationDate() throws Exception {
+        mockMvc.perform(as(fixtures.signIn("zhang.wei"), get(WORKSPACES)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[0].name").value(AccessFixtures.RD))
+                .andExpect(jsonPath("$[0].status").value("ACTIVE"))
+                .andExpect(jsonPath("$[0].managers.length()").value(1))
+                .andExpect(jsonPath("$[0].managers[0].account").value("li.na"))
+                .andExpect(jsonPath("$[0].managers[0].name").value("李娜"))
+                .andExpect(jsonPath("$[0].memberCount").value(3))
+                .andExpect(jsonPath("$[0].serviceAccountCount").value(0))
+                .andExpect(jsonPath("$[0].createdAt").value("2026-11-03T09:00:00Z"))
+                .andExpect(jsonPath("$[1].name").value(AccessFixtures.CS))
+                .andExpect(jsonPath("$[1].managers[0].name").value("周婷"))
+                .andExpect(jsonPath("$[1].memberCount").value(3))
+                .andExpect(jsonPath("$[2].name").value(AccessFixtures.RISK))
+                .andExpect(jsonPath("$[2].managers[0].name").value("孙浩"))
+                .andExpect(jsonPath("$[2].memberCount").value(1));
+    }
+
+    @Test
+    void ac2ArchivedWorkspacesComeAfterTheOthers() throws Exception {
+        fixtures.setStatus(AccessFixtures.RD, "ARCHIVED");
+
+        mockMvc.perform(as(fixtures.signIn("zhang.wei"), get(WORKSPACES)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].name")
+                        .value(org.hamcrest.Matchers.contains(AccessFixtures.CS, AccessFixtures.RISK, AccessFixtures.RD)))
+                .andExpect(jsonPath("$[2].status").value("ARCHIVED"));
     }
 
     static MockHttpServletRequestBuilder create(String body) {

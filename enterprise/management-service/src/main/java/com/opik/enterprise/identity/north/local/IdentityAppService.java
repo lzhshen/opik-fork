@@ -5,6 +5,9 @@ import com.opik.enterprise.identity.domain.user.Session;
 import com.opik.enterprise.identity.domain.user.SessionToken;
 import com.opik.enterprise.identity.domain.user.User;
 import com.opik.enterprise.identity.domain.user.UserDisabledException;
+import com.opik.enterprise.identity.domain.user.PlatformRole;
+import com.opik.enterprise.identity.pl.EmployeeDirectoryUnavailableException;
+import com.opik.enterprise.identity.pl.LookedUpAccount;
 import com.opik.enterprise.identity.pl.SessionPrincipal;
 import com.opik.enterprise.identity.pl.SessionTicket;
 import com.opik.enterprise.identity.pl.SignInFailed;
@@ -13,6 +16,7 @@ import com.opik.enterprise.identity.pl.SignedOut;
 import com.opik.enterprise.identity.pl.VerifiedEmployee;
 import com.opik.enterprise.identity.south.port.Authentication;
 import com.opik.enterprise.identity.south.port.BuiltInAdminAuthenticator;
+import com.opik.enterprise.identity.south.port.DirectoryUnavailableException;
 import com.opik.enterprise.identity.south.port.EmployeeDirectoryPort;
 import com.opik.enterprise.identity.south.port.EmployeeProfile;
 import com.opik.enterprise.identity.south.port.IdentityProviderPort;
@@ -20,8 +24,11 @@ import com.opik.enterprise.identity.south.port.UserRepository;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.Optional;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.ApplicationEventPublisher;
@@ -159,6 +166,35 @@ public class IdentityAppService {
     /** {@code searchDirectory}: employees matching a name, account or department fragment. */
     public List<EmployeeProfile> searchDirectory(String keyword) {
         return directory.search(keyword);
+    }
+
+    /**
+     * {@code lookupEmployees}: who these accounts are, in the order asked. Someone who never signed in has no user
+     * record, only the directory's name and department; an initial platform admin counts as one before signing in.
+     *
+     * @throws EmployeeDirectoryUnavailableException when the directory cannot be reached
+     */
+    @Transactional(readOnly = true)
+    public List<LookedUpAccount> lookupEmployees(Collection<String> accounts) {
+        Map<String, EmployeeProfile> employees;
+        try {
+            employees = directory.findByAccounts(accounts).stream()
+                    .collect(Collectors.toMap(EmployeeProfile::account, Function.identity(), (a, b) -> a));
+        } catch (DirectoryUnavailableException e) {
+            throw new EmployeeDirectoryUnavailableException(e);
+        }
+        return accounts.stream().distinct().map(account -> {
+            Optional<User> user = users.findByAccount(account);
+            Optional<EmployeeProfile> employee = Optional.ofNullable(employees.get(account));
+            return new LookedUpAccount(account, employee.isPresent(), isPlatformAdmin(account, user),
+                    employee.map(EmployeeProfile::name).or(() -> user.map(User::name)).orElse(account),
+                    employee.map(EmployeeProfile::department).or(() -> user.map(User::department)).orElse(null));
+        }).toList();
+    }
+
+    private boolean isPlatformAdmin(String account, Optional<User> user) {
+        return user.map(known -> known.platformRole() == PlatformRole.PLATFORM_ADMIN)
+                .orElseGet(() -> properties.initialPlatformAdmins().contains(account));
     }
 
     private SignInResult openSession(User user, Instant now) {
