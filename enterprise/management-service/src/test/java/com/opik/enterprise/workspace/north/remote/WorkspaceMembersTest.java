@@ -96,6 +96,23 @@ class WorkspaceMembersTest {
                 .andExpect(jsonPath("$.permissions[?(@ == 'member_manage')]").exists());
     }
 
+    @Test
+    void ac2PlatformAdminIsNotListedYetMayViewTheListAsManage() throws Exception {
+        String zhangWei = fixtures.signIn("zhang.wei", "张伟", "AI 平台部");
+
+        members(liNa, RD)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.account == 'zhang.wei')]").isEmpty());
+        members(zhangWei, RD)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[?(@.account == 'zhang.wei')]").isEmpty());
+        permissions(zhangWei, RD)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.roleId").value("manage"))
+                .andExpect(jsonPath("$.permissions[?(@ == 'member_manage')]").exists());
+    }
+
     ResultActions members(String sessionToken, String workspace) throws Exception {
         return mockMvc.perform(get("/enterprise-api/workspaces/{name}/members", workspace)
                 .cookie(new Cookie("sessionToken", sessionToken)));
