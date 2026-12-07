@@ -89,6 +89,29 @@ class AssignManagerTest {
         });
     }
 
+    @Test
+    void ac2AMemberWithAnotherRoleIsChangedToManageKeepingWhenHeJoined() throws Exception {
+        Object joinedBefore = joinedAt(AccessFixtures.RD, "wang.lei");
+        String zhangWei = fixtures.signIn("zhang.wei");
+
+        mockMvc.perform(as(zhangWei, assign(AccessFixtures.RD, "wang.lei")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.managers[*].name").value(org.hamcrest.Matchers.contains("李娜", "王磊")))
+                .andExpect(jsonPath("$.memberCount").value(3));
+
+        assertThat(roleOf(AccessFixtures.RD, "wang.lei")).isEqualTo("manage");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM workspace_member m JOIN workspace w ON w.id ="
+                + " m.workspace_id WHERE w.name = ?", Integer.class, AccessFixtures.RD)).isEqualTo(3);
+        assertThat(joinedAt(AccessFixtures.RD, "wang.lei")).isEqualTo(joinedBefore);
+        mockMvc.perform(as(zhangWei, get(WORKSPACES)))
+                .andExpect(jsonPath("$[0].name").value(AccessFixtures.RD))
+                .andExpect(jsonPath("$[0].managers[*].name").value(org.hamcrest.Matchers.contains("李娜", "王磊")));
+        assertThat(events.stream(ManagerAssigned.class)).singleElement().satisfies(assigned -> {
+            assertThat(assigned.managerAccount()).isEqualTo("wang.lei");
+            assertThat(assigned.previousRoleId()).isEqualTo("write");
+        });
+    }
+
     /** {@code POST /enterprise-api/workspaces/{workspaceName}/managers} with {@code {"account": ...}}. */
     static MockHttpServletRequestBuilder assign(String workspace, String account) {
         return post(WORKSPACES + "/" + workspace + "/managers").contentType(MediaType.APPLICATION_JSON)
@@ -99,6 +122,11 @@ class AssignManagerTest {
         List<String> roles = jdbc.queryForList("SELECT m.role_id FROM workspace_member m JOIN workspace w"
                 + " ON w.id = m.workspace_id WHERE w.name = ? AND m.account = ?", String.class, workspace, account);
         return roles.isEmpty() ? null : roles.get(0);
+    }
+
+    Object joinedAt(String workspace, String account) {
+        return jdbc.queryForObject("SELECT m.joined_at FROM workspace_member m JOIN workspace w"
+                + " ON w.id = m.workspace_id WHERE w.name = ? AND m.account = ?", Object.class, workspace, account);
     }
 
     List<Map<String, Object>> memberRows() {
