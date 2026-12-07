@@ -1,8 +1,11 @@
 package com.opik.enterprise.workspace.north.remote;
 
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.everyItem;
+import static org.hamcrest.Matchers.hasItems;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -90,6 +93,38 @@ class RolesTest {
                 .andExpect(jsonPath("$.roles[?(@.id == 'write')].workspaceCount").value(contains(2)))
                 .andExpect(jsonPath("$.roles[?(@.id == 'read')].memberCount").value(contains(0)))
                 .andExpect(jsonPath("$.roles[?(@.id == 'read')].workspaceCount").value(contains(0)));
+    }
+
+    @Test
+    void ac3ThePermissionMatrixFollowsRuleOne() throws Exception {
+        mockMvc.perform(as(fixtures.signIn("zhang.wei"), get(ROLES)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.permissions", hasSize(41)))
+                .andExpect(jsonPath("$.permissions[*].name",
+                        not(hasItems("original_data_view", "annotation_queue_results_export"))))
+                .andExpect(jsonPath("$.permissions[?(@.group == 'OBSERVABILITY')]", hasSize(14)))
+                .andExpect(jsonPath("$.permissions[?(@.group == 'DEVELOPMENT')]", hasSize(8)))
+                .andExpect(jsonPath("$.permissions[?(@.group == 'EVALUATION')]", hasSize(11)))
+                .andExpect(jsonPath("$.permissions[?(@.group == 'PRODUCTION')]", hasSize(4)))
+                .andExpect(jsonPath("$.permissions[?(@.group == 'WORKSPACE_MANAGEMENT')].name").value(
+                        containsInAnyOrder("workspace_settings_configure", "ai_provider_update", "member_manage",
+                                "service_account_manage")))
+                .andExpect(jsonPath("$.permissions[?(@.own == true)].name").value(containsInAnyOrder(
+                        "playground_use", "online_evaluation_rule_view", "alert_view", "member_manage",
+                        "service_account_manage")))
+                .andExpect(jsonPath("$.permissions[?(@.managementOnly == true)]", hasSize(4)))
+                .andExpect(jsonPath("$.permissions[1].name").value("project_create"))
+                .andExpect(jsonPath("$.roles[?(@.id == 'manage')].permissions[*]", hasSize(41)))
+                .andExpect(jsonPath("$.roles[?(@.id == 'write')].permissions[*]", hasSize(37)))
+                .andExpect(jsonPath("$.roles[?(@.id == 'write')].permissions[*]",
+                        not(hasItems("member_manage"))))
+                .andExpect(jsonPath("$.roles[?(@.id == 'annotate')].permissions[*]").value(containsInAnyOrder(
+                        "project_data_view", "trace_span_thread_annotate", "annotation_queue_view",
+                        "annotation_queue_annotate")))
+                .andExpect(jsonPath("$.roles[?(@.id == 'read')].permissions[*]").value(containsInAnyOrder(
+                        "project_data_view", "dashboard_view", "generative_ui_view", "prompt_view",
+                        "optimization_run_view", "dataset_view", "experiment_view", "annotation_queue_view",
+                        "online_evaluation_rule_view", "alert_view")));
     }
 
     private static MockHttpServletRequestBuilder as(String sessionToken, MockHttpServletRequestBuilder request) {
