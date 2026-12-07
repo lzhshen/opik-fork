@@ -27,6 +27,11 @@ class MyBatisWorkspaceRepository implements WorkspaceRepository {
     }
 
     @Override
+    public Optional<Workspace> findById(String id) {
+        return mapper.findById(id).map(this::rebuild);
+    }
+
+    @Override
     public List<Workspace> findAll() {
         return mapper.findAll().stream().map(this::rebuild).toList();
     }
@@ -55,6 +60,11 @@ class MyBatisWorkspaceRepository implements WorkspaceRepository {
     @Override
     public void saveMember(String workspaceId, Membership member) {
         mapper.upsertMember(workspaceId, member.account(), member.roleId(), member.joinedAt());
+    }
+
+    @Override
+    public void removeMember(String workspaceId, String account) {
+        mapper.deleteMember(workspaceId, account);
     }
 
     @Override

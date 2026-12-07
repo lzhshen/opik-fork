@@ -5,6 +5,7 @@ import com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccount;
 import com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccountRole;
 import com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccountStatus;
 import com.opik.enterprise.workspace.south.port.ServiceAccountNameTakenException;
+import com.opik.enterprise.workspace.south.port.ServiceAccountNotFoundException;
 import com.opik.enterprise.workspace.south.port.ServiceAccountRepository;
 import java.util.List;
 import java.util.Optional;
@@ -36,6 +37,11 @@ class MyBatisServiceAccountRepository implements ServiceAccountRepository {
     }
 
     @Override
+    public Optional<ServiceAccount> findById(String id) {
+        return mapper.findById(id).map(this::rebuild);
+    }
+
+    @Override
     public boolean nameTaken(String workspaceId, String name) {
         return mapper.nameTaken(workspaceId, name);
     }
@@ -49,6 +55,13 @@ class MyBatisServiceAccountRepository implements ServiceAccountRepository {
                     serviceAccount.createdAt()));
         } catch (DuplicateKeyException e) {
             throw new ServiceAccountNameTakenException(serviceAccount.name(), e);
+        }
+    }
+
+    @Override
+    public void saveStatus(ServiceAccount serviceAccount) {
+        if (mapper.updateStatus(serviceAccount.id(), serviceAccount.status().name()) == 0) {
+            throw new ServiceAccountNotFoundException(serviceAccount.id());
         }
     }
 

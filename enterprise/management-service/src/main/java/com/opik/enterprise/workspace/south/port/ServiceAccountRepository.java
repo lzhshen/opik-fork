@@ -16,6 +16,9 @@ public interface ServiceAccountRepository {
     /** The workspace's service account with this id; empty when it has none such. */
     Optional<ServiceAccount> findInWorkspace(String workspaceId, String id);
 
+    /** The service account with this id, in whichever workspace; empty when there is none such. */
+    Optional<ServiceAccount> findById(String id);
+
     /** Whether a service account of this workspace already has this name. */
     boolean nameTaken(String workspaceId, String name);
 
@@ -25,6 +28,13 @@ public interface ServiceAccountRepository {
      * @throws ServiceAccountNameTakenException when another one in the workspace got the name first (the unique index)
      */
     void add(ServiceAccount serviceAccount);
+
+    /**
+     * Stores the new status of a service account already kept.
+     *
+     * @throws ServiceAccountNotFoundException when it is no longer kept (withdrawn meanwhile)
+     */
+    void saveStatus(ServiceAccount serviceAccount);
 
     /** Forgets a service account and its keys (a withdrawn or rejected application is not kept). */
     void remove(ServiceAccount serviceAccount);

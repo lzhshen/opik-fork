@@ -178,6 +178,146 @@ class WorkspaceTest {
         assertThat(archived.managers()).containsExactly("li.na");
     }
 
+    @org.junit.jupiter.params.ParameterizedTest(name = "US-MEM-03 AC-1/AC-2: liu.yang changed from read to {0}")
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"annotate", "write"})
+    void usMem03Ac1Ac2AManagerChangesAMembersRoleAndTheyKeepWhenTheyJoined(String newRole) {
+        Workspace rd = rdAgentPlatform(WorkspaceStatus.ACTIVE);
+
+        Membership changed = rd.changeMemberRole("li.na", false, "liu.yang", newRole);
+
+        assertThat(changed).isEqualTo(new Membership("liu.yang", newRole, Instant.parse("2026-11-12T14:00:00Z")));
+        assertThat(rd.roleOf("liu.yang")).contains(newRole);
+        assertThat(rd.roleOf("wang.lei")).contains("write");
+        assertThat(rd.members()).hasSize(3);
+    }
+
+    @Test
+    void usMem03Ac3AManagerCannotChangeTheirOwnRole() {
+        Workspace rd = withTwoManagers();
+        List<Membership> before = rd.members();
+
+        assertThatThrownBy(() -> rd.changeMemberRole("li.na", false, "li.na", "write"))
+                .isInstanceOf(CannotModifySelfException.class);
+        assertThat(rd.members()).isEqualTo(before);
+    }
+
+    @Test
+    void usMem03Ac7AWorkspaceManagerCannotDemoteTheLastManager() {
+        // Whoever else may manage members here (the gate already let them in) is not a platform admin.
+        Workspace rd = rdAgentPlatform(WorkspaceStatus.ACTIVE);
+        List<Membership> before = rd.members();
+
+        assertThatThrownBy(() -> rd.changeMemberRole("wang.lei", false, "li.na", "write"))
+                .isInstanceOf(LastManagerException.class);
+        assertThat(rd.members()).isEqualTo(before);
+        assertThat(rd.managers()).containsExactly("li.na");
+    }
+
+    @Test
+    void usMem03Ac7WithTwoManagersOneMayDemoteTheOther() {
+        Workspace rd = withTwoManagers();
+
+        rd.changeMemberRole("li.na", false, "wang.lei", "read");
+
+        assertThat(rd.managers()).containsExactly("li.na");
+    }
+
+    @Test
+    void usMem03Ac7APlatformAdminMayDemoteTheLastManager() {
+        Workspace rd = rdAgentPlatform(WorkspaceStatus.ACTIVE);
+
+        rd.changeMemberRole("zhang.wei", true, "li.na", "write");
+
+        assertThat(rd.managers()).isEmpty();
+        assertThat(rd.roleOf("li.na")).contains("write");
+    }
+
+    @Test
+    void usMem03ChangingTheRoleOfSomeoneWhoIsNotAMemberIsRefused() {
+        Workspace rd = rdAgentPlatform(WorkspaceStatus.ACTIVE);
+
+        assertThatThrownBy(() -> rd.changeMemberRole("li.na", false, "gao.peng", "write"))
+                .isInstanceOf(MemberNotFoundException.class);
+        assertThat(rd.roleOf("gao.peng")).isEmpty();
+    }
+
+    @Test
+    void usMem03NoRoleChangesInAnArchivedWorkspace() {
+        Workspace rd = rdAgentPlatform(WorkspaceStatus.ARCHIVED);
+
+        assertThatThrownBy(() -> rd.changeMemberRole("zhang.wei", true, "liu.yang", "write"))
+                .isInstanceOf(WorkspaceArchivedException.class);
+        assertThat(rd.roleOf("liu.yang")).contains("read");
+    }
+
+    @Test
+    void usMem03Ac4ARemovedMemberNoLongerBelongsAndOthersAreUntouched() {
+        Workspace rd = rdAgentPlatform(WorkspaceStatus.ACTIVE);
+
+        rd.removeMember("li.na", false, "liu.yang");
+
+        assertThat(rd.roleOf("liu.yang")).isEmpty();
+        assertThat(rd.members()).extracting(Membership::account).containsExactly("li.na", "wang.lei");
+    }
+
+    @Test
+    void usMem03Ac6AManagerCannotRemoveThemselves() {
+        Workspace rd = withTwoManagers();
+        List<Membership> before = rd.members();
+
+        assertThatThrownBy(() -> rd.removeMember("li.na", false, "li.na"))
+                .isInstanceOf(CannotModifySelfException.class);
+        assertThat(rd.members()).isEqualTo(before);
+    }
+
+    @Test
+    void usMem03Ac7AWorkspaceManagerCannotRemoveTheLastManager() {
+        Workspace rd = rdAgentPlatform(WorkspaceStatus.ACTIVE);
+        List<Membership> before = rd.members();
+
+        assertThatThrownBy(() -> rd.removeMember("wang.lei", false, "li.na"))
+                .isInstanceOf(LastManagerException.class);
+        assertThat(rd.members()).isEqualTo(before);
+    }
+
+    @Test
+    void usMem03Ac7WithTwoManagersOneMayRemoveTheOther() {
+        Workspace rd = withTwoManagers();
+
+        rd.removeMember("li.na", false, "wang.lei");
+
+        assertThat(rd.managers()).containsExactly("li.na");
+        assertThat(rd.roleOf("wang.lei")).isEmpty();
+    }
+
+    @Test
+    void usMem03Ac7APlatformAdminMayRemoveTheLastManager() {
+        Workspace rd = rdAgentPlatform(WorkspaceStatus.ACTIVE);
+
+        rd.removeMember("zhang.wei", true, "li.na");
+
+        assertThat(rd.managers()).isEmpty();
+        assertThat(rd.members()).hasSize(2);
+    }
+
+    @Test
+    void usMem03RemovingSomeoneWhoIsNotAMemberOrFromAnArchivedWorkspaceIsRefused() {
+        Workspace active = rdAgentPlatform(WorkspaceStatus.ACTIVE);
+        Workspace archived = rdAgentPlatform(WorkspaceStatus.ARCHIVED);
+
+        assertThatThrownBy(() -> active.removeMember("li.na", false, "gao.peng"))
+                .isInstanceOf(MemberNotFoundException.class);
+        assertThatThrownBy(() -> archived.removeMember("zhang.wei", true, "liu.yang"))
+                .isInstanceOf(WorkspaceArchivedException.class);
+        assertThat(active.members()).hasSize(3);
+        assertThat(archived.members()).hasSize(3);
+    }
+
+    /** rd-agent-platform with 王磊 appointed a second manager. */
+    private static Workspace withTwoManagers() {
+        return rdAgentPlatform(WorkspaceStatus.ACTIVE).assignManager(new Candidate("wang.lei", true, false), NOW);
+    }
+
     /** rd-agent-platform as fixtures.md has it: 李娜 Manage, 王磊 Write, 刘洋 Read. */
     private static Workspace agentPlatform() {
         return Workspace.of("id-1", WorkspaceName.of("rd-agent-platform"), WorkspaceStatus.ACTIVE, JOINED, List.of(

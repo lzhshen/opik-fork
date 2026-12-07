@@ -14,6 +14,8 @@ import {
 import { formatRoleLabel, useLocale, useMessages } from "../i18n";
 import { usePrincipal } from "../principal";
 import AddMembersDialog from "./AddMembersDialog";
+import MemberRoleSelect from "./MemberRoleSelect";
+import RemoveMemberDialog from "./RemoveMemberDialog";
 import ServiceAccountsTab from "./ServiceAccountsTab";
 
 type Tab = "members" | "serviceAccounts";
@@ -30,8 +32,8 @@ const matches = (member: WorkspaceMember, roleLabel: string, query: string) =>
 
 /**
  * Access management (US-MEM-01, US-MEM-02, US-SA-01): who can reach this workspace's data and with which role, and the
- * service accounts applications use. Platform admins are not listed. Adding members opens a dialog; changing roles and
- * removing arrive with US-MEM-03.
+ * service accounts applications use. Platform admins are not listed. Adding members opens a dialog; each row's role
+ * can be changed in place and the member removed after confirming (US-MEM-03), except on the person's own row.
  */
 const AccessManagementPage: React.FC = () => {
   const workspaceName = useActiveWorkspaceName();
@@ -40,11 +42,13 @@ const AccessManagementPage: React.FC = () => {
   const {
     access,
     addMembers,
+    memberChanges,
     serviceAccounts: serviceAccountMessages,
   } = useMessages();
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<Tab>("members");
   const [adding, setAdding] = useState(false);
+  const [removing, setRemoving] = useState<WorkspaceMember | null>(null);
   const membersQueryKey = ["enterprise", "members", workspaceName] as const;
 
   const { data: members, isPending } = useQuery({
@@ -166,40 +170,75 @@ const AccessManagementPage: React.FC = () => {
                     <th className="px-4 py-2 font-medium">
                       {access.columnRole}
                     </th>
+                    <th className="px-4 py-2" />
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map(({ member, roleLabel }) => (
-                    <tr key={member.account} className="border-b last:border-0">
-                      <td className="px-4 py-2">
-                        <div className="flex items-center gap-2">
-                          <span className="font-medium">
-                            {member.name ?? member.account}
-                          </span>
-                          {member.account === principal?.account && (
-                            <Tag variant="primary">{access.you}</Tag>
-                          )}
-                          {member.neverSignedIn && (
-                            <Tag variant="yellow">{access.neverSignedIn}</Tag>
-                          )}
-                        </div>
-                        <div className="comet-body-xs text-muted-slate">
-                          {member.account}
-                        </div>
-                      </td>
-                      <td className="px-4 py-2 text-muted-slate">
-                        {member.department ?? "—"}
-                      </td>
-                      <td className="px-4 py-2 text-muted-slate">
-                        {formatDate(member.joinedAt)}
-                      </td>
-                      <td className="px-4 py-2">{roleLabel}</td>
-                    </tr>
-                  ))}
+                  {rows.map(({ member }) => {
+                    const self = member.account === principal?.account;
+                    const name = member.name ?? member.account;
+                    return (
+                      <tr
+                        key={member.account}
+                        className="border-b last:border-0"
+                      >
+                        <td className="px-4 py-2">
+                          <div className="flex items-center gap-2">
+                            <span className="font-medium">
+                              {member.name ?? member.account}
+                            </span>
+                            {member.account === principal?.account && (
+                              <Tag variant="primary">{access.you}</Tag>
+                            )}
+                            {member.neverSignedIn && (
+                              <Tag variant="yellow">{access.neverSignedIn}</Tag>
+                            )}
+                          </div>
+                          <div className="comet-body-xs text-muted-slate">
+                            {member.account}
+                          </div>
+                        </td>
+                        <td className="px-4 py-2 text-muted-slate">
+                          {member.department ?? "—"}
+                        </td>
+                        <td className="px-4 py-2 text-muted-slate">
+                          {formatDate(member.joinedAt)}
+                        </td>
+                        <td className="px-4 py-2">
+                          <MemberRoleSelect
+                            workspaceName={workspaceName}
+                            member={member}
+                            self={self}
+                            membersQueryKey={membersQueryKey}
+                          />
+                        </td>
+                        <td className="px-4 py-2 text-right">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            aria-label={memberChanges.removeOf.replace(
+                              "{name}",
+                              name,
+                            )}
+                            title={
+                              self
+                                ? memberChanges.cannotRemoveYourself
+                                : undefined
+                            }
+                            disabled={self}
+                            onClick={() => setRemoving(member)}
+                          >
+                            {memberChanges.remove}
+                          </Button>
+                        </td>
+                      </tr>
+                    );
+                  })}
                   {!isPending && rows.length === 0 && (
                     <tr>
                       <td
-                        colSpan={4}
+                        colSpan={5}
                         className="px-4 py-6 text-center text-muted-slate"
                       >
                         {access.noMembers}
@@ -208,6 +247,12 @@ const AccessManagementPage: React.FC = () => {
                   )}
                 </tbody>
               </table>
+              <RemoveMemberDialog
+                workspaceName={workspaceName}
+                member={removing}
+                onClose={() => setRemoving(null)}
+                membersQueryKey={membersQueryKey}
+              />
               {members && (
                 <AddMembersDialog
                   open={adding}
