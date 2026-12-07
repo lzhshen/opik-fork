@@ -3,6 +3,7 @@ package com.opik.enterprise.identity.south.adapter;
 import com.opik.enterprise.identity.south.port.DirectoryUnavailableException;
 import com.opik.enterprise.identity.south.port.EmployeeDirectoryPort;
 import com.opik.enterprise.identity.south.port.EmployeeProfile;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -31,6 +32,14 @@ public class StubEmployeeDirectoryAdapter implements EmployeeDirectoryPort {
                 .filter(employee -> contains(employee.name(), needle) || contains(employee.account(), needle)
                         || contains(employee.department(), needle))
                 .toList();
+    }
+
+    @Override
+    public List<EmployeeProfile> findByAccounts(Collection<String> accounts) {
+        if (unavailable) {
+            throw new DirectoryUnavailableException("The stub employee directory is arranged to be unavailable", null);
+        }
+        return accounts.stream().map(employees::get).filter(java.util.Objects::nonNull).toList();
     }
 
     @Override
