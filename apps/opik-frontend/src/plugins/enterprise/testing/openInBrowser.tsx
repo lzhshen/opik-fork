@@ -19,11 +19,15 @@ import { PermissionsProvider } from "@/contexts/PermissionsContext";
 import useAppStore from "@/store/AppStore";
 import usePluginsStore from "@/store/PluginsStore";
 import { DEFAULT_PERMISSIONS } from "@/types/permissions";
+import { Toaster } from "@/ui/toaster";
 import { TooltipProvider } from "@/ui/tooltip";
 import TopBar from "@/v2/layout/TopBar/TopBar";
-import WorkspaceSidebarContent from "@/v2/layout/SideBar/WorkspaceSidebarContent";
+import SideBar from "@/v2/layout/SideBar/SideBar";
 import HomePage from "@/v2/pages/HomePage/HomePage";
+import ProjectHomePage from "@/v2/pages/ProjectHomePage/ProjectHomePage";
+import ProjectPage from "@/v2/pages/ProjectPage/ProjectPage";
 import ProjectsPage from "@/v2/pages/ProjectsPage/ProjectsPage";
+import PromptsPage from "@/v2/pages/PromptsPage/PromptsPage";
 import manifest from "../manifest";
 import SidebarWorkspaceSelector from "../SidebarWorkspaceSelector";
 import UserMenu from "../UserMenu";
@@ -33,23 +37,35 @@ export type OpikRequest = { url: string; workspace: string | undefined };
 
 /**
  * Opik's backend at its HTTP transport: every request through Opik's axios instance is recorded with the workspace
- * it was sent for and answered with `answer()` (an empty page for 200). Returns the restore function.
+ * it was sent for and answered with `answer()`: for 200, what `bodyForOrTotals(url)` gives (when a function) or an
+ * empty page whose `total` is `bodyForOrTotals[workspace]` when given (e.g. a workspace's number of projects).
+ * Returns the restore function.
  */
 export const fakeOpikBackend = (
   requests: OpikRequest[],
   answer: () => number = () => 200,
+  bodyForOrTotals: ((url: string) => unknown) | Record<string, number> = {},
 ) => {
   const original = api.defaults.adapter;
   const adapter: AxiosAdapter = async (config: InternalAxiosRequestConfig) => {
-    requests.push({
-      url: String(config.url),
-      workspace: config.headers?.["Comet-Workspace"] as string | undefined,
-    });
+    const workspace = config.headers?.["Comet-Workspace"] as string | undefined;
+    requests.push({ url: String(config.url), workspace });
     const status = answer();
+    const emptyPage = {
+      content: [],
+      total:
+        typeof bodyForOrTotals === "function"
+          ? 0
+          : (workspace && bodyForOrTotals[workspace]) || 0,
+      page: 1,
+      size: 10,
+    };
     const response = {
       data:
         status === 200
-          ? { content: [], total: 0, page: 1, size: 10 }
+          ? typeof bodyForOrTotals === "function"
+            ? (bodyForOrTotals(String(config.url)) ?? emptyPage)
+            : emptyPage
           : { code: status, message: "Not authenticated" },
       status,
       statusText: String(status),
@@ -74,13 +90,18 @@ export const fakeOpikBackend = (
 };
 
 /**
- * Opens `path` in the browser the way Opik's router does: the enterprise WorkspacePreloader around Opik's real top
- * bar, workspace sidebar and pages under the workspace guard, Opik's Projects page plus every route the plugin
- * manifest registers.
+ * Opens `path` in the browser the way Opik's router does: the enterprise WorkspacePreloader around Opik's real side
+ * bar (with the plugin's sidebar section and workspace switcher, as the host collects them), top bar and pages under
+ * the workspace guard, Opik's Projects page and project routes plus every route the plugin manifest registers, and
+ * Opik's toaster beside the router as in `v2/App.tsx`.
  */
 export const openInBrowser = async (path: string) => {
   window.history.replaceState(null, "", path);
-  usePluginsStore.setState({ UserMenu, SidebarWorkspaceSelector });
+  usePluginsStore.setState({
+    UserMenu,
+    SidebarWorkspaceSelector,
+    sidebarSections: manifest.sidebar ? [manifest.sidebar] : [],
+  });
 
   const rootRoute = createRootRoute();
   const workspaceGuard = createRoute({
@@ -88,10 +109,8 @@ export const openInBrowser = async (path: string) => {
     getParentRoute: () => rootRoute,
     component: () => (
       <WorkspacePreloader>
+        <SideBar expanded canToggle={false} onToggle={() => {}} />
         <TopBar />
-        <nav aria-label="sidebar">
-          <WorkspaceSidebarContent expanded />
-        </nav>
         <Outlet />
       </WorkspacePreloader>
     ),
@@ -113,17 +132,42 @@ export const openInBrowser = async (path: string) => {
     path: "/$workspaceName/home",
     component: HomePage,
   });
+  // Opik's projects section as in `v2/router.tsx`: the list, and a project's pages under `$projectId` so the side
+  // bar knows it is inside a project.
   const projectsRoute = createRoute({
     getParentRoute: () => workspaceGuard,
     path: "/$workspaceName/projects",
+  });
+  const projectsListRoute = createRoute({
+    getParentRoute: () => projectsRoute,
+    path: "/",
     component: ProjectsPage,
+  });
+  const projectRoute = createRoute({
+    getParentRoute: () => projectsRoute,
+    path: "/$projectId",
+    component: ProjectPage,
+    staticData: { param: "projectId" },
+  });
+  const projectHomeRoute = createRoute({
+    getParentRoute: () => projectRoute,
+    path: "/home",
+    component: ProjectHomePage,
+  });
+  const promptsRoute = createRoute({
+    getParentRoute: () => projectRoute,
+    path: "/prompts",
+    component: PromptsPage,
   });
   const router = createRouter({
     routeTree: rootRoute.addChildren([
       workspaceGuard.addChildren([
         baseRoute,
         homeRoute,
-        projectsRoute,
+        projectsRoute.addChildren([
+          projectsListRoute,
+          projectRoute.addChildren([projectHomeRoute, promptsRoute]),
+        ]),
         ...(manifest.routes?.({ workspaceGuard }) ?? []),
       ]),
     ]),
@@ -143,6 +187,7 @@ export const openInBrowser = async (path: string) => {
               <RouterProvider router={router} />
             </PermissionsProvider>
           </TooltipProvider>
+          <Toaster />
         </QueryParamProvider>
       </QueryClientProvider>,
     );

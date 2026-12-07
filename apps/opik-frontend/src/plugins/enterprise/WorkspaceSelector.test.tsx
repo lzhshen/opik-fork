@@ -37,7 +37,11 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   restoreOpik();
-  usePluginsStore.setState({ UserMenu: null, SidebarWorkspaceSelector: null });
+  usePluginsStore.setState({
+    UserMenu: null,
+    SidebarWorkspaceSelector: null,
+    sidebarSections: [],
+  });
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   window.history.replaceState(null, "", "/");
@@ -53,13 +57,14 @@ const liNaSignedIn = () =>
     ),
   });
 
-const sidebar = () =>
-  within(screen.getByRole("navigation", { name: "sidebar" }));
+const sidebar = async () => within(await screen.findByRole("complementary"));
 
 /** Clicks the workspace name at the top left and returns the opened switcher. */
 const openSwitcher = async () => {
   fireEvent.keyDown(
-    await sidebar().findByRole("button", {
+    await (
+      await sidebar()
+    ).findByRole("button", {
       name: /切换工作区|switch workspace/i,
     }),
     { key: "Enter" },
@@ -80,8 +85,10 @@ describe("US-NAV-03 AC-1: only the workspaces one has joined are listed", () => 
   });
 });
 
-const workspaceButton = () =>
-  sidebar().findByRole("button", { name: /切换工作区|switch workspace/i });
+const workspaceButton = async () =>
+  (await sidebar()).findByRole("button", {
+    name: /切换工作区|switch workspace/i,
+  });
 
 const landsOn = async (pathname: string) =>
   waitFor(() => expect(window.location.pathname).toBe(pathname));

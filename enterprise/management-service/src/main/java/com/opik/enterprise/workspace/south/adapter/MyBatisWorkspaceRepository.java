@@ -5,9 +5,11 @@ import com.opik.enterprise.workspace.domain.workspace.Workspace;
 import com.opik.enterprise.workspace.domain.workspace.WorkspaceName;
 import com.opik.enterprise.workspace.domain.workspace.WorkspaceStatus;
 import com.opik.enterprise.workspace.south.port.UsableWorkspace;
+import com.opik.enterprise.workspace.south.port.WorkspaceNameTakenException;
 import com.opik.enterprise.workspace.south.port.WorkspaceRepository;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -21,11 +23,23 @@ class MyBatisWorkspaceRepository implements WorkspaceRepository {
 
     @Override
     public Optional<Workspace> findByName(String name) {
-        return mapper.findByName(name).map(row -> Workspace.of(row.id(), WorkspaceName.of(row.name()),
-                WorkspaceStatus.valueOf(row.status()),
-                mapper.findMembers(row.id()).stream()
-                        .map(member -> new Membership(member.account(), member.roleId()))
-                        .toList()));
+        return mapper.findByName(name).map(this::rebuild);
+    }
+
+    @Override
+    public List<Workspace> findAll() {
+        return mapper.findAll().stream().map(this::rebuild).toList();
+    }
+
+    @Override
+    public void add(Workspace workspace) {
+        try {
+            mapper.insertWorkspace(new WorkspaceMapper.WorkspaceRow(workspace.id(), workspace.name().value(),
+                    workspace.status().name(), workspace.createdAt()));
+        } catch (DuplicateKeyException e) {
+            throw new WorkspaceNameTakenException(workspace.name().value(), e);
+        }
+        workspace.members().forEach(member -> mapper.insertMember(workspace.id(), member.account(), member.roleId()));
     }
 
     @Override
@@ -38,5 +52,13 @@ class MyBatisWorkspaceRepository implements WorkspaceRepository {
         return mapper.findActiveWithRoleOf(account).stream()
                 .map(row -> new UsableWorkspace(WorkspaceName.of(row.name()), row.roleName()))
                 .toList();
+    }
+
+    private Workspace rebuild(WorkspaceMapper.WorkspaceRow row) {
+        return Workspace.of(row.id(), WorkspaceName.of(row.name()), WorkspaceStatus.valueOf(row.status()),
+                row.createdAt(),
+                mapper.findMembers(row.id()).stream()
+                        .map(member -> new Membership(member.account(), member.roleId()))
+                        .toList());
     }
 }

@@ -25,6 +25,9 @@ public final class AccessDecision {
         if (requirement instanceof Requirement.Unrecognized) {
             return Decision.forbidden("Unrecognised request");
         }
+        if (requirement instanceof Requirement.PlatformAdmin) {
+            return subject.countsAsManager() ? Decision.allowed() : Decision.forbidden("Platform admins only");
+        }
         Optional<PermissionSet> granted = workspace.flatMap(target -> permissionsOf(subject, target));
         if (granted.isEmpty()) {
             return Decision.forbidden("No access to this workspace");
@@ -39,19 +42,24 @@ public final class AccessDecision {
     }
 
     /**
-     * What this subject may do in this workspace; empty when they have no access to it at all. A platform admin
-     * borrows Manage's permissions in every unarchived workspace without being a member; an archived workspace is
-     * closed to everyone.
+     * What this subject may do in this workspace; empty when they have no access to it at all.
      */
     public Optional<PermissionSet> permissionsOf(Subject subject, Workspace workspace) {
-        if (!workspace.isUsable()) {
+        return roleOf(subject, workspace).map(Role::permissions);
+    }
+
+    /**
+     * The role this subject acts with in this workspace; empty when they have no access to it at all. A platform
+     * admin borrows Manage in every unarchived workspace without being a member; an archived workspace is closed to
+     * everyone.
+     */
+    public Optional<Role> roleOf(Subject subject, Workspace workspace) {
+        if (!subject.isAuthenticated() || !workspace.isUsable()) {
             return Optional.empty();
         }
         if (subject.countsAsManager()) {
-            return roles.findById(Role.MANAGE_ID).map(Role::permissions);
+            return roles.findById(Role.MANAGE_ID);
         }
-        return workspace.roleOf(subject.account())
-                .flatMap(roles::findById)
-                .map(Role::permissions);
+        return workspace.roleOf(subject.account()).flatMap(roles::findById);
     }
 }

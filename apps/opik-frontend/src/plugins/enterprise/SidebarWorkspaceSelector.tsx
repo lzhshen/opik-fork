@@ -13,8 +13,10 @@ import {
   DropdownMenuTrigger,
 } from "@/ui/dropdown-menu";
 import { Input } from "@/ui/input";
-import { formatRoleLabel, useLocale, useMessages } from "./i18n";
+import { useLocale, useMessages } from "./i18n";
 import { useMyWorkspaces } from "./myWorkspaces";
+import { roleBadge } from "./navigation";
+import { useWorkspaceAccess } from "./navigation/WorkspaceAccessGate";
 import { usePrincipal } from "./principal";
 import {
   SectionId,
@@ -60,8 +62,10 @@ const SidebarWorkspaceSelector: React.FC<SidebarWorkspaceSelectorProps> = ({
   const { workspaceSelector: text } = useMessages();
   const { locale } = useLocale();
   const activeWorkspace = useActiveWorkspaceName();
-  const account = usePrincipal()?.account ?? "";
+  const principal = usePrincipal();
+  const account = principal?.account ?? "";
   const { workspaces, refresh } = useMyWorkspaces();
+  const { role: accessRole } = useWorkspaceAccess();
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
   const [pinned, setPinned] = useState<string[]>(() => readPinned(account));
@@ -80,7 +84,13 @@ const SidebarWorkspaceSelector: React.FC<SidebarWorkspaceSelectorProps> = ({
     search,
   });
 
-  const role = workspaces.find(({ name }) => name === activeWorkspace)?.role;
+  const role =
+    workspaces.find(({ name }) => name === activeWorkspace)?.role || accessRole;
+  const isPlatformAdmin = principal?.platformRole === "PLATFORM_ADMIN";
+  const badge =
+    role || isPlatformAdmin
+      ? roleBadge(role, isPlatformAdmin, locale)
+      : text.workspace;
   const switchTo = (workspaceName: string) =>
     navigate({ to: "/$workspaceName/overview", params: { workspaceName } });
   const pin = (name: string) => {
@@ -103,6 +113,7 @@ const SidebarWorkspaceSelector: React.FC<SidebarWorkspaceSelectorProps> = ({
         <button
           type="button"
           aria-label={text.switch}
+          title={badge}
           className="flex w-full items-center gap-1.5 rounded-md px-1 py-0.5 hover:bg-primary-foreground"
         >
           <Thumb name={activeWorkspace} className="size-8" />
@@ -110,9 +121,7 @@ const SidebarWorkspaceSelector: React.FC<SidebarWorkspaceSelectorProps> = ({
             <>
               <span className="flex min-w-0 flex-1 flex-col items-stretch text-left">
                 <span className="comet-body-xs-accented text-light-slate">
-                  {role
-                    ? `${text.workspace} · ${formatRoleLabel(role, locale)}`
-                    : text.workspace}
+                  {badge}
                 </span>
                 <span className="comet-body-s-accented truncate text-foreground">
                   {activeWorkspace}
