@@ -1,7 +1,9 @@
 import { createRoute } from "@tanstack/react-router";
 
 import { definePlugin } from "@/lib/plugins";
+import WorkspaceSidebar, { isWorkspaceMenuPage } from "./access/WorkspaceSidebar";
 import LoginPage from "./login/LoginPage";
+import AccessManagementPage from "./pages/AccessManagementPage";
 import AdminWorkspacesPage from "./pages/AdminWorkspacesPage";
 import NoWorkspacePage from "./pages/NoWorkspacePage";
 import WorkspaceOverviewPage from "./pages/WorkspaceOverviewPage";
@@ -10,6 +12,11 @@ import WorkspaceOverviewPage from "./pages/WorkspaceOverviewPage";
 export default definePlugin({
   name: "enterprise",
   routes: ({ workspaceGuard }) => [
+    createRoute({
+      path: "/$workspaceName/access",
+      getParentRoute: () => workspaceGuard,
+      component: AccessManagementPage,
+    }),
     createRoute({
       path: "/$workspaceName/overview",
       getParentRoute: () => workspaceGuard,
@@ -31,4 +38,8 @@ export default definePlugin({
       component: NoWorkspacePage,
     }),
   ],
+  sidebar: {
+    matches: isWorkspaceMenuPage,
+    Content: WorkspaceSidebar,
+  },
 });

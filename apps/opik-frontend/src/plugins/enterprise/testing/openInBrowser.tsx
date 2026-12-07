@@ -16,10 +16,12 @@ import { WindowHistoryAdapter } from "use-query-params/adapters/window";
 
 import api from "@/api/api";
 import { PermissionsProvider } from "@/contexts/PermissionsContext";
+import { FeatureTogglesProvider } from "@/contexts/feature-toggles-provider";
 import useAppStore from "@/store/AppStore";
 import usePluginsStore from "@/store/PluginsStore";
 import { DEFAULT_PERMISSIONS } from "@/types/permissions";
 import { TooltipProvider } from "@/ui/tooltip";
+import SideBar from "@/v2/layout/SideBar/SideBar";
 import TopBar from "@/v2/layout/TopBar/TopBar";
 import HomePage from "@/v2/pages/HomePage/HomePage";
 import ProjectsPage from "@/v2/pages/ProjectsPage/ProjectsPage";
@@ -72,12 +74,16 @@ export const fakeOpikBackend = (
 };
 
 /**
- * Opens `path` in the browser the way Opik's router does: the enterprise WorkspacePreloader around Opik's real top
- * bar and pages under the workspace guard, Opik's Projects page plus every route the plugin manifest registers.
+ * Opens `path` in the browser the way Opik's router does: the enterprise WorkspacePreloader around Opik's real left
+ * menu (with the plugin manifest's sidebar slot), top bar and pages under the workspace guard, Opik's Projects page
+ * plus every route the plugin manifest registers.
  */
 export const openInBrowser = async (path: string) => {
   window.history.replaceState(null, "", path);
-  usePluginsStore.setState({ UserMenu });
+  usePluginsStore.setState({
+    UserMenu,
+    sidebarSections: manifest.sidebar ? [manifest.sidebar] : [],
+  });
 
   const rootRoute = createRootRoute();
   const workspaceGuard = createRoute({
@@ -85,8 +91,11 @@ export const openInBrowser = async (path: string) => {
     getParentRoute: () => rootRoute,
     component: () => (
       <WorkspacePreloader>
-        <TopBar />
-        <Outlet />
+        <FeatureTogglesProvider>
+          <SideBar expanded canToggle={false} onToggle={() => {}} />
+          <TopBar />
+          <Outlet />
+        </FeatureTogglesProvider>
       </WorkspacePreloader>
     ),
   });
@@ -124,13 +133,16 @@ export const openInBrowser = async (path: string) => {
     history: createBrowserHistory(),
   });
 
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  // Opik's left menu shows the GitHub star count from api.github.com: answered here, so no test reaches the internet.
+  queryClient.setQueryDefaults(["github-starts"], { staleTime: Infinity });
+  queryClient.setQueryData(["github-starts", {}], null);
+
   await act(async () => {
     render(
-      <QueryClientProvider
-        client={
-          new QueryClient({ defaultOptions: { queries: { retry: false } } })
-        }
-      >
+      <QueryClientProvider client={queryClient}>
         <QueryParamProvider adapter={WindowHistoryAdapter}>
           <TooltipProvider>
             <PermissionsProvider value={DEFAULT_PERMISSIONS}>

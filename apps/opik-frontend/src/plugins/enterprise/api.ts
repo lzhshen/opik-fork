@@ -80,3 +80,40 @@ export const fetchMyWorkspaces = async (): Promise<string[] | null> => {
     ({ name }) => name,
   );
 };
+
+/** One row of a workspace's member list; name and department are null when nothing is known about the person. */
+export type WorkspaceMember = {
+  account: string;
+  name: string | null;
+  department: string | null;
+  roleId: string;
+  roleName: string;
+  joinedAt: string | null;
+  neverSignedIn: boolean;
+};
+
+/** The role the signed-in person acts with in a workspace and the permission names it grants (rule 1). */
+export type MyPermissions = {
+  roleId: string;
+  roleName: string;
+  permissions: string[];
+};
+
+const workspacePath = (workspaceName: string, resource: string) =>
+  `/enterprise-api/workspaces/${encodeURIComponent(workspaceName)}/${resource}`;
+
+/** What the signed-in person may do in the workspace; null when they cannot enter it. */
+export const fetchMyPermissions = async (
+  workspaceName: string,
+): Promise<MyPermissions | null> => {
+  const response = await send(workspacePath(workspaceName, "permissions"));
+  return response.ok ? ((await response.json()) as MyPermissions) : null;
+};
+
+/** The workspace's members in the order they joined; null when the person may not manage its members. */
+export const fetchWorkspaceMembers = async (
+  workspaceName: string,
+): Promise<WorkspaceMember[] | null> => {
+  const response = await send(workspacePath(workspaceName, "members"));
+  return response.ok ? ((await response.json()) as WorkspaceMember[]) : null;
+};
