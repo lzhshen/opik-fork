@@ -14,6 +14,7 @@ import usePluginsStore from "@/store/PluginsStore";
 import { toast } from "@/ui/use-toast";
 import { useLocale } from "./i18n";
 import {
+  ADMIN,
   LI_NA,
   ZHANG_WEI,
   fakeEnterpriseApi,
@@ -546,5 +547,47 @@ describe("US-USR-02 AC-3: nobody changes their own platform role", () => {
     expect(own).toBeDisabled();
     expect(own).toHaveAttribute("title", "需由另一位管理员修改");
     expect(await platformRoleOf("li.na")).toBeEnabled();
+  });
+});
+
+describe("US-USR-02 AC-4: the last platform admin stays one", () => {
+  it("with 张伟 the only platform admin, the built-in admin finds his select disabled and saying 需由另一位管理员修改", async () => {
+    managementService(ADMIN);
+    await openInBrowser("/admin/users");
+
+    const zhangWei = await platformRoleOf("zhang.wei");
+    expect(zhangWei).toBeDisabled();
+    expect(zhangWei).toHaveAttribute("title", "需由另一位管理员修改");
+    expect(await platformRoleOf("li.na")).toBeEnabled();
+  });
+
+  it("searching leaves only 李娜 of the two platform admins, and her select stays enabled", async () => {
+    const people = signedInPeople();
+    people[1] = { ...people[1], platformRole: "PLATFORM_ADMIN" };
+    managementService(ADMIN, people);
+    await openInBrowser("/admin/users");
+    await waitFor(() => expect(tableRows()).toHaveLength(9));
+
+    search("李娜");
+
+    await waitFor(() => expect(tableRows()).toHaveLength(1));
+    const liNa = await platformRoleOf("li.na");
+    expect(liNa).toHaveDisplayValue("平台管理员");
+    expect(liNa).toBeEnabled();
+  });
+
+  it("a deactivated platform admin does not count as another one", async () => {
+    const people = signedInPeople();
+    people[7] = {
+      ...people[7],
+      platformRole: "PLATFORM_ADMIN",
+      status: "DEACTIVATED",
+    };
+    managementService(ADMIN, people);
+    await openInBrowser("/admin/users");
+
+    await waitFor(async () =>
+      expect(await platformRoleOf("zhang.wei")).toBeDisabled(),
+    );
   });
 });

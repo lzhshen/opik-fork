@@ -33,8 +33,9 @@ const formatDateTime = (iso: string) => {
 const UserRow: React.FC<{
   user: EnterpriseUser;
   isSelf: boolean;
+  lastPlatformAdmin: boolean;
   workspaceCount: number | undefined;
-}> = ({ user, isSelf, workspaceCount }) => {
+}> = ({ user, isSelf, lastPlatformAdmin, workspaceCount }) => {
   const { adminUsers: messages } = useMessages();
   const platformAdmin = user.platformRole === "PLATFORM_ADMIN";
   return (
@@ -56,7 +57,7 @@ const UserRow: React.FC<{
       <TableCell>
         <PlatformRoleSelect
           user={user}
-          locked={isSelf}
+          locked={isSelf || lastPlatformAdmin}
           usersQueryKey={USERS_QUERY_KEY}
         />
       </TableCell>
@@ -99,6 +100,23 @@ const AdminUsersPage: React.FC = () => {
     queryFn: () => fetchUsers(trimmed),
     placeholderData: keepPreviousData,
   });
+  // Who else is an active platform admin is judged on everyone, not on the rows a search left (rule 1).
+  const { data: everyone } = useQuery({
+    queryKey: [...USERS_QUERY_KEY, ""],
+    queryFn: () => fetchUsers(""),
+  });
+  const activePlatformAdmins = everyone
+    ? everyone
+        .filter(
+          (user) =>
+            user.platformRole === "PLATFORM_ADMIN" && user.status === "ACTIVE",
+        )
+        .map((user) => user.account)
+    : undefined;
+  const isLastPlatformAdmin = (user: EnterpriseUser) =>
+    user.platformRole === "PLATFORM_ADMIN" &&
+    (activePlatformAdmins ?? []).filter((account) => account !== user.account)
+      .length < 1;
   const accounts = (users ?? [])
     .filter((user) => user.platformRole !== "PLATFORM_ADMIN")
     .map((user) => user.account);
@@ -148,6 +166,7 @@ const AdminUsersPage: React.FC = () => {
                 key={user.account}
                 user={user}
                 isSelf={user.account === principal?.account}
+                lastPlatformAdmin={isLastPlatformAdmin(user)}
                 workspaceCount={
                   counts ? (counts[user.account] ?? 0) : undefined
                 }
