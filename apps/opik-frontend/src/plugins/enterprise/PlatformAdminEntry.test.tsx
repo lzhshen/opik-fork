@@ -1,7 +1,9 @@
+import { RouterContextProvider } from "@tanstack/react-router";
 import {
   act,
   cleanup,
   fireEvent,
+  render,
   renderHook,
   screen,
   waitFor,
@@ -12,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import useAppStore from "@/store/AppStore";
 import usePluginsStore from "@/store/PluginsStore";
 import { useLocale } from "./i18n";
+import ManageWorkspaceMembersLink from "./pages/ManageWorkspaceMembersLink";
 import {
   RD_MEMBERS,
   ZHANG_WEI,
@@ -330,5 +333,54 @@ describe("US-WS-05 AC-4: the switcher lists every workspace not archived", () =>
     expect(
       await switcher.findByRole("menuitem", { name: "Manage workspaces" }),
     ).toBeInTheDocument();
+  });
+});
+
+const memberRows = () =>
+  screen
+    .getAllByRole("row")
+    .slice(1)
+    .map((row) => row.textContent ?? "");
+
+describe("US-WS-05 AC-5: from a workspace's details, straight to managing its members", () => {
+  it("张伟 clicks 到工作区内管理成员 → for rd-agent-platform and is in its 访问管理 → 成员", async () => {
+    zhangWeiSignedIn();
+    const router = await openInBrowser("/admin/workspaces");
+    // The link as the admin console's workspace details (US-WS-03) place it, under the same router.
+    render(
+      <RouterContextProvider router={router}>
+        <ManageWorkspaceMembersLink workspaceName={RD} />
+      </RouterContextProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("link", { name: "到工作区内管理成员 →" }));
+
+    await landsOn(`/${RD}/access`);
+    await waitFor(() => expect(memberRows()).toHaveLength(3));
+    expect(
+      screen.getByRole("heading", { name: "访问管理" }),
+    ).toBeInTheDocument();
+    expect(useAppStore.getState().activeWorkspaceName).toBe(RD);
+    expect(screen.getByRole("tab", { name: /成员/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(memberRows().join()).toContain("李娜");
+    expect(memberRows().join()).not.toContain("张伟");
+  });
+
+  it("reads Manage members in the workspace → in English", async () => {
+    switchLanguageTo("en");
+    zhangWeiSignedIn();
+    const router = await openInBrowser("/admin/workspaces");
+    render(
+      <RouterContextProvider router={router}>
+        <ManageWorkspaceMembersLink workspaceName={RD} />
+      </RouterContextProvider>,
+    );
+
+    expect(
+      screen.getByRole("link", { name: "Manage members in the workspace →" }),
+    ).toHaveAttribute("href", `/${RD}/access`);
   });
 });
