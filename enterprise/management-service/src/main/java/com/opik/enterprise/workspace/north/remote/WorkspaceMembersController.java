@@ -2,7 +2,10 @@ package com.opik.enterprise.workspace.north.remote;
 
 import com.opik.enterprise.workspace.domain.role.UnknownRoleException;
 import com.opik.enterprise.workspace.domain.workspace.CandidateNotAdmissibleException;
+import com.opik.enterprise.workspace.domain.workspace.CannotModifySelfException;
+import com.opik.enterprise.workspace.domain.workspace.LastManagerException;
 import com.opik.enterprise.workspace.domain.workspace.MemberAlreadyInWorkspaceException;
+import com.opik.enterprise.workspace.domain.workspace.MemberNotFoundException;
 import com.opik.enterprise.workspace.domain.workspace.NoOneToAddException;
 import com.opik.enterprise.workspace.north.local.Guarded;
 import com.opik.enterprise.workspace.north.local.WorkspaceMembersAppService;
@@ -92,6 +95,23 @@ class WorkspaceMembersController {
     @ExceptionHandler(UnknownRoleException.class)
     ResponseEntity<ErrorResponse> unknownRole() {
         return refuse(HttpStatus.BAD_REQUEST, "UNKNOWN_ROLE", "No such role");
+    }
+
+    /** A manager may neither change their own role nor remove themselves (rule 3). */
+    @ExceptionHandler(CannotModifySelfException.class)
+    ResponseEntity<ErrorResponse> cannotModifySelf() {
+        return refuse(HttpStatus.BAD_REQUEST, "CANNOT_MODIFY_SELF", "You cannot change or remove yourself");
+    }
+
+    /** Only a platform admin may leave a workspace without a manager (rule 2). */
+    @ExceptionHandler(LastManagerException.class)
+    ResponseEntity<ErrorResponse> lastManager() {
+        return refuse(HttpStatus.CONFLICT, "LAST_MANAGER", "A workspace must keep at least one manager");
+    }
+
+    @ExceptionHandler(MemberNotFoundException.class)
+    ResponseEntity<ErrorResponse> notAMember() {
+        return refuse(HttpStatus.NOT_FOUND, "NOT_A_MEMBER", "Not a member of this workspace");
     }
 
     /** Who the people picked are cannot be checked, so nobody is added. */

@@ -120,6 +120,63 @@ class ChangeAndRemoveWorkspaceMemberTest {
                 .andExpect(jsonPath("$.user").value("liu.yang"));
     }
 
+    @Test
+    void ac3TheManagerCannotChangeHerOwnRoleThroughTheApi() throws Exception {
+        fixtures.member(RD, "zhou.ting", "manage", "2026-11-20 09:00:00");
+        Snapshot before = snapshot();
+
+        changeRole(liNa, RD, "li.na", "write")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("CANNOT_MODIFY_SELF"));
+
+        assertThat(snapshot()).isEqualTo(before);
+        assertThat(events.stream(MemberRoleChanged.class)).isEmpty();
+        myPermissions(liNa, RD).andExpect(jsonPath("$.roleId").value("manage"));
+    }
+
+    @Test
+    void ac7TheOnlyManagerDemotingHerselfIsRefusedAndSheStaysManager() throws Exception {
+        Snapshot before = snapshot();
+
+        changeRole(liNa, RD, "li.na", "write")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("CANNOT_MODIFY_SELF"));
+
+        assertThat(snapshot()).isEqualTo(before);
+        assertThat(events.stream(MemberRoleChanged.class)).isEmpty();
+        myPermissions(liNa, RD).andExpect(jsonPath("$.roleId").value("manage"));
+    }
+
+    @Test
+    void ac7APlatformAdminEnteringTheWorkspaceMayDemoteTheLastManager() throws Exception {
+        String zhangWei = fixtures.signIn("zhang.wei", "张伟", "AI 平台部");
+
+        changeRole(zhangWei, RD, "li.na", "write").andExpect(status().isOk());
+
+        myPermissions(liNa, RD).andExpect(jsonPath("$.roleId").value("write"));
+        members(zhangWei, RD).andExpect(jsonPath("$[?(@.roleId == 'manage')]").isEmpty());
+        assertThat(events.stream(MemberRoleChanged.class)).singleElement()
+                .satisfies(changed -> assertThat(changed.operatorAccount()).isEqualTo("zhang.wei"));
+    }
+
+    @Test
+    void changingToAnUnknownRoleOrTheRoleOfSomeoneWhoIsNotAMemberIsRefusedAndNothingChanges() throws Exception {
+        Snapshot before = snapshot();
+
+        changeRole(liNa, RD, "liu.yang", "owner")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("UNKNOWN_ROLE"));
+        changeRole(liNa, RD, "liu.yang", null)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("UNKNOWN_ROLE"));
+        changeRole(liNa, RD, "gao.peng", "write")
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("NOT_A_MEMBER"));
+
+        assertThat(snapshot()).isEqualTo(before);
+        assertThat(events.stream(MemberRoleChanged.class)).isEmpty();
+    }
+
     ResultActions changeRole(String sessionToken, String workspace, String account, String roleId)
             throws Exception {
         String body = "{\"roleId\":" + (roleId == null ? "null" : "\"" + roleId + "\"") + "}";
