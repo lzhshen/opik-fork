@@ -101,6 +101,33 @@ class ChangePlatformRoleTest {
         mockMvc.perform(as(sessions.get("li.na"), get("/enterprise-api/users"))).andExpect(status().isOk());
     }
 
+    @Test
+    void ac2TakingItBackShutsLiNaOutOfTheAdminConsoleAndLeavesHerWorkspaceRoles() throws Exception {
+        changeRole("zhang.wei", "li.na", "PLATFORM_ADMIN").andExpect(status().isOk());
+        events.clear();
+
+        changeRole("zhang.wei", "li.na", "MEMBER")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.platformRole").value("MEMBER"));
+
+        assertThat(platformRoleOf("li.na")).isEqualTo("MEMBER");
+        assertThat(events.stream(PlatformRoleChanged.class))
+                .extracting(PlatformRoleChanged::previousRole, PlatformRoleChanged::newRole)
+                .containsExactly(tuple("PLATFORM_ADMIN", "MEMBER"));
+        mockMvc.perform(as(sessions.get("li.na"), get("/enterprise-api/workspaces")))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("PLATFORM_ADMIN_ONLY"));
+        mockMvc.perform(as(sessions.get("li.na"), get("/enterprise-api/workspaces/mine")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[?(@.name=='" + RD + "')].role").value("Manage"))
+                .andExpect(jsonPath("$[?(@.name=='" + CS + "')].role").value("Write"));
+        assertThat(jdbc.queryForList("SELECT w.name, m.role_id FROM workspace_member m JOIN workspace w"
+                + " ON w.id = m.workspace_id WHERE m.account = 'li.na' ORDER BY w.name"))
+                .extracting(row -> row.get("name") + "=" + row.get("role_id"))
+                .containsExactly(CS + "=write", RD + "=manage");
+    }
+
     private ResultActions changeRole(String operator, String target, String platformRole) throws Exception {
         return mockMvc.perform(as(sessions.get(operator), put("/enterprise-api/users/" + target + "/platform-role"))
                 .contentType(MediaType.APPLICATION_JSON)
