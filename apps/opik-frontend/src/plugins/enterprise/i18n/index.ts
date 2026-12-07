@@ -3,6 +3,7 @@ import { create } from "zustand";
 import enAdminConsole from "./en/adminConsole";
 import enLanguage from "./en/language";
 import enLogin from "./en/login";
+import enNavigation from "./en/navigation";
 import enNoWorkspace from "./en/noWorkspace";
 import enOverview from "./en/overview";
 import enRoles from "./en/roles";
@@ -10,6 +11,7 @@ import enUserMenu from "./en/userMenu";
 import zhAdminConsole from "./zh/adminConsole";
 import zhLanguage from "./zh/language";
 import zhLogin from "./zh/login";
+import zhNavigation from "./zh/navigation";
 import zhNoWorkspace from "./zh/noWorkspace";
 import zhOverview from "./zh/overview";
 import zhRoles from "./zh/roles";
@@ -20,6 +22,7 @@ const messages = {
     adminConsole: zhAdminConsole,
     language: zhLanguage,
     login: zhLogin,
+    navigation: zhNavigation,
     noWorkspace: zhNoWorkspace,
     overview: zhOverview,
     roles: zhRoles,
@@ -29,6 +32,7 @@ const messages = {
     adminConsole: enAdminConsole,
     language: enLanguage,
     login: enLogin,
+    navigation: enNavigation,
     noWorkspace: enNoWorkspace,
     overview: enOverview,
     roles: enRoles,
@@ -83,6 +87,9 @@ export const useMessages = (locale?: Locale) => {
   const current = useLocaleStore((state) => state.locale);
   return messages[locale ?? current];
 };
+
+/** The words of one language, for code that is handed the language rather than reading it. */
+export const messagesOf = (locale: Locale) => messages[locale];
 
 /**
  * Display name of a workspace role (prototype `rl()`): built-in roles follow the language,
