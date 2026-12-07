@@ -20,7 +20,9 @@ const USER_DATA =
 
 const isUserData = (node: Node): boolean => {
   const element =
-    node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement;
+    node.nodeType === Node.ELEMENT_NODE
+      ? (node as Element)
+      : node.parentElement;
   return Boolean(element?.closest(USER_DATA));
 };
 
