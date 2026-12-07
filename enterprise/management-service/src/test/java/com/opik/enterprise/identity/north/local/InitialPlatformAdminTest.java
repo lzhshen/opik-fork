@@ -10,6 +10,7 @@ import com.opik.enterprise.identity.pl.SessionPrincipal;
 import com.opik.enterprise.identity.pl.VerifiedEmployee;
 import jakarta.servlet.http.Cookie;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,10 +41,7 @@ class InitialPlatformAdminTest {
 
     @BeforeEach
     void freshStart() {
-        for (String account : new String[] {"zhang.wei", "zhao.min"}) {
-            jdbc.update("DELETE FROM identity_session WHERE account = ?", account);
-            jdbc.update("DELETE FROM identity_user WHERE account = ?", account);
-        }
+        forgetPeopleUnderTest();
         jdbc.update("INSERT IGNORE INTO workspace (id, name, status, created_at) VALUES (?, ?, 'ACTIVE', NOW(3))",
                 UUID.randomUUID().toString(), RISK);
     }
@@ -76,6 +74,15 @@ class InitialPlatformAdminTest {
 
         assertThat(identity.resolveSession(token)).contains(new SessionPrincipal("zhang.wei", false));
         configureWorkspace(token).andExpect(status().isForbidden());
+    }
+
+    /** The context and database are shared with other test classes: leave no enrolment behind either way. */
+    @AfterEach
+    void forgetPeopleUnderTest() {
+        for (String account : new String[] {"zhang.wei", "zhao.min"}) {
+            jdbc.update("DELETE FROM identity_session WHERE account = ?", account);
+            jdbc.update("DELETE FROM identity_user WHERE account = ?", account);
+        }
     }
 
     private ResultActions configureWorkspace(String token) throws Exception {
