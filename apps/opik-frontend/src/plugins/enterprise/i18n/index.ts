@@ -8,6 +8,7 @@ import enNoWorkspace from "./en/noWorkspace";
 import enOverview from "./en/overview";
 import enRoles from "./en/roles";
 import enUserMenu from "./en/userMenu";
+import enWorkspaceSelector from "./en/workspaceSelector";
 import enWorkspaces from "./en/workspaces";
 import zhAdminConsole from "./zh/adminConsole";
 import zhLanguage from "./zh/language";
@@ -17,6 +18,7 @@ import zhNoWorkspace from "./zh/noWorkspace";
 import zhOverview from "./zh/overview";
 import zhRoles from "./zh/roles";
 import zhUserMenu from "./zh/userMenu";
+import zhWorkspaceSelector from "./zh/workspaceSelector";
 import zhWorkspaces from "./zh/workspaces";
 
 const messages = {
@@ -29,6 +31,7 @@ const messages = {
     overview: zhOverview,
     roles: zhRoles,
     userMenu: zhUserMenu,
+    workspaceSelector: zhWorkspaceSelector,
     workspaces: zhWorkspaces,
   },
   en: {
@@ -40,6 +43,7 @@ const messages = {
     overview: enOverview,
     roles: enRoles,
     userMenu: enUserMenu,
+    workspaceSelector: enWorkspaceSelector,
     workspaces: enWorkspaces,
   },
 };

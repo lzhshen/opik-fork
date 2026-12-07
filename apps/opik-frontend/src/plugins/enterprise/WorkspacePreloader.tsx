@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Outlet, useRouter, useRouterState } from "@tanstack/react-router";
 import { isAxiosError } from "axios";
 
 import api from "@/api/api";
 import useAppStore from "@/store/AppStore";
 import {
+  MyWorkspace,
   Principal,
   fetchCurrentPrincipal,
   fetchMyWorkspaces,
@@ -17,8 +18,10 @@ import {
   rememberLastWorkspace,
 } from "./landing";
 import LoginPage from "./login/LoginPage";
+import { MyWorkspacesContext } from "./myWorkspaces";
 import WorkspaceAccessGate from "./navigation/WorkspaceAccessGate";
 import { PrincipalContext } from "./principal";
+import { rememberVisit } from "./workspaceSelector/preferences";
 
 type WorkspacePreloaderProps = {
   children: React.ReactNode;
@@ -27,7 +30,11 @@ type WorkspacePreloaderProps = {
 type SessionState =
   | { status: "checking" }
   | { status: "signed-out" }
-  | { status: "signed-in"; principal: Principal; myWorkspaces: string[] };
+  | {
+      status: "signed-in";
+      principal: Principal;
+      myWorkspaces: MyWorkspace[];
+    };
 
 const loadSession = async (): Promise<SessionState> => {
   const principal = await fetchCurrentPrincipal();
@@ -74,6 +81,22 @@ const WorkspacePreloader: React.FC<WorkspacePreloaderProps> = ({
     [],
   );
 
+  const refreshMyWorkspaces = useCallback(async () => {
+    const latest = await fetchMyWorkspaces().catch(() => null);
+    if (!latest) return;
+    setSession((current) =>
+      current.status === "signed-in"
+        ? { ...current, myWorkspaces: latest }
+        : current,
+    );
+  }, []);
+  const myWorkspaces =
+    session.status === "signed-in" ? session.myWorkspaces : null;
+  const myWorkspacesValue = useMemo(
+    () => ({ workspaces: myWorkspaces ?? [], refresh: refreshMyWorkspaces }),
+    [myWorkspaces, refreshMyWorkspaces],
+  );
+
   const signedIn = session.status === "signed-in";
   useEffect(() => {
     if (!signedIn) return;
@@ -90,7 +113,7 @@ const WorkspacePreloader: React.FC<WorkspacePreloaderProps> = ({
     session.status === "signed-in"
       ? decideLanding({
           principal: session.principal,
-          myWorkspaces: session.myWorkspaces,
+          myWorkspaces: session.myWorkspaces.map(({ name }) => name),
           pathname,
           lastWorkspace: readLastWorkspace(session.principal.account),
         })
@@ -106,11 +129,15 @@ const WorkspacePreloader: React.FC<WorkspacePreloaderProps> = ({
     if (redirectTo) router.history.replace(redirectTo);
   }, [redirectTo, router]);
 
+  // Entering a workspace, by landing in it or by switching to it (US-NAV-03 最近访问); not every refresh of the list.
+  const account =
+    session.status === "signed-in" ? session.principal.account : null;
   useEffect(() => {
-    if (session.status === "signed-in" && workspace && !redirectTo) {
-      rememberLastWorkspace(session.principal.account, workspace);
+    if (account && workspace && !redirectTo) {
+      rememberLastWorkspace(account, workspace);
+      rememberVisit(account, workspace);
     }
-  }, [session, workspace, redirectTo]);
+  }, [account, workspace, redirectTo]);
 
   if (session.status === "checking") return null;
   if (session.status === "signed-out" || !landing) return <LoginPage />;
@@ -119,9 +146,14 @@ const WorkspacePreloader: React.FC<WorkspacePreloaderProps> = ({
   return (
     <PrincipalContext.Provider value={session.principal}>
       {landing.page === "workspace" ? (
-        <WorkspaceAccessGate workspace={landing.workspace} pathname={pathname}>
-          {children}
-        </WorkspaceAccessGate>
+        <MyWorkspacesContext.Provider value={myWorkspacesValue}>
+          <WorkspaceAccessGate
+            workspace={landing.workspace}
+            pathname={pathname}
+          >
+            {children}
+          </WorkspaceAccessGate>
+        </MyWorkspacesContext.Provider>
       ) : (
         <Outlet />
       )}

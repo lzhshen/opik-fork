@@ -4,6 +4,7 @@ import com.opik.enterprise.workspace.domain.workspace.Membership;
 import com.opik.enterprise.workspace.domain.workspace.Workspace;
 import com.opik.enterprise.workspace.domain.workspace.WorkspaceName;
 import com.opik.enterprise.workspace.domain.workspace.WorkspaceStatus;
+import com.opik.enterprise.workspace.south.port.UsableWorkspace;
 import com.opik.enterprise.workspace.south.port.WorkspaceNameTakenException;
 import com.opik.enterprise.workspace.south.port.WorkspaceRepository;
 import java.util.List;
@@ -47,8 +48,10 @@ class MyBatisWorkspaceRepository implements WorkspaceRepository {
     }
 
     @Override
-    public List<WorkspaceName> findUsableNamesWithMember(String account) {
-        return mapper.findActiveNamesWithMember(account).stream().map(WorkspaceName::of).toList();
+    public List<UsableWorkspace> findUsableWithRoleOf(String account) {
+        return mapper.findActiveWithRoleOf(account).stream()
+                .map(row -> new UsableWorkspace(WorkspaceName.of(row.name()), row.roleName()))
+                .toList();
     }
 
     private Workspace rebuild(WorkspaceMapper.WorkspaceRow row) {

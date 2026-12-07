@@ -72,13 +72,17 @@ export const signOut = async (): Promise<void> => {
   await send("/enterprise-api/auth/sign-out", { method: "POST" });
 };
 
+/** A workspace the signed-in person can enter, with the name of the role they hold there (built-in or custom). */
+export type MyWorkspace = {
+  name: string;
+  role: string;
+};
+
 /** The workspaces the signed-in person can enter, oldest first; null without a live session or when unavailable. */
-export const fetchMyWorkspaces = async (): Promise<string[] | null> => {
+export const fetchMyWorkspaces = async (): Promise<MyWorkspace[] | null> => {
   const response = await send("/enterprise-api/workspaces/mine");
   if (!response.ok) return null;
-  return ((await response.json()) as { name: string }[]).map(
-    ({ name }) => name,
-  );
+  return (await response.json()) as MyWorkspace[];
 };
 
 /** What the signed-in person may do in one workspace (`getMyPermissions`): the role they act with and its names. */

@@ -25,8 +25,8 @@ import useProjectById from "@/api/projects/useProjectById";
 import { cn } from "@/lib/utils";
 import { Separator } from "@/ui/separator";
 import { useLocale, useMessages } from "../i18n";
-import { usePrincipal } from "../principal";
-import { MenuItem, projectMenu, roleBadge, workspaceMenu } from "./index";
+import SidebarWorkspaceSelector from "../SidebarWorkspaceSelector";
+import { MenuItem, projectMenu, workspaceMenu } from "./index";
 import { useWorkspaceAccess } from "./WorkspaceAccessGate";
 
 const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -115,8 +115,7 @@ const ProjectName: React.FC<{ projectId: string }> = ({ projectId }) => {
 const EnterpriseSidebar: React.FC<{ expanded: boolean }> = ({ expanded }) => {
   const { locale } = useLocale();
   const { navigation: words } = useMessages();
-  const principal = usePrincipal();
-  const { role, permissions } = useWorkspaceAccess();
+  const { permissions } = useWorkspaceAccess();
   const segments = useRouterState({
     select: (state) => (state.resolvedLocation ?? state.location).pathname,
   }).split("/");
@@ -125,29 +124,10 @@ const EnterpriseSidebar: React.FC<{ expanded: boolean }> = ({ expanded }) => {
     segments[2] === "projects" && segments[3]
       ? decodeURIComponent(segments[3])
       : null;
-  const badge = roleBadge(
-    role,
-    principal?.platformRole === "PLATFORM_ADMIN",
-    locale,
-  );
 
   return (
     <>
-      <div className="flex items-center gap-1.5 px-1 py-0.5" title={badge}>
-        <span className="comet-body-xs-accented flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-slate">
-          {workspaceName.charAt(0).toUpperCase()}
-        </span>
-        {expanded && (
-          <div className="flex min-w-0 flex-col">
-            <span className="comet-body-xs-accented text-light-slate">
-              {badge}
-            </span>
-            <span className="comet-body-s-accented truncate text-foreground">
-              {workspaceName}
-            </span>
-          </div>
-        )}
-      </div>
+      <SidebarWorkspaceSelector expanded={expanded} />
       <Separator className={cn("my-2", !expanded && "mx-1 w-auto")} />
       {projectId === null ? (
         <nav

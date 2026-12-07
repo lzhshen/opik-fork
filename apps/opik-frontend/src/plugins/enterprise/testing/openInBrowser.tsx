@@ -29,6 +29,7 @@ import ProjectPage from "@/v2/pages/ProjectPage/ProjectPage";
 import ProjectsPage from "@/v2/pages/ProjectsPage/ProjectsPage";
 import PromptsPage from "@/v2/pages/PromptsPage/PromptsPage";
 import manifest from "../manifest";
+import SidebarWorkspaceSelector from "../SidebarWorkspaceSelector";
 import UserMenu from "../UserMenu";
 import WorkspacePreloader from "../WorkspacePreloader";
 
@@ -90,14 +91,15 @@ export const fakeOpikBackend = (
 
 /**
  * Opens `path` in the browser the way Opik's router does: the enterprise WorkspacePreloader around Opik's real side
- * bar (with the plugin's sidebar section, as the host collects it), top bar and pages under the workspace guard,
- * Opik's Projects page and project routes plus every route the plugin manifest registers, and Opik's toaster beside
- * the router as in `v2/App.tsx`.
+ * bar (with the plugin's sidebar section and workspace switcher, as the host collects them), top bar and pages under
+ * the workspace guard, Opik's Projects page and project routes plus every route the plugin manifest registers, and
+ * Opik's toaster beside the router as in `v2/App.tsx`.
  */
 export const openInBrowser = async (path: string) => {
   window.history.replaceState(null, "", path);
   usePluginsStore.setState({
     UserMenu,
+    SidebarWorkspaceSelector,
     sidebarSections: manifest.sidebar ? [manifest.sidebar] : [],
   });
 

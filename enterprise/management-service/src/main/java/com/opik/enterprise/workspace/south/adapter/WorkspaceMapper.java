@@ -21,9 +21,10 @@ interface WorkspaceMapper {
     @Select("SELECT name FROM workspace WHERE status = 'ACTIVE' ORDER BY created_at, name")
     List<String> findActiveNames();
 
-    @Select("SELECT w.name FROM workspace w JOIN workspace_member m ON m.workspace_id = w.id "
+    @Select("SELECT w.name, r.name AS role_name FROM workspace w "
+            + "JOIN workspace_member m ON m.workspace_id = w.id JOIN workspace_role r ON r.id = m.role_id "
             + "WHERE m.account = #{account} AND w.status = 'ACTIVE' ORDER BY w.created_at, w.name")
-    List<String> findActiveNamesWithMember(@Param("account") String account);
+    List<MembershipRow> findActiveWithRoleOf(@Param("account") String account);
 
     @Select("SELECT account, role_id FROM workspace_member WHERE workspace_id = #{workspaceId}")
     List<MemberRow> findMembers(@Param("workspaceId") String workspaceId);
@@ -43,5 +44,8 @@ interface WorkspaceMapper {
     }
 
     record MemberRow(String account, String roleId) {
+    }
+
+    record MembershipRow(String name, String roleName) {
     }
 }
