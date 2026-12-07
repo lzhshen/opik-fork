@@ -258,3 +258,15 @@ export const applyServiceAccount = async (
   } | null;
   return { refused: APPLY_REFUSALS[error?.code ?? ""] ?? "failed" };
 };
+
+/** Withdraws a request still waiting for approval; it is not kept. False when the service refused. */
+export const withdrawServiceAccount = async (
+  workspaceName: string,
+  serviceAccountId: string,
+): Promise<boolean> => {
+  const response = await send(
+    `${serviceAccountsOf(workspaceName)}/${encodeURIComponent(serviceAccountId)}`,
+    { method: "DELETE" },
+  );
+  return response.ok;
+};

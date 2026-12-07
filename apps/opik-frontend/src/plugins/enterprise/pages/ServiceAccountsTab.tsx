@@ -1,9 +1,11 @@
 import React, { useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import dayjs from "dayjs";
 
 import { Button } from "@/ui/button";
 import { Tag } from "@/ui/tag";
-import { ServiceAccount } from "../api";
+import { useToast } from "@/ui/use-toast";
+import { ServiceAccount, withdrawServiceAccount } from "../api";
 import { formatRoleLabel, useLocale, useMessages } from "../i18n";
 import RequestServiceAccountDialog from "./RequestServiceAccountDialog";
 
@@ -32,6 +34,19 @@ const ServiceAccountsTab: React.FC<ServiceAccountsTabProps> = ({
   const { locale } = useLocale();
   const { serviceAccounts: messages } = useMessages();
   const [requesting, setRequesting] = useState(false);
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+
+  const withdrawal = useMutation({
+    mutationFn: (id: string) => withdrawServiceAccount(workspaceName, id),
+    onSuccess: async (withdrawn) => {
+      toast({
+        description: withdrawn ? messages.withdrawnToast : messages.failed,
+      });
+      await queryClient.invalidateQueries({ queryKey: listQueryKey });
+    },
+    onError: () => toast({ description: messages.failed }),
+  });
 
   if (!isPending && serviceAccounts === null) {
     return (
@@ -118,7 +133,13 @@ const ServiceAccountsTab: React.FC<ServiceAccountsTabProps> = ({
               </td>
               <td className="px-4 py-2 text-right">
                 {account.status === "PENDING_APPROVAL" && (
-                  <Button type="button" variant="ghost" size="sm">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={withdrawal.isPending}
+                    onClick={() => withdrawal.mutate(account.id)}
+                  >
                     {messages.withdraw}
                   </Button>
                 )}

@@ -323,3 +323,36 @@ describe("US-SA-01 AC-3: a request without name or purpose, or with a taken name
     },
   );
 });
+
+describe("US-SA-01 AC-5: withdrawing a pending request", () => {
+  it("rag-search-prompts is withdrawn with 「申请已撤回」 and leaves the list", async () => {
+    const { fetchSpy } = liNaManagesRd();
+    await openServiceAccounts();
+    await waitFor(() => expect(serviceAccountRows()).toHaveLength(3));
+
+    const rag = serviceAccountRows()[2];
+    fireEvent.click(within(rag).getByRole("button", { name: "撤回申请" }));
+
+    expect(await screen.findByText("申请已撤回")).toBeInTheDocument();
+    await waitFor(() => expect(serviceAccountRows()).toHaveLength(2));
+    expect(screen.queryByText("rag-search-prompts")).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "服务账号 (2)" })).toBeInTheDocument();
+    expect(
+      fetchSpy.mock.calls.some(
+        ([input, init]) =>
+          String(input).endsWith(`${SERVICE_ACCOUNTS}/sa-rag-search-prompts`) &&
+          init?.method === "DELETE",
+      ),
+    ).toBe(true);
+  });
+
+  it("service accounts in effect offer no withdraw", async () => {
+    liNaManagesRd();
+    await openServiceAccounts();
+    await waitFor(() => expect(serviceAccountRows()).toHaveLength(3));
+
+    const [support, ci] = serviceAccountRows();
+    expect(within(support).queryByRole("button")).not.toBeInTheDocument();
+    expect(within(ci).queryByRole("button")).not.toBeInTheDocument();
+  });
+});

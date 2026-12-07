@@ -36,6 +36,7 @@ const serviceAccounts: Record<keyof typeof zh, string> = {
   nameTaken: "A service account with this name already exists",
   roleNotAllowed: "A service account can only be Read or Write",
   submittedToast: "Request submitted for approval",
+  withdrawnToast: "Request withdrawn",
   failed: "Something went wrong. Try again later.",
   noAccess:
     "You do not have permission to manage this workspace's service accounts.",

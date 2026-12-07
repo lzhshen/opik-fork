@@ -33,6 +33,7 @@ const serviceAccounts = {
   nameTaken: "已存在同名服务账号",
   roleNotAllowed: "服务账号的角色只能是只读或读写",
   submittedToast: "申请已提交，等待平台管理员审批",
+  withdrawnToast: "申请已撤回",
   failed: "操作失败，请稍后重试",
   noAccess: "你没有管理本工作区服务账号的权限。",
 };
