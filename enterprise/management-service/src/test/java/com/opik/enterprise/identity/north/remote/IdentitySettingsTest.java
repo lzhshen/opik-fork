@@ -80,6 +80,52 @@ class IdentitySettingsTest {
                 .andExpect(jsonPath("$.builtInAdminEnabled").value(true));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"PUT", "POST", "PATCH", "DELETE"})
+    void ac2ThereIsNoWayToChangeTheIdentitySourceAndNothingChanges(String method) throws Exception {
+        int usersBefore = count("identity_user");
+        int sessionsBefore = count("identity_session");
+
+        int status = mockMvc.perform(as(zhangWei, request(HttpMethod.valueOf(method), SETTINGS)
+                        .contentType("application/json")
+                        .content("{\"activeAdapter\":\"uass\",\"builtInAdminEnabled\":false}")))
+                .andReturn().getResponse().getStatus();
+
+        assertThat(status).isIn(404, 405);
+        mockMvc.perform(as(zhangWei, get(SETTINGS)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.activeAdapter").value("oidc"))
+                .andExpect(jsonPath("$.builtInAdminEnabled").value(true));
+        assertThat(count("identity_user")).isEqualTo(usersBefore);
+        assertThat(count("identity_session")).isEqualTo(sessionsBefore);
+    }
+
+    @Test
+    void ac5WithoutALiveSessionTheSettingsAreRefusedWith401AndNothingChanges() throws Exception {
+        int usersBefore = count("identity_user");
+        int sessionsBefore = count("identity_session");
+
+        mockMvc.perform(get(SETTINGS)).andExpect(status().isUnauthorized());
+        mockMvc.perform(as("not-a-session", get(SETTINGS))).andExpect(status().isUnauthorized());
+
+        assertThat(count("identity_user")).isEqualTo(usersBefore);
+        assertThat(count("identity_session")).isEqualTo(sessionsBefore);
+    }
+
+    @Test
+    void ac5AnOrdinaryMemberAskingForTheSettingsDirectlyIsRefusedWith403AndNothingChanges() throws Exception {
+        int usersBefore = count("identity_user");
+        int sessionsBefore = count("identity_session");
+
+        mockMvc.perform(as(liNa, get(SETTINGS)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("PLATFORM_ADMIN_ONLY"))
+                .andExpect(jsonPath("$.activeAdapter").doesNotExist());
+
+        assertThat(count("identity_user")).isEqualTo(usersBefore);
+        assertThat(count("identity_session")).isEqualTo(sessionsBefore);
+    }
+
     private static MockHttpServletRequestBuilder as(String sessionToken, MockHttpServletRequestBuilder request) {
         return request.cookie(new Cookie(BrowserSignIn.SESSION_COOKIE, sessionToken));
     }
