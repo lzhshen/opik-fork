@@ -145,18 +145,18 @@ const WorkspacePreloader: React.FC<WorkspacePreloaderProps> = ({
 
   return (
     <PrincipalContext.Provider value={session.principal}>
-      {landing.page === "workspace" ? (
-        <MyWorkspacesContext.Provider value={myWorkspacesValue}>
+      <MyWorkspacesContext.Provider value={myWorkspacesValue}>
+        {landing.page === "workspace" ? (
           <WorkspaceAccessGate
             workspace={landing.workspace}
             pathname={pathname}
           >
             {children}
           </WorkspaceAccessGate>
-        </MyWorkspacesContext.Provider>
-      ) : (
-        <Outlet />
-      )}
+        ) : (
+          <Outlet />
+        )}
+      </MyWorkspacesContext.Provider>
     </PrincipalContext.Provider>
   );
 };

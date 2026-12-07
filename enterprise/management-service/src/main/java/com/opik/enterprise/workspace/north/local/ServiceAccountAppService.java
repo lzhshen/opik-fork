@@ -13,13 +13,12 @@ import com.opik.enterprise.workspace.pl.ApiKeyRevoked;
 import com.opik.enterprise.workspace.pl.IssuedApiKey;
 import com.opik.enterprise.workspace.pl.NewServiceAccount;
 import com.opik.enterprise.workspace.pl.ServiceAccountApproved;
+import com.opik.enterprise.workspace.pl.ServiceAccountCounts;
 import com.opik.enterprise.workspace.pl.ServiceAccountCreated;
 import com.opik.enterprise.workspace.pl.ServiceAccountItem;
 import com.opik.enterprise.workspace.pl.ServiceAccountRejected;
 import com.opik.enterprise.workspace.pl.ServiceAccountRequested;
 import com.opik.enterprise.workspace.pl.ServiceAccountWithdrawn;
-import com.opik.enterprise.workspace.south.port.MemberProfiles;
-import com.opik.enterprise.workspace.south.port.MemberProfiles.MemberProfile;
 import com.opik.enterprise.workspace.south.port.ServiceAccountNameTakenException;
 import com.opik.enterprise.workspace.south.port.ServiceAccountNotFoundException;
 import com.opik.enterprise.workspace.south.port.ServiceAccountRepository;
@@ -49,16 +48,16 @@ public class ServiceAccountAppService {
     private final WorkspaceGate gate;
     private final ServiceAccountRepository serviceAccounts;
     private final WorkspaceRepository workspaces;
-    private final MemberProfiles profiles;
+    private final WorkspaceListings listings;
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
     ServiceAccountAppService(WorkspaceGate gate, ServiceAccountRepository serviceAccounts,
-            WorkspaceRepository workspaces, MemberProfiles profiles, ApplicationEventPublisher events, Clock clock) {
+            WorkspaceRepository workspaces, WorkspaceListings listings, ApplicationEventPublisher events, Clock clock) {
         this.gate = gate;
         this.serviceAccounts = serviceAccounts;
         this.workspaces = workspaces;
-        this.profiles = profiles;
+        this.listings = listings;
         this.events = events;
         this.clock = clock;
     }
@@ -258,15 +257,17 @@ public class ServiceAccountAppService {
         return itemsOf(serviceAccounts.findAll(), workspaceNames);
     }
 
+    /**
+     * {@code getServiceAccountSummary} for the admin console overview: those in effect in a workspace still in use, and
+     * the requests waiting for approval (rule 4).
+     */
+    @Transactional(readOnly = true)
+    public ServiceAccountCounts getServiceAccountSummary() {
+        return new ServiceAccountCounts(serviceAccounts.countActiveInUsableWorkspaces(),
+                serviceAccounts.countPendingApproval());
+    }
+
     private List<ServiceAccountItem> itemsOf(List<ServiceAccount> accounts, Map<String, String> workspaceNames) {
-        Map<String, MemberProfile> requesters = profiles.of(
-                accounts.stream().map(ServiceAccount::requestedBy).distinct().toList());
-        return accounts.stream().map(account -> {
-            MemberProfile requester = requesters.get(account.requestedBy());
-            return new ServiceAccountItem(account.id(), account.name(), workspaceNames.get(account.workspaceId()),
-                    account.role().roleId(), account.role().roleName(), account.purpose(), account.keyCount(),
-                    account.lastUsedAt().orElse(null), account.status().name(), account.requestedBy(),
-                    requester == null || requester.name() == null ? account.requestedBy() : requester.name());
-        }).toList();
+        return listings.serviceAccounts(accounts, workspaceNames);
     }
 }
