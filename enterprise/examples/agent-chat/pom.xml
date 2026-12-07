@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  ~ Copyright 2024-2026 the original author or authors.
+  ~
+  ~ Licensed under the Apache License, Version 2.0 (the "License");
+  ~ you may not use this file except in compliance with the License.
+  ~ You may obtain a copy of the License at
+  ~
+  ~      http://www.apache.org/licenses/LICENSE-2.0
+  ~
+  ~ Unless required by applicable law or agreed to in writing, software
+  ~ distributed under the License is distributed on an "AS IS" BASIS,
+  ~ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  ~ See the License for the specific language governing permissions and
+  ~ limitations under the License.
+  -->
+<!--
+  改编自 agentscope-ai/agentscope-java v2.1.0-BETA1 的
+  agentscope-examples/agents/agentscope-chat/pom.xml。
+  改动（相对上游）：去掉对上游父 pom 的依赖，改为只依赖已发布到 Maven 中央仓库的构件的独立工程；
+  去掉 dashscope 模型模块（只用离线演示模型）；增加 OpenTelemetry SDK 与 OTLP 导出器；
+  增加 Spring Boot 测试依赖和解析 OTLP 请求用的 opentelemetry-proto（仅测试）。
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>com.opik.enterprise.examples</groupId>
+    <artifactId>agent-chat</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <name>Opik enterprise example - agent chat</name>
+    <description>Example application: AgentScope session chat reporting traces to Opik over OTLP with a service account key</description>
+
+    <properties>
+        <maven.compiler.release>17</maven.compiler.release>
+        <!-- 上游父 pom 带 -parameters；Spring 按参数名绑定 @PathVariable，工具参数名也靠它 -->
+        <maven.compiler.parameters>true</maven.compiler.parameters>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <agentscope.version>2.1.0-BETA1</agentscope.version>
+        <spring.boot.version>4.0.4</spring.boot.version>
+        <!-- 与 agentscope-dependencies-bom 2.1.0-BETA1 中的版本一致 -->
+        <opentelemetry.version>1.66.0</opentelemetry.version>
+    </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <!-- 顺序即优先级：OpenTelemetry 版本以 AgentScope 编译时使用的为准，排在 Spring Boot 之前 -->
+            <dependency>
+                <groupId>io.opentelemetry</groupId><artifactId>opentelemetry-bom</artifactId>
+                <version>${opentelemetry.version}</version><type>pom</type><scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>org.springframework.boot</groupId><artifactId>spring-boot-dependencies</artifactId>
+                <version>${spring.boot.version}</version><type>pom</type><scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>io.agentscope</groupId><artifactId>agentscope-bom</artifactId>
+                <version>${agentscope.version}</version><type>pom</type><scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>io.agentscope</groupId><artifactId>agentscope-dependencies-bom</artifactId>
+                <version>${agentscope.version}</version><type>pom</type><scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <dependencies>
+        <dependency><groupId>io.agentscope</groupId><artifactId>agentscope-harness</artifactId></dependency>
+        <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-webflux</artifactId></dependency>
+        <dependency><groupId>io.opentelemetry</groupId><artifactId>opentelemetry-sdk</artifactId></dependency>
+        <dependency><groupId>io.opentelemetry</groupId><artifactId>opentelemetry-exporter-otlp</artifactId></dependency>
+        <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><scope>test</scope></dependency>
+        <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-test</artifactId><scope>test</scope></dependency>
+        <dependency><groupId>io.opentelemetry.proto</groupId><artifactId>opentelemetry-proto</artifactId><version>1.11.0-alpha</version><scope>test</scope></dependency>
+    </dependencies>
+
+    <build><finalName>agent-chat</finalName><plugins><plugin>
+        <groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId>
+        <version>${spring.boot.version}</version>
+        <configuration><mainClass>io.agentscope.examples.chat.ChatApplication</mainClass></configuration>
+        <executions><execution><goals><goal>repackage</goal></goals></execution></executions>
+    </plugin></plugins></build>
+</project>
