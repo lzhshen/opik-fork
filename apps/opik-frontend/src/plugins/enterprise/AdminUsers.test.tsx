@@ -497,3 +497,54 @@ describe("US-USR-02 AC-1: granting platform admin", () => {
     );
   });
 });
+
+describe("US-USR-02 AC-2: taking platform admin back", () => {
+  it("张伟 makes 李娜 普通成员 again: her row shows her 2 workspaces, and her refresh of /admin/users sends her to her workspace", async () => {
+    const people = signedInPeople();
+    people[1] = { ...people[1], platformRole: "PLATFORM_ADMIN" };
+    const fetchSpy = managementService(ZHANG_WEI, people);
+    await openInBrowser("/admin/users");
+
+    const role = await platformRoleOf("li.na");
+    await waitFor(() => expect(role).toHaveDisplayValue("平台管理员"));
+    expect(cellsOf(await rowOf("li.na"))[3]).toBe("全部");
+    fireEvent.change(role, { target: { value: "MEMBER" } });
+
+    expect(
+      await screen.findByText("李娜 的平台角色已修改"),
+    ).toBeInTheDocument();
+    const [, init] = requested(fetchSpy, `${USERS}/li.na/platform-role`)[0];
+    expect(JSON.parse(String(init?.body))).toEqual({ platformRole: "MEMBER" });
+    await waitFor(async () =>
+      expect(cellsOf(await rowOf("li.na")).slice(2, 4)).toEqual([
+        "普通成员",
+        "2",
+      ]),
+    );
+
+    closePage();
+    const herRefresh = managementService(LI_NA, people);
+    await openInBrowser("/admin/users");
+
+    await waitFor(() =>
+      expect(window.location.pathname).toBe(`/${RD}/overview`),
+    );
+    expect(requested(herRefresh, USERS)).toHaveLength(0);
+    expect(requested(herRefresh, COUNTS)).toHaveLength(0);
+  });
+});
+
+describe("US-USR-02 AC-3: nobody changes their own platform role", () => {
+  it("张伟's own select is disabled and says 需由另一位管理员修改", async () => {
+    // 李娜 is a platform admin too, so 张伟 is not the last one: only being himself locks his row.
+    const people = signedInPeople();
+    people[1] = { ...people[1], platformRole: "PLATFORM_ADMIN" };
+    managementService(ZHANG_WEI, people);
+    await openInBrowser("/admin/users");
+
+    const own = await platformRoleOf("zhang.wei");
+    expect(own).toBeDisabled();
+    expect(own).toHaveAttribute("title", "需由另一位管理员修改");
+    expect(await platformRoleOf("li.na")).toBeEnabled();
+  });
+});
