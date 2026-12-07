@@ -143,6 +143,44 @@ class AddWorkspaceMembersTest {
         assertThat(events.stream(MembersAdded.class)).isEmpty();
     }
 
+    @org.junit.jupiter.params.ParameterizedTest(name = "AC-6: role {0} with accounts [{1}] is refused with {2}")
+    @org.junit.jupiter.params.provider.CsvSource({
+            "write,  '',       NO_ONE_TO_ADD",
+            "owner,  gao.peng, UNKNOWN_ROLE",
+            ",       gao.peng, UNKNOWN_ROLE"})
+    void ac6NobodyPickedOrAnUnknownRoleIsRefusedWith400AndNothingChanges(String roleId, String account, String code)
+            throws Exception {
+        Snapshot before = snapshot();
+
+        add(liNa, RD, roleId, account.isEmpty() ? new String[0] : new String[] {account})
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(code));
+
+        assertThat(snapshot()).isEqualTo(before);
+        assertThat(events.stream(MembersAdded.class)).isEmpty();
+    }
+
+    @Test
+    void ac7WithTheDirectoryUnavailableAddingIsRefusedWith503YetExistingMembersStillShowTheirNames() throws Exception {
+        stubDirectory.makeUnavailable(true);
+        Snapshot before = snapshot();
+
+        add(liNa, RD, "write", "gao.peng")
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("DIRECTORY_UNAVAILABLE"));
+        mockMvc.perform(get("/enterprise-api/directory/employees").param("q", "高鹏")
+                        .cookie(new Cookie("sessionToken", liNa)))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("DIRECTORY_UNAVAILABLE"));
+
+        assertThat(snapshot()).isEqualTo(before);
+        assertThat(events.stream(MembersAdded.class)).isEmpty();
+        members(liNa, RD)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].name").value(org.hamcrest.Matchers.contains("李娜", "王磊", "刘洋")))
+                .andExpect(jsonPath("$[1].department").value("研发 · Agent 组"));
+    }
+
     ResultActions add(String sessionToken, String workspace, String roleId, String... accounts) throws Exception {
         String body = "{\"roleId\":" + (roleId == null ? "null" : "\"" + roleId + "\"") + ",\"accounts\":["
                 + String.join(",", java.util.Arrays.stream(accounts).map(a -> "\"" + a + "\"").toList()) + "]}";

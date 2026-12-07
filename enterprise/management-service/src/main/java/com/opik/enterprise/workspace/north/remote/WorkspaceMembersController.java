@@ -1,11 +1,14 @@
 package com.opik.enterprise.workspace.north.remote;
 
+import com.opik.enterprise.workspace.domain.role.UnknownRoleException;
 import com.opik.enterprise.workspace.domain.workspace.CandidateNotAdmissibleException;
 import com.opik.enterprise.workspace.domain.workspace.MemberAlreadyInWorkspaceException;
+import com.opik.enterprise.workspace.domain.workspace.NoOneToAddException;
 import com.opik.enterprise.workspace.north.local.Guarded;
 import com.opik.enterprise.workspace.north.local.WorkspaceMembersAppService;
 import com.opik.enterprise.workspace.pl.MyPermissions;
 import com.opik.enterprise.workspace.pl.WorkspaceMember;
+import com.opik.enterprise.workspace.south.port.PeopleUnavailableException;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -61,6 +64,23 @@ class WorkspaceMembersController {
     ResponseEntity<ErrorResponse> notAdmissible() {
         return refuse(HttpStatus.BAD_REQUEST, "NOT_ADMISSIBLE",
                 "Only employees who are not platform admins can be members");
+    }
+
+    @ExceptionHandler(NoOneToAddException.class)
+    ResponseEntity<ErrorResponse> noOneToAdd() {
+        return refuse(HttpStatus.BAD_REQUEST, "NO_ONE_TO_ADD", "Pick at least one person to add");
+    }
+
+    @ExceptionHandler(UnknownRoleException.class)
+    ResponseEntity<ErrorResponse> unknownRole() {
+        return refuse(HttpStatus.BAD_REQUEST, "UNKNOWN_ROLE", "No such role");
+    }
+
+    /** Who the people picked are cannot be checked, so nobody is added. */
+    @ExceptionHandler(PeopleUnavailableException.class)
+    ResponseEntity<ErrorResponse> directoryUnavailable() {
+        return refuse(HttpStatus.SERVICE_UNAVAILABLE, "DIRECTORY_UNAVAILABLE",
+                "The employee directory is temporarily unavailable");
     }
 
     private static ResponseEntity<ErrorResponse> refuse(HttpStatus status, String code, String message) {
