@@ -26,7 +26,7 @@ type ToDo = {
 
 type NumberCardProps = {
   label: string;
-  value: number | undefined;
+  value: React.ReactNode;
   /** The line under the number, when there is something to add. */
   note?: string;
 };
@@ -45,9 +45,19 @@ const NumberCard: React.FC<NumberCardProps> = ({ label, value, note }) => (
 const count = (template: string, n: number) =>
   template.replace("{count}", String(n));
 
+/** "+8%" or "-3%" put into the template; nothing when there is no day before to compare with. */
+const changeNote = (template: string, percent: number | null | undefined) =>
+  percent === null || percent === undefined
+    ? ""
+    : template.replace("{change}", `${percent >= 0 ? "+" : ""}${percent}%`);
+
 /** The admin console's overview (prototype `aOverview()`, US-ADM-01): where a platform admin lands. */
 const AdminOverviewPage: React.FC = () => {
-  const { adminConsole, adminOverview: messages } = useMessages();
+  const {
+    adminConsole,
+    adminOverview: messages,
+    usage: usageMessages,
+  } = useMessages();
   const navigate = useNavigate();
   const { data: workspaces, isPending: workspacesPending } = useQuery({
     queryKey: ["enterprise", "admin-overview", "workspaces"],
@@ -154,6 +164,14 @@ const AdminOverviewPage: React.FC = () => {
           note={
             pending > 0 ? count(messages.pendingServiceAccounts, pending) : ""
           }
+        />
+        <NumberCard
+          label={usageMessages.yesterdayCard}
+          value={dailySpans?.yesterday?.spans.toLocaleString("en-US")}
+          note={changeNote(
+            usageMessages.changeVsDayBefore,
+            dailySpans?.yesterday?.changePercent,
+          )}
         />
       </div>
       <SpansTrend days={days} onDaysChange={setDays} data={dailySpans} />

@@ -26,6 +26,7 @@ import {
   ArchiveWorkspaceDialog,
   RestoreWorkspaceButton,
 } from "./ArchiveWorkspace";
+import RecentSpans from "./RecentSpans";
 import ServiceAccountsTable from "./ServiceAccountsTable";
 
 const detailQueryKey = (workspace: string) => [
@@ -196,6 +197,7 @@ const AdminWorkspaceDetailPage: React.FC = () => {
     adminConsole,
     workspaceDetail: messages,
     archiveWorkspace: archiveMessages,
+    usage: usageMessages,
   } = useMessages();
   const queryClient = useQueryClient();
   const [appointing, setAppointing] = useState(false);
@@ -220,6 +222,10 @@ const AdminWorkspaceDetailPage: React.FC = () => {
     { label: messages.members, value: detail.memberCount },
     { label: messages.projects, value: <ProjectCount workspace={detail} /> },
     { label: messages.serviceAccounts, value: detail.serviceAccountCount },
+    {
+      label: usageMessages.recentSpansCard,
+      value: <RecentSpans workspace={detail.name} />,
+    },
     { label: messages.created, value: formatDate(detail.createdAt) },
   ];
 

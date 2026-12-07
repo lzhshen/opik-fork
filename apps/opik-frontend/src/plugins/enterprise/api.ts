@@ -813,3 +813,20 @@ export const fetchWorkspaceUsage = async (): Promise<WorkspaceUsage | null> => {
   const response = await send("/enterprise-api/usage/workspaces");
   return response.ok ? ((await response.json()) as WorkspaceUsage) : null;
 };
+
+/** One workspace's spans in the last 30 days; `spans` is null when usage is not available. */
+export type OneWorkspaceUsage = {
+  available: boolean;
+  workspace: string;
+  spans: number | null;
+};
+
+/** Platform admins and the workspace's members; null when refused or the request failed. */
+export const fetchOneWorkspaceUsage = async (
+  workspaceName: string,
+): Promise<OneWorkspaceUsage | null> => {
+  const response = await send(
+    `/enterprise-api/usage/workspaces/${encodeURIComponent(workspaceName)}`,
+  );
+  return response.ok ? ((await response.json()) as OneWorkspaceUsage) : null;
+};

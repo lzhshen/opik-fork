@@ -12,7 +12,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import useAppStore from "@/store/AppStore";
 import usePluginsStore from "@/store/PluginsStore";
 import { useLocale } from "./i18n";
-import { ZHANG_WEI, fakeEnterpriseApi, myWorkspaces } from "./testing/fakeEnterpriseApi";
+import {
+  LI_NA,
+  RD_MEMBERS,
+  ZHANG_WEI,
+  fakeEnterpriseApi,
+  myPermissions,
+  myWorkspaces,
+} from "./testing/fakeEnterpriseApi";
 import {
   OpikRequest,
   fakeOpikBackend,
@@ -87,10 +94,72 @@ const WORKSPACES = [
 /** Opik's number of projects per workspace. */
 const PROJECTS = { [RD]: 3, [CS]: 2, [RISK]: 1 };
 
+/** rd-agent-platform's own usage card, as `GET /enterprise-api/usage/workspaces/{name}` answers it. */
+const rdUsage = (available: boolean) => ({
+  [`/enterprise-api/usage/workspaces/${RD}`]: {
+    status: 200,
+    body: available
+      ? { available: true, workspace: RD, spans: 1_102_330 }
+      : { available: false, workspace: RD, spans: null },
+  },
+});
+
+/** rd-agent-platform as its overview (members' summary) and the admin console's detail describe it. */
+const RD_ROUTES = {
+  [`/enterprise-api/workspaces/${RD}/summary`]: {
+    status: 200,
+    body: {
+      name: RD,
+      createdAt: "2026-11-03T09:00:00Z",
+      memberCount: 3,
+      managers: [
+        { account: "li.na", name: "李娜", department: "研发 · Agent 组" },
+      ],
+    },
+  },
+  [`/enterprise-api/workspaces/${RD}`]: {
+    status: 200,
+    body: {
+      name: RD,
+      status: "ACTIVE",
+      createdAt: "2026-11-03T09:00:00Z",
+      memberCount: 3,
+      serviceAccountCount: 0,
+      managers: RD_MEMBERS.slice(0, 1),
+      members: RD_MEMBERS,
+      serviceAccounts: [],
+    },
+  },
+  [`/enterprise-api/workspaces/${RD}/members`]: {
+    status: 200,
+    body: RD_MEMBERS,
+  },
+  [`/enterprise-api/workspaces/${RD}/service-accounts`]: {
+    status: 200,
+    body: [],
+  },
+};
+
+/** 李娜 signed in to rd-agent-platform, which she manages. */
+const liNaInRd = ({ usage = true } = {}) =>
+  fakeEnterpriseApi({
+    "/enterprise-api/auth/me": { status: 200, body: LI_NA },
+    "/enterprise-api/workspaces/mine": myWorkspaces(RD, CS),
+    [`/enterprise-api/workspaces/${RD}/my-permissions`]: myPermissions("Manage"),
+    ...RD_ROUTES,
+    ...rdUsage(usage),
+  });
+
+/** The value shown on the workspace overview's number card labelled `label`. */
+const numberCard = (label: string) =>
+  screen.getByRole("group", { name: label }).textContent?.replace(label, "");
+
 /** 张伟 signed in to the management service; `usage` false answers every usage query "not available". */
 const managementService = ({ usage = true } = {}) =>
   fakeEnterpriseApi({
     "/enterprise-api/auth/me": { status: 200, body: ZHANG_WEI },
+    ...RD_ROUTES,
+    ...rdUsage(usage),
     "/enterprise-api/workspaces/mine": myWorkspaces(RD, CS),
     "/enterprise-api/workspaces": { status: 200, body: WORKSPACES },
     "/enterprise-api/workspaces/summary": {
@@ -294,5 +363,37 @@ describe("US-ADM-02 AC-5: from the usage table to a workspace's detail", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: CS }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("US-ADM-02 AC-6: spans yesterday and the workspace cards", () => {
+  it("张伟's overview shows 昨日 span 数 150,976 and 较前日 +8%", async () => {
+    managementService();
+    await openInBrowser("/admin/overview");
+
+    const yesterday = await region("昨日 span 数");
+    expect(await yesterday.findByText("150,976")).toBeInTheDocument();
+    expect(yesterday.getByText("较前日 +8%")).toBeInTheDocument();
+  });
+
+  it("李娜's rd-agent-platform overview shows 近 30 日 span 数 110.2 万", async () => {
+    liNaInRd();
+    await openInBrowser(`/${RD}/overview`);
+
+    expect(
+      await screen.findByRole("heading", { name: "概览" }),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(numberCard("近 30 日 span 数")).toBe("110.2 万"));
+  });
+
+  it("张伟's rd-agent-platform detail shows 近 30 日 span 数 110.2 万", async () => {
+    managementService();
+    await openInBrowser(`/admin/workspaces/${RD}`);
+
+    const tiles = await screen.findByRole("list", { name: "概况" });
+    const tile = (await within(tiles).findByText("近 30 日 span 数")).closest(
+      "li",
+    ) as HTMLElement;
+    await waitFor(() => expect(tile).toHaveTextContent("110.2 万"));
   });
 });

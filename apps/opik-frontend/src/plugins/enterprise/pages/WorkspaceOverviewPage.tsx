@@ -28,6 +28,7 @@ import {
 import { Locale, formatRoleLabel, useLocale, useMessages } from "../i18n";
 import { formatCount } from "../i18n/formatCount";
 import { useWorkspaceAccess } from "../navigation/WorkspaceAccessGate";
+import RecentSpans from "./RecentSpans";
 import ServiceAccountsTable from "./ServiceAccountsTable";
 
 const NOT_AVAILABLE = "—";
@@ -423,7 +424,7 @@ const NumberCard: React.FC<{ label: string; value: React.ReactNode }> = ({
  */
 const WorkspaceOverviewPage: React.FC = () => {
   const workspaceName = useActiveWorkspaceName();
-  const { overview } = useMessages();
+  const { overview, usage } = useMessages();
   const { permissions } = useWorkspaceAccess();
   const manager =
     permissions.includes("member_manage") &&
@@ -474,6 +475,10 @@ const WorkspaceOverviewPage: React.FC = () => {
             value={activeServiceAccounts ?? NOT_AVAILABLE}
           />
         )}
+        <NumberCard
+          label={usage.recentSpansCard}
+          value={<RecentSpans workspace={workspaceName} />}
+        />
         <NumberCard
           label={overview.createdAt}
           value={formatDate(summary?.createdAt)}
