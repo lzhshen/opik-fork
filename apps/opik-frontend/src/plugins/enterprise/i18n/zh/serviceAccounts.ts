@@ -16,6 +16,7 @@ const serviceAccounts = {
   pending: "待审批",
   active: "已生效",
   withdraw: "撤回申请",
+  manageKeys: "管理 Key",
   dialogTitle: "申请服务账号",
   name: "名称",
   namePlaceholder: "例如 support-agent-prod",
