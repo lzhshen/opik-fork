@@ -107,20 +107,20 @@ stories:
     title: "修改角色与移除成员"
     wave: 7
     priority: P0
-    status: pending
-    pr: ""
+    status: done
+    pr: "#17"
   US-SA-02:
     title: "审核服务账号申请"
     wave: 7
     priority: P0
-    status: pending
-    pr: ""
+    status: done
+    pr: "#16"
   US-ACC-01:
     title: "入驻主线端到端验收"
     wave: 7
     priority: P0
-    status: pending
-    pr: ""
+    status: done
+    pr: "#18"
   # --- Wave 8（串行链 → · 优先级闭环里程碑）---
   US-SA-03:
     title: "生成与删除 Key"
