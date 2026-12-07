@@ -40,7 +40,8 @@ const page = (
   name: "admin" | "no-workspace",
   path: string,
   pathname: string,
-): Landing => (pathname === path ? { page: name } : { page: name, redirectTo: path });
+): Landing =>
+  pathname === path ? { page: name } : { page: name, redirectTo: path };
 
 /**
  * US-AUTH-02 (prototype `enter()`): a platform admin lands in the admin console's workspace list, someone without a

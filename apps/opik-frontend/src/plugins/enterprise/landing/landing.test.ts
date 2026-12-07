@@ -28,7 +28,12 @@ describe("where a signed-in person lands (US-AUTH-02)", () => {
     (_who, principal, myWorkspaces, expected) => {
       for (const pathname of ["/", "/login"]) {
         expect(
-          decideLanding({ principal, myWorkspaces, pathname, lastWorkspace: null }),
+          decideLanding({
+            principal,
+            myWorkspaces,
+            pathname,
+            lastWorkspace: null,
+          }),
         ).toMatchObject(expected);
       }
     },

@@ -71,3 +71,12 @@ export const signInAsBuiltInAdmin = async (
 export const signOut = async (): Promise<void> => {
   await send("/enterprise-api/auth/sign-out", { method: "POST" });
 };
+
+/** The workspaces the signed-in person can enter, oldest first; null without a live session or when unavailable. */
+export const fetchMyWorkspaces = async (): Promise<string[] | null> => {
+  const response = await send("/enterprise-api/workspaces/mine");
+  if (!response.ok) return null;
+  return ((await response.json()) as { name: string }[]).map(
+    ({ name }) => name,
+  );
+};
