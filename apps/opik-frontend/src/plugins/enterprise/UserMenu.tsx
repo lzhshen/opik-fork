@@ -15,7 +15,7 @@ import {
 import { Tag } from "@/ui/tag";
 import { Principal, fetchCurrentPrincipal, signOut } from "./api";
 import { Locale, useLocale, useMessages } from "./i18n";
-import { ADMIN_CONSOLE_PATH } from "./landing";
+import { ADMIN_OVERVIEW_PATH } from "./landing";
 import PlatformAdminEntry from "./PlatformAdminEntry";
 
 type UserMenuProps = {
@@ -96,7 +96,7 @@ const UserMenu: React.FC<UserMenuProps> = ({
           {isPlatformAdmin && router && (
             <DropdownMenuItem
               className="cursor-pointer"
-              onSelect={() => router.navigate({ to: ADMIN_CONSOLE_PATH })}
+              onSelect={() => router.navigate({ to: ADMIN_OVERVIEW_PATH })}
             >
               {platformAdmin.adminConsole}
             </DropdownMenuItem>

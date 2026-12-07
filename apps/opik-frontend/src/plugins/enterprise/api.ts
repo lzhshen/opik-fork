@@ -72,6 +72,18 @@ export const signOut = async (): Promise<void> => {
   await send("/enterprise-api/auth/sign-out", { method: "POST" });
 };
 
+/** The admin console overview's user numbers (`getUserSummary`); the built-in admin is in neither. */
+export type UserCounts = {
+  totalCount: number;
+  activeLast7DaysCount: number;
+};
+
+/** Null when the person may not see them or they are unavailable. */
+export const fetchUserSummary = async (): Promise<UserCounts | null> => {
+  const response = await send("/enterprise-api/users/summary");
+  return response.ok ? ((await response.json()) as UserCounts) : null;
+};
+
 /** A workspace the signed-in person can enter, with the name of the role they hold there (built-in or custom). */
 export type MyWorkspace = {
   name: string;
@@ -118,6 +130,21 @@ export const fetchWorkspaces = async (): Promise<WorkspaceSummary[] | null> => {
   const response = await send("/enterprise-api/workspaces");
   return response.ok ? ((await response.json()) as WorkspaceSummary[]) : null;
 };
+
+/** The admin console overview's workspace numbers (`getWorkspaceSummary`). */
+export type WorkspaceCounts = {
+  activeCount: number;
+  archivedCount: number;
+  /** Workspaces in use without a manager, oldest first. */
+  workspacesWithoutManager: string[];
+};
+
+/** Null when the person may not see them or they are unavailable. */
+export const fetchWorkspaceSummary =
+  async (): Promise<WorkspaceCounts | null> => {
+    const response = await send("/enterprise-api/workspaces/summary");
+    return response.ok ? ((await response.json()) as WorkspaceCounts) : null;
+  };
 
 export type CreateWorkspaceRefusal =
   | "invalid-name"
@@ -366,6 +393,21 @@ export const fetchAllServiceAccounts = async (): Promise<
   const response = await send(ALL_SERVICE_ACCOUNTS);
   return response.ok ? ((await response.json()) as ServiceAccount[]) : null;
 };
+
+/** The admin console overview's service account numbers (`getServiceAccountSummary`). */
+export type ServiceAccountCounts = {
+  activeCount: number;
+  pendingApprovalCount: number;
+};
+
+/** Null when the person may not see them or they are unavailable. */
+export const fetchServiceAccountSummary =
+  async (): Promise<ServiceAccountCounts | null> => {
+    const response = await send(`${ALL_SERVICE_ACCOUNTS}/summary`);
+    return response.ok
+      ? ((await response.json()) as ServiceAccountCounts)
+      : null;
+  };
 
 export type ReviewDecision = "approve" | "reject";
 

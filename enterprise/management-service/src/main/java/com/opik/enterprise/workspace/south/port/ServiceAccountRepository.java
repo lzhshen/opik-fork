@@ -18,6 +18,12 @@ public interface ServiceAccountRepository {
     /** The workspace's service account with this id; empty when it has none such. */
     Optional<ServiceAccount> findInWorkspace(String workspaceId, String id);
 
+    /** How many service accounts are in effect in a workspace that is not archived. */
+    int countActiveInUsableWorkspaces();
+
+    /** How many requests wait for approval, in whichever workspace. */
+    int countPendingApproval();
+
     /** The service account with this id, in whichever workspace; empty when there is none such. */
     Optional<ServiceAccount> findById(String id);
 

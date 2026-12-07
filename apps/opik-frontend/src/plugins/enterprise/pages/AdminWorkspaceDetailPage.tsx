@@ -12,7 +12,7 @@ import {
   revokeManager,
 } from "../api";
 import { formatRoleLabel, useMessages } from "../i18n";
-import { ADMIN_CONSOLE_PATH } from "../landing";
+import { ADMIN_WORKSPACES_PATH } from "../landing";
 import AdminConsolePage from "./AdminConsolePage";
 import {
   ProjectCount,
@@ -208,7 +208,7 @@ const AdminWorkspaceDetailPage: React.FC = () => {
       >
         <span>{adminConsole.title}</span>
         <span>/</span>
-        <Link to={ADMIN_CONSOLE_PATH} className="hover:underline">
+        <Link to={ADMIN_WORKSPACES_PATH} className="hover:underline">
           {adminConsole.workspaces}
         </Link>
         <span>/</span>

@@ -13,6 +13,7 @@ import com.opik.enterprise.workspace.pl.ApiKeyRevoked;
 import com.opik.enterprise.workspace.pl.IssuedApiKey;
 import com.opik.enterprise.workspace.pl.NewServiceAccount;
 import com.opik.enterprise.workspace.pl.ServiceAccountApproved;
+import com.opik.enterprise.workspace.pl.ServiceAccountCounts;
 import com.opik.enterprise.workspace.pl.ServiceAccountCreated;
 import com.opik.enterprise.workspace.pl.ServiceAccountItem;
 import com.opik.enterprise.workspace.pl.ServiceAccountRejected;
@@ -254,6 +255,16 @@ public class ServiceAccountAppService {
         Map<String, String> workspaceNames = workspaces.findAll().stream()
                 .collect(Collectors.toMap(workspace -> workspace.id(), workspace -> workspace.name().value()));
         return itemsOf(serviceAccounts.findAll(), workspaceNames);
+    }
+
+    /**
+     * {@code getServiceAccountSummary} for the admin console overview: those in effect in a workspace still in use, and
+     * the requests waiting for approval (rule 4).
+     */
+    @Transactional(readOnly = true)
+    public ServiceAccountCounts getServiceAccountSummary() {
+        return new ServiceAccountCounts(serviceAccounts.countActiveInUsableWorkspaces(),
+                serviceAccounts.countPendingApproval());
     }
 
     private List<ServiceAccountItem> itemsOf(List<ServiceAccount> accounts, Map<String, String> workspaceNames) {

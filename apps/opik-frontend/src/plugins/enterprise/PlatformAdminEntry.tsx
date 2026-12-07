@@ -11,7 +11,7 @@ import {
 } from "@/ui/dropdown-menu";
 import { Input } from "@/ui/input";
 import { useMessages } from "./i18n";
-import { ADMIN_CONSOLE_PATH } from "./landing";
+import { ADMIN_OVERVIEW_PATH } from "./landing";
 import { useMyWorkspaces } from "./myWorkspaces";
 
 const isAdminConsole = (pathname: string) =>
@@ -94,7 +94,7 @@ const BackToAdminConsole: React.FC = () => {
     <Button
       variant="outline"
       size="sm"
-      onClick={() => navigate({ to: ADMIN_CONSOLE_PATH })}
+      onClick={() => navigate({ to: ADMIN_OVERVIEW_PATH })}
     >
       {text.adminConsole}
     </Button>

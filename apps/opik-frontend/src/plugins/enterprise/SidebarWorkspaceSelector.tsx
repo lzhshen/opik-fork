@@ -15,7 +15,7 @@ import {
 } from "@/ui/dropdown-menu";
 import { Input } from "@/ui/input";
 import { useLocale, useMessages } from "./i18n";
-import { ADMIN_CONSOLE_PATH } from "./landing";
+import { ADMIN_WORKSPACES_PATH } from "./landing";
 import { useMyWorkspaces } from "./myWorkspaces";
 import { roleBadge } from "./navigation";
 import { useWorkspaceAccess } from "./navigation/WorkspaceAccessGate";
@@ -217,7 +217,7 @@ const SidebarWorkspaceSelector: React.FC<SidebarWorkspaceSelectorProps> = ({
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem
-              onSelect={() => navigate({ to: ADMIN_CONSOLE_PATH })}
+              onSelect={() => navigate({ to: ADMIN_WORKSPACES_PATH })}
             >
               {platformAdmin.manageWorkspaces}
             </DropdownMenuItem>

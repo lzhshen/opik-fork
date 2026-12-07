@@ -276,7 +276,7 @@ describe("US-WS-05 AC-3: back to the admin console", () => {
     ).not.toBeInTheDocument();
     fireEvent.click(adminConsole);
 
-    await landsOn("/admin/workspaces");
+    await landsOn("/admin/overview");
     expect(
       await screen.findByRole("button", { name: "进入工作区" }),
     ).toBeInTheDocument();
@@ -291,7 +291,7 @@ describe("US-WS-05 AC-3: back to the admin console", () => {
     );
     fireEvent.click(avatarMenu.getByRole("menuitem", { name: "管理后台" }));
 
-    await landsOn("/admin/workspaces");
+    await landsOn("/admin/overview");
   });
 
   it("reads Admin console in English", async () => {

@@ -15,7 +15,8 @@ export type LandingInput = {
   lastWorkspace: string | null;
 };
 
-export const ADMIN_CONSOLE_PATH = "/admin/workspaces";
+export const ADMIN_OVERVIEW_PATH = "/admin/overview";
+export const ADMIN_WORKSPACES_PATH = "/admin/workspaces";
 export const ADMIN_SERVICE_ACCOUNTS_PATH = "/admin/service-accounts";
 export const NO_WORKSPACE_PATH = "/no-workspace";
 
@@ -38,10 +39,14 @@ const overviewOf = (workspace: string) =>
 
 /** One workspace's page in the admin console (US-WS-03). */
 export const adminWorkspacePath = (workspace: string) =>
-  `${ADMIN_CONSOLE_PATH}/${encodeURIComponent(workspace)}`;
+  `${ADMIN_WORKSPACES_PATH}/${encodeURIComponent(workspace)}`;
 
-/** The admin console's pages; any other admin address goes to the first, its workspace list. */
-const ADMIN_CONSOLE_PAGES = [ADMIN_CONSOLE_PATH, ADMIN_SERVICE_ACCOUNTS_PATH];
+/** The admin console's pages; any other admin address goes to the first, its overview. */
+const ADMIN_CONSOLE_PAGES = [
+  ADMIN_OVERVIEW_PATH,
+  ADMIN_WORKSPACES_PATH,
+  ADMIN_SERVICE_ACCOUNTS_PATH,
+];
 
 const isWorkspaceDetailPath = (pathname: string) =>
   /^\/admin\/workspaces\/[^/]+$/.test(pathname);
@@ -58,7 +63,7 @@ const page = (
     : { page: name, redirectTo: paths[0] };
 
 /**
- * US-AUTH-02 (prototype `enter()`): a platform admin lands in the admin console's workspace list, someone without a
+ * US-AUTH-02 (prototype `enter()`): a platform admin lands in the admin console's overview (US-ADM-01), someone without a
  * workspace on the "no workspace yet" page, anyone else in the overview of the workspace they were last in, or else
  * their oldest one. An address inside a workspace they can enter is kept; any other workspace address is never shown.
  */
