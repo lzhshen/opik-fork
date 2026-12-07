@@ -1,19 +1,21 @@
 import { vi } from "vitest";
 
 type Reply = { status: number; body?: unknown };
-type Route = (init?: RequestInit) => Reply;
+type Route = (init: RequestInit | undefined, url: URL) => Reply;
 
 /**
  * Stands in for the management service at the fetch boundary: each `/enterprise-api/...` path answers with the
- * given reply. Unknown paths answer 404. Returns the spy so tests can inspect what was sent.
+ * given reply (a function is also handed the full URL, query included). Unknown paths answer 404. Returns the spy so tests can inspect what was sent.
  */
 export const fakeEnterpriseApi = (routes: Record<string, Reply | Route>) => {
   const fetchSpy = vi.fn(
     async (input: RequestInfo | URL, init?: RequestInit) => {
-      const path = new URL(String(input), "http://localhost").pathname;
-      const route = routes[path];
+      const url = new URL(String(input), "http://localhost");
+      const route = routes[url.pathname];
       const reply: Reply =
-        typeof route === "function" ? route(init) : (route ?? { status: 404 });
+        typeof route === "function"
+          ? route(init, url)
+          : (route ?? { status: 404 });
       return new Response(
         reply.body === undefined ? null : JSON.stringify(reply.body),
         {
