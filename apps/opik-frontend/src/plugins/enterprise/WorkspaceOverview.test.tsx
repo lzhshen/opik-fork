@@ -565,3 +565,57 @@ describe("US-OVW-02 AC-1: what a manager sees beyond other members", () => {
     ).toBeInTheDocument();
   });
 });
+
+/** The 待办事项 section. */
+const toDo = () => screen.findByRole("region", { name: "待办事项" });
+
+/** The to-do item whose text includes `text`. */
+const toDoItem = async (text: string) =>
+  within(await toDo())
+    .getAllByRole("listitem")
+    .find((item) => item.textContent?.includes(text)) as HTMLElement;
+
+const ACTIVE_ONLY = RD_SERVICE_ACCOUNTS.filter(
+  ({ status }) => status === "ACTIVE",
+);
+
+describe("US-OVW-02 AC-2: a pending application is on the to-do list", () => {
+  it("李娜 sees rag-search-prompts waiting for a platform admin, and 查看 opens the 服务账号 tab", async () => {
+    opikHas(RD_PROJECTS);
+    managerSignedIn(LI_NA);
+    await openInBrowser(`/${RD}/overview`);
+
+    const item = await toDoItem(
+      "1 个服务账号申请正在等待平台管理员审批：rag-search-prompts",
+    );
+    expect(within(item).getByText("审批中")).toBeInTheDocument();
+
+    fireEvent.click(within(item).getByRole("button", { name: "查看" }));
+
+    await waitFor(() => expect(window.location.pathname).toBe(`/${RD}/access`));
+    expect(
+      await screen.findByRole("tab", { name: "服务账号 (3)" }),
+    ).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("several pending applications are counted and named with 、", async () => {
+    opikHas(RD_PROJECTS);
+    managerSignedIn(LI_NA, {
+      serviceAccounts: [
+        ...RD_SERVICE_ACCOUNTS,
+        {
+          ...RD_SERVICE_ACCOUNTS[2],
+          id: "sa-agent-chat-dev",
+          name: "agent-chat-dev",
+        },
+      ],
+    });
+    await openInBrowser(`/${RD}/overview`);
+
+    expect(
+      await toDoItem(
+        "2 个服务账号申请正在等待平台管理员审批：rag-search-prompts、agent-chat-dev",
+      ),
+    ).toBeDefined();
+  });
+});

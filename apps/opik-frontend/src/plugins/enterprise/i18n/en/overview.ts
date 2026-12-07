@@ -26,6 +26,11 @@ const overview: Record<keyof typeof zh, string> = {
   noMembers: "No members yet",
   serviceAccounts: "Service accounts",
   manageServiceAccounts: "Manage service accounts →",
+  toDo: "To do",
+  inReview: "In review",
+  pendingApplications: "{count} service account request(s) waiting for a platform admin: {names}",
+  view: "View",
+  namesSeparator: ", ",
 };
 
 export default overview;

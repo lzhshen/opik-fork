@@ -23,6 +23,11 @@ const overview = {
   noMembers: "还没有成员",
   serviceAccounts: "服务账号",
   manageServiceAccounts: "管理服务账号 →",
+  toDo: "待办事项",
+  inReview: "审批中",
+  pendingApplications: "{count} 个服务账号申请正在等待平台管理员审批：{names}",
+  view: "查看",
+  namesSeparator: "、",
 };
 
 export default overview;

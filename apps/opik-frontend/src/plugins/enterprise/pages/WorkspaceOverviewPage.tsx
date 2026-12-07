@@ -15,6 +15,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/ui/table";
+import { Button } from "@/ui/button";
 import { Tag } from "@/ui/tag";
 import {
   ServiceAccount,
@@ -230,10 +231,13 @@ const membersByRole = (members: WorkspaceMember[]): [string, number][] => {
     .map((role) => [role, counts.get(role) ?? 0]);
 };
 
+/** The tabs of access management the overview links to. */
+type AccessTab = "members" | "serviceAccounts";
+
 /** A link to this workspace's access management, opened on the given tab. */
 const AccessLink: React.FC<{
   workspaceName: string;
-  tab: "members" | "serviceAccounts";
+  tab: AccessTab;
   children: React.ReactNode;
 }> = ({ workspaceName, tab, children }) => (
   <Link
@@ -310,6 +314,80 @@ const ServiceAccountsSection: React.FC<{
         serviceAccounts={serviceAccounts ?? []}
         isPending={isPending}
       />
+    </section>
+  );
+};
+
+type ToDoItem = {
+  key: string;
+  tag: React.ReactNode;
+  text: string;
+  tab: AccessTab;
+};
+
+/**
+ * What waits on the manager (prototype `pOverview()` `todo`): applications a platform admin has yet to review. Not
+ * rendered at all when nothing waits.
+ */
+const ToDoSection: React.FC<{
+  workspaceName: string;
+  serviceAccounts: ServiceAccount[];
+}> = ({ workspaceName, serviceAccounts }) => {
+  const { overview } = useMessages();
+  const navigate = useNavigate();
+  const names = (list: string[]) => list.join(overview.namesSeparator);
+  const describe = (template: string, list: string[]) =>
+    template
+      .replace("{count}", String(list.length))
+      .replace("{names}", names(list));
+
+  const pending = serviceAccounts
+    .filter(({ status }) => status === "PENDING_APPROVAL")
+    .map(({ name }) => name);
+  const items: ToDoItem[] = [
+    ...(pending.length > 0
+      ? [
+          {
+            key: "pending",
+            tag: <Tag variant="yellow">{overview.inReview}</Tag>,
+            text: describe(overview.pendingApplications, pending),
+            tab: "serviceAccounts" as const,
+          },
+        ]
+      : []),
+  ];
+  if (items.length === 0) return null;
+
+  return (
+    <section
+      aria-labelledby="overview-to-do"
+      className="mb-3 rounded-md border bg-background px-4 py-3"
+    >
+      <h2 id="overview-to-do" className="comet-title-s">
+        {overview.toDo}
+      </h2>
+      <ul className="mt-1.5">
+        {items.map(({ key, tag, text, tab }) => (
+          <li key={key} className="flex items-center gap-2 py-1.5">
+            {tag}
+            <span className="comet-body-s grow">{text}</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                navigate({
+                  to: "/$workspaceName/access",
+                  params: { workspaceName },
+                  search: { tab },
+                })
+              }
+            >
+              {overview.view}
+            </Button>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 };
@@ -392,6 +470,13 @@ const WorkspaceOverviewPage: React.FC = () => {
           value={formatDate(summary?.createdAt)}
         />
       </div>
+
+      {manager && serviceAccounts && (
+        <ToDoSection
+          workspaceName={workspaceName}
+          serviceAccounts={serviceAccounts}
+        />
+      )}
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <ProjectsSection workspaceName={workspaceName} projects={projects} />
