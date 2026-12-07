@@ -16,6 +16,7 @@ import enMemberChanges from "./en/memberChanges";
 import enNavigation from "./en/navigation";
 import enNoWorkspace from "./en/noWorkspace";
 import enOverview from "./en/overview";
+import enPermissions from "./en/permissions";
 import enPlatformAdmin from "./en/platformAdmin";
 import enRoles from "./en/roles";
 import enServiceAccounts from "./en/serviceAccounts";
@@ -39,6 +40,7 @@ import zhMemberChanges from "./zh/memberChanges";
 import zhNavigation from "./zh/navigation";
 import zhNoWorkspace from "./zh/noWorkspace";
 import zhOverview from "./zh/overview";
+import zhPermissions from "./zh/permissions";
 import zhPlatformAdmin from "./zh/platformAdmin";
 import zhRoles from "./zh/roles";
 import zhServiceAccounts from "./zh/serviceAccounts";
@@ -65,6 +67,7 @@ const messages = {
     navigation: zhNavigation,
     noWorkspace: zhNoWorkspace,
     overview: zhOverview,
+    permissions: zhPermissions,
     platformAdmin: zhPlatformAdmin,
     roles: zhRoles,
     serviceAccounts: zhServiceAccounts,
@@ -90,6 +93,7 @@ const messages = {
     navigation: enNavigation,
     noWorkspace: enNoWorkspace,
     overview: enOverview,
+    permissions: enPermissions,
     platformAdmin: enPlatformAdmin,
     roles: enRoles,
     serviceAccounts: enServiceAccounts,

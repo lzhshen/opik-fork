@@ -251,3 +251,88 @@ describe("US-ROLE-01 AC-2: members and workspaces are counted by membership", ()
     },
   );
 });
+
+const matrix = async (name = "权限对照表") =>
+  within(await screen.findByRole("table", { name }));
+
+/** The matrix row of one permission name: its label, then ✓ or — for each role in the header's order. */
+const matrixRowOf = async (permission: string, name?: string) =>
+  cellsOf(
+    (await matrix(name))
+      .getByText(new RegExp(`^${permission}( \\*)?$`))
+      .closest("tr") as HTMLElement,
+  );
+
+describe("US-ROLE-01 AC-3: the permission matrix follows rule 1", () => {
+  it("lists 41 names in five groups, each with its display name and permission name, and counts 41 / 37 / 4 / 10", async () => {
+    managementService(ZHANG_WEI);
+    await openInBrowser("/admin/roles");
+
+    expect(
+      await screen.findByRole("heading", { name: "权限对照表", level: 2 }),
+    ).toBeInTheDocument();
+    const table = await matrix();
+    expect(
+      table.getAllByRole("columnheader").map((header) => header.textContent),
+    ).toEqual(["权限", "管理", "读写", "标注", "只读"]);
+    expect(cellsOf(table.getByText("项数").closest("tr") as HTMLElement)).toEqual(
+      ["项数", "41", "37", "4", "10"],
+    );
+    expect(
+      table.getAllByRole("rowheader").map((header) => header.textContent),
+    ).toEqual(["可观测", "开发", "评测", "生产", "工作区管理"]);
+    const permissionRows = table
+      .getAllByRole("row")
+      .filter((row) => within(row).queryAllByText(/^[a-z_]+( \*)?$/).length);
+    expect(permissionRows).toHaveLength(41);
+
+    expect(await matrixRowOf("project_create")).toEqual([
+      "创建项目 project_create",
+      "✓",
+      "✓",
+      "—",
+      "—",
+    ]);
+    expect(await matrixRowOf("member_manage")).toEqual([
+      "管理成员与角色 member_manage *",
+      "✓",
+      "—",
+      "—",
+      "—",
+    ]);
+    expect(await matrixRowOf("trace_span_thread_annotate")).toEqual([
+      "打分和评论 trace_span_thread_annotate",
+      "✓",
+      "✓",
+      "✓",
+      "—",
+    ]);
+    expect(await matrixRowOf("alert_view")).toEqual([
+      "查看告警 alert_view *",
+      "✓",
+      "✓",
+      "—",
+      "✓",
+    ]);
+    expect(
+      screen.getByText(
+        "带 * 的权限名是管理服务自己补的，Opik 后端没有。读取 trace、span、会话没有单独的权限，是工作区成员就能读。「查看在线评测规则」「查看告警」只决定页面显不显示。",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it.each(Object.keys(ROLE_PERMISSIONS) as (keyof typeof ROLE_PERMISSIONS)[])(
+    "every tick in the %s column matches rule 1",
+    async (roleName) => {
+      managementService(ZHANG_WEI);
+      await openInBrowser("/admin/roles");
+
+      const column = ["Manage", "Write", "Annotate", "Read"].indexOf(roleName);
+      for (const [permission] of CATALOG) {
+        expect((await matrixRowOf(permission))[column + 1]).toBe(
+          ROLE_PERMISSIONS[roleName].includes(permission) ? "✓" : "—",
+        );
+      }
+    },
+  );
+});

@@ -10,7 +10,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/ui/table";
-import { RoleSummary, fetchRoles } from "../api";
+import { RoleCatalog, RoleSummary, fetchRoles } from "../api";
 import { formatRoleLabel, useLocale, useMessages } from "../i18n";
 import AdminConsolePage from "./AdminConsolePage";
 
@@ -28,6 +28,81 @@ const useRowLabel = () => {
     role.kind === "BUILT_IN" && locale === "zh"
       ? `${formatRoleLabel(role.name, locale)} ${role.name}`
       : formatRoleLabel(role.name, locale);
+};
+
+/**
+ * 权限对照表 (prototype `aRoles()`): the 41 names in use group by group, each with its display name and permission
+ * name (`*` on the five the management service adds), and a tick for every role that grants it.
+ */
+const PermissionMatrix: React.FC<{ catalog: RoleCatalog }> = ({ catalog }) => {
+  const { adminRoles: messages, permissions: names } = useMessages();
+  const groups: Record<string, string> = messages;
+  const displayNames: Record<string, string> = names;
+  const grants = catalog.roles.map((role) => new Set(role.permissions));
+
+  return (
+    <>
+      <h2 className="comet-title-s">{messages.matrix}</h2>
+      <Table aria-label={messages.matrix}>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{messages.permission}</TableHead>
+            {catalog.roles.map((role) => (
+              <TableHead key={role.id} className="text-center">
+                {formatRoleLabel(role.name)}
+              </TableHead>
+            ))}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          <TableRow>
+            <TableCell className="text-muted-slate">{messages.count}</TableCell>
+            {catalog.roles.map((role) => (
+              <TableCell key={role.id} className="text-center text-muted-slate">
+                {
+                  catalog.permissions.filter(({ name }) =>
+                    role.permissions.includes(name),
+                  ).length
+                }
+              </TableCell>
+            ))}
+          </TableRow>
+          {catalog.permissions.map((permission, index) => (
+            <React.Fragment key={permission.name}>
+              {permission.group !== catalog.permissions[index - 1]?.group && (
+                <TableRow className="bg-muted">
+                  <TableHead
+                    scope="row"
+                    colSpan={catalog.roles.length + 1}
+                    className="comet-body-xs-accented h-8 text-muted-slate"
+                  >
+                    {groups[permission.group]}
+                  </TableHead>
+                </TableRow>
+              )}
+              <TableRow>
+                <TableCell>
+                  {displayNames[permission.name]}{" "}
+                  <span className="comet-body-xs font-mono text-muted-slate">
+                    {permission.own ? `${permission.name} *` : permission.name}
+                  </span>
+                </TableCell>
+                {grants.map((granted, column) => (
+                  <TableCell
+                    key={catalog.roles[column].id}
+                    className="text-center"
+                  >
+                    {granted.has(permission.name) ? "✓" : NONE}
+                  </TableCell>
+                ))}
+              </TableRow>
+            </React.Fragment>
+          ))}
+        </TableBody>
+      </Table>
+      <p className="comet-body-xs text-muted-slate">{messages.note}</p>
+    </>
+  );
 };
 
 /**
@@ -94,6 +169,7 @@ const AdminRolesPage: React.FC = () => {
           </TableBody>
         </Table>
       )}
+      {data && <PermissionMatrix catalog={data} />}
     </AdminConsolePage>
   );
 };

@@ -19,6 +19,15 @@ const adminRoles: Record<keyof typeof zh, string> = {
   Write: "Create projects, log traces, run experiments.",
   Annotate: "View data and add annotations / feedback.",
   Read: "View data, cannot make changes.",
+  matrix: "Permission matrix",
+  permission: "Permission",
+  count: "Count",
+  note: "Names marked * are added by the management service and do not exist in the Opik backend. Reading traces, spans and threads has no permission of its own: any workspace member can. \"View online evaluation rules\" and \"View alerts\" only control page visibility.",
+  OBSERVABILITY: "Observability",
+  DEVELOPMENT: "Development",
+  EVALUATION: "Evaluation",
+  PRODUCTION: "Production",
+  WORKSPACE_MANAGEMENT: "Workspace administration",
 };
 
 export default adminRoles;

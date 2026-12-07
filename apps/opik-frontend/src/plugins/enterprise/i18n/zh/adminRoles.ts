@@ -19,6 +19,16 @@ const adminRoles = {
   Write: "可创建项目、上报 trace、运行实验。",
   Annotate: "可查看数据并添加标注与反馈。",
   Read: "可查看数据，不能修改。",
+  matrix: "权限对照表",
+  permission: "权限",
+  count: "项数",
+  note: "带 * 的权限名是管理服务自己补的，Opik 后端没有。读取 trace、span、会话没有单独的权限，是工作区成员就能读。「查看在线评测规则」「查看告警」只决定页面显不显示。",
+  // The permission groups, keyed as the management service names them.
+  OBSERVABILITY: "可观测",
+  DEVELOPMENT: "开发",
+  EVALUATION: "评测",
+  PRODUCTION: "生产",
+  WORKSPACE_MANAGEMENT: "工作区管理",
 };
 
 export default adminRoles;
