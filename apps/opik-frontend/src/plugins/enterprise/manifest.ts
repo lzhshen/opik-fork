@@ -1,7 +1,9 @@
 import { createRoute } from "@tanstack/react-router";
 
 import { definePlugin } from "@/lib/plugins";
-import WorkspaceSidebar, { isWorkspaceMenuPage } from "./access/WorkspaceSidebar";
+import WorkspaceSidebar, {
+  isWorkspaceMenuPage,
+} from "./access/WorkspaceSidebar";
 import LoginPage from "./login/LoginPage";
 import AccessManagementPage from "./pages/AccessManagementPage";
 import AdminWorkspacesPage from "./pages/AdminWorkspacesPage";
