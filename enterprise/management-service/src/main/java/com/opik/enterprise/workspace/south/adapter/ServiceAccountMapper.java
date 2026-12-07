@@ -29,7 +29,7 @@ interface ServiceAccountMapper {
             + " WHERE id = #{id}")
     Optional<ServiceAccountRow> findById(@Param("id") String id);
 
-    @Select("SELECT id, prefix, created_at, last_used_at FROM service_account_api_key"
+    @Select("SELECT id, prefix, secret_hash, created_at, last_used_at FROM service_account_api_key"
             + " WHERE service_account_id = #{serviceAccountId} ORDER BY created_at, prefix")
     List<ApiKeyRow> findKeys(@Param("serviceAccountId") String serviceAccountId);
 
@@ -40,8 +40,16 @@ interface ServiceAccountMapper {
             + " VALUES (#{id}, #{workspaceId}, #{name}, #{roleId}, #{purpose}, #{status}, #{requestedBy}, #{createdAt})")
     void insert(ServiceAccountRow serviceAccount);
 
+    @Insert("INSERT INTO service_account_api_key (id, service_account_id, prefix, secret_hash, created_at, last_used_at)"
+            + " VALUES (#{key.id}, #{serviceAccountId}, #{key.prefix}, #{key.secretHash}, #{key.createdAt},"
+            + " #{key.lastUsedAt})")
+    void insertKey(@Param("serviceAccountId") String serviceAccountId, @Param("key") ApiKeyRow key);
+
     @Update("UPDATE service_account SET status = #{status} WHERE id = #{id}")
     int updateStatus(@Param("id") String id, @Param("status") String status);
+
+    @Delete("DELETE FROM service_account_api_key WHERE service_account_id = #{serviceAccountId} AND id = #{keyId}")
+    void deleteKey(@Param("serviceAccountId") String serviceAccountId, @Param("keyId") String keyId);
 
     @Delete("DELETE FROM service_account_api_key WHERE service_account_id = #{id}")
     void deleteKeys(@Param("id") String id);
@@ -53,6 +61,6 @@ interface ServiceAccountMapper {
             String status, String requestedBy, Instant createdAt) {
     }
 
-    record ApiKeyRow(String id, String prefix, Instant createdAt, Instant lastUsedAt) {
+    record ApiKeyRow(String id, String prefix, String secretHash, Instant createdAt, Instant lastUsedAt) {
     }
 }

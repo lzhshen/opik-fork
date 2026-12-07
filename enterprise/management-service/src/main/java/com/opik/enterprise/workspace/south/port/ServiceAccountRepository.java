@@ -1,5 +1,6 @@
 package com.opik.enterprise.workspace.south.port;
 
+import com.opik.enterprise.workspace.domain.serviceaccount.ApiKey;
 import com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccount;
 import java.util.List;
 import java.util.Optional;
@@ -23,7 +24,7 @@ public interface ServiceAccountRepository {
     boolean nameTaken(String workspaceId, String name);
 
     /**
-     * Stores a service account just applied for or created.
+     * Stores a service account just applied for or created, with the keys it already holds.
      *
      * @throws ServiceAccountNameTakenException when another one in the workspace got the name first (the unique index)
      */
@@ -35,6 +36,12 @@ public interface ServiceAccountRepository {
      * @throws ServiceAccountNotFoundException when it is no longer kept (withdrawn meanwhile)
      */
     void saveStatus(ServiceAccount serviceAccount);
+
+    /** Stores a key just issued to a service account already kept: its prefix and digest, never its secret. */
+    void addKey(ServiceAccount serviceAccount, ApiKey key);
+
+    /** Forgets one key of a service account. */
+    void removeKey(ServiceAccount serviceAccount, ApiKey key);
 
     /** Forgets a service account and its keys (a withdrawn or rejected application is not kept). */
     void remove(ServiceAccount serviceAccount);

@@ -249,8 +249,13 @@ export type ApplyServiceAccountRefusal =
   | "role-not-allowed"
   | "failed";
 
+/** A service account just added; `initialKey` only when a platform admin created it in effect. */
+export type AddedServiceAccount = ServiceAccount & {
+  initialKey?: IssuedApiKey | null;
+};
+
 export type ApplyServiceAccountOutcome =
-  | { applied: ServiceAccount }
+  | { applied: AddedServiceAccount }
   | { refused: ApplyServiceAccountRefusal };
 
 const APPLY_REFUSALS: Record<string, ApplyServiceAccountRefusal> = {
@@ -260,7 +265,10 @@ const APPLY_REFUSALS: Record<string, ApplyServiceAccountRefusal> = {
   SERVICE_ACCOUNT_ROLE_NOT_ALLOWED: "role-not-allowed",
 };
 
-/** Applies for a service account in the workspace; it waits for a platform admin's approval. */
+/**
+ * Adds a service account to the workspace: a manager's waits for a platform admin's approval; a platform admin's is
+ * in effect at once, with its first key (whose secret is answered this once).
+ */
 export const applyServiceAccount = async (
   workspaceName: string,
   application: { name: string; role: "Read" | "Write"; purpose: string },
@@ -271,7 +279,7 @@ export const applyServiceAccount = async (
     body: JSON.stringify(application),
   });
   if (response.ok) {
-    return { applied: (await response.json()) as ServiceAccount };
+    return { applied: (await response.json()) as AddedServiceAccount };
   }
   const error = (await response.json().catch(() => null)) as {
     code?: string;
@@ -286,6 +294,64 @@ export const withdrawServiceAccount = async (
 ): Promise<boolean> => {
   const response = await send(
     `${serviceAccountsOf(workspaceName)}/${encodeURIComponent(serviceAccountId)}`,
+    { method: "DELETE" },
+  );
+  return response.ok;
+};
+
+/** One key of a service account, known by its prefix only; `lastUsedAt` is null when never used. */
+export type ApiKey = {
+  id: string;
+  prefix: string;
+  createdAt: string;
+  lastUsedAt?: string | null;
+};
+
+/** A key just issued: its full `secret` is answered this once and can never be fetched again. */
+export type IssuedApiKey = ApiKey & { secret: string };
+
+const keysOf = (workspaceName: string, serviceAccountId: string) =>
+  `${serviceAccountsOf(workspaceName)}/${encodeURIComponent(serviceAccountId)}/keys`;
+
+/** The service account's keys, oldest first; null when they cannot be listed. */
+export const fetchApiKeys = async (
+  workspaceName: string,
+  serviceAccountId: string,
+): Promise<ApiKey[] | null> => {
+  const response = await send(keysOf(workspaceName, serviceAccountId));
+  return response.ok ? ((await response.json()) as ApiKey[]) : null;
+};
+
+export type IssueApiKeyOutcome =
+  | { issued: IssuedApiKey }
+  | { refused: "not-active" | "failed" };
+
+/** Issues a new key; the answer holds its full secret, this once. */
+export const issueApiKey = async (
+  workspaceName: string,
+  serviceAccountId: string,
+): Promise<IssueApiKeyOutcome> => {
+  const response = await send(keysOf(workspaceName, serviceAccountId), {
+    method: "POST",
+  });
+  if (response.ok) return { issued: (await response.json()) as IssuedApiKey };
+  const error = (await response.json().catch(() => null)) as {
+    code?: string;
+  } | null;
+  return {
+    refused:
+      error?.code === "SERVICE_ACCOUNT_NOT_ACTIVE" ? "not-active" : "failed",
+  };
+};
+
+/** Deletes one key of the service account. False when the service refused. */
+export const revokeApiKey = async (
+  workspaceName: string,
+  serviceAccountId: string,
+  keyId: string,
+): Promise<boolean> => {
+  const response = await send(
+    `${keysOf(workspaceName, serviceAccountId)}/${encodeURIComponent(keyId)}`,
     { method: "DELETE" },
   );
   return response.ok;

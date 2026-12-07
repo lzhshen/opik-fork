@@ -56,6 +56,7 @@ class MyBatisServiceAccountRepository implements ServiceAccountRepository {
         } catch (DuplicateKeyException e) {
             throw new ServiceAccountNameTakenException(serviceAccount.name(), e);
         }
+        serviceAccount.keys().forEach(key -> addKey(serviceAccount, key));
     }
 
     @Override
@@ -63,6 +64,17 @@ class MyBatisServiceAccountRepository implements ServiceAccountRepository {
         if (mapper.updateStatus(serviceAccount.id(), serviceAccount.status().name()) == 0) {
             throw new ServiceAccountNotFoundException(serviceAccount.id());
         }
+    }
+
+    @Override
+    public void addKey(ServiceAccount serviceAccount, ApiKey key) {
+        mapper.insertKey(serviceAccount.id(), new ServiceAccountMapper.ApiKeyRow(key.id(), key.prefix(),
+                key.secretHash(), key.createdAt(), key.lastUsedAt()));
+    }
+
+    @Override
+    public void removeKey(ServiceAccount serviceAccount, ApiKey key) {
+        mapper.deleteKey(serviceAccount.id(), key.id());
     }
 
     @Override
@@ -75,7 +87,7 @@ class MyBatisServiceAccountRepository implements ServiceAccountRepository {
         return ServiceAccount.of(row.id(), row.workspaceId(), row.name(), ServiceAccountRole.of(row.roleId()),
                 row.purpose(), ServiceAccountStatus.valueOf(row.status()), row.requestedBy(), row.createdAt(),
                 mapper.findKeys(row.id()).stream()
-                        .map(key -> new ApiKey(key.id(), key.prefix(), key.createdAt(), key.lastUsedAt()))
+                        .map(key -> new ApiKey(key.id(), key.prefix(), key.secretHash(), key.createdAt(), key.lastUsedAt()))
                         .toList());
     }
 }

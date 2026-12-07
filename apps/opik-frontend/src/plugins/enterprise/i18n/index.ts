@@ -1,6 +1,7 @@
 import { create } from "zustand";
 
 import enAccess from "./en/access";
+import enApiKeys from "./en/apiKeys";
 import enAddMembers from "./en/addMembers";
 import enAdminConsole from "./en/adminConsole";
 import enAdminServiceAccounts from "./en/adminServiceAccounts";
@@ -16,6 +17,7 @@ import enUserMenu from "./en/userMenu";
 import enWorkspaceSelector from "./en/workspaceSelector";
 import enWorkspaces from "./en/workspaces";
 import zhAccess from "./zh/access";
+import zhApiKeys from "./zh/apiKeys";
 import zhAddMembers from "./zh/addMembers";
 import zhAdminConsole from "./zh/adminConsole";
 import zhAdminServiceAccounts from "./zh/adminServiceAccounts";
@@ -35,6 +37,7 @@ const messages = {
   zh: {
     access: zhAccess,
     addMembers: zhAddMembers,
+    apiKeys: zhApiKeys,
     adminConsole: zhAdminConsole,
     adminServiceAccounts: zhAdminServiceAccounts,
     language: zhLanguage,
@@ -52,6 +55,7 @@ const messages = {
   en: {
     access: enAccess,
     addMembers: enAddMembers,
+    apiKeys: enApiKeys,
     adminConsole: enAdminConsole,
     adminServiceAccounts: enAdminServiceAccounts,
     language: enLanguage,

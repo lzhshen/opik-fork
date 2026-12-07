@@ -2,6 +2,7 @@ package com.opik.enterprise.workspace.domain.serviceaccount;
 
 import com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccountRuleViolation.Rule;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -42,6 +43,25 @@ public final class ServiceAccount {
      */
     public static ServiceAccount apply(String id, String workspaceId, boolean workspaceUsable, String name,
             ServiceAccountRole role, String purpose, String requestedBy, Instant now) {
+        requireNewAccountRules(workspaceUsable, name, purpose);
+        return new ServiceAccount(id, workspaceId, name.trim(), role, purpose.trim(),
+                ServiceAccountStatus.PENDING_APPROVAL, requestedBy, now, List.of());
+    }
+
+    /**
+     * {@code createServiceAccount}: a platform admin creates it, in effect at once (no approval), with its first key.
+     *
+     * @return the service account holding its first key, that key and its secret (handed out this once)
+     * @throws ServiceAccountRuleViolation when the name or purpose is blank or the workspace is archived
+     */
+    public static IssuedKey createActive(String id, String workspaceId, boolean workspaceUsable, String name,
+            ServiceAccountRole role, String purpose, String createdBy, Instant now, String firstKeyId) {
+        requireNewAccountRules(workspaceUsable, name, purpose);
+        return new ServiceAccount(id, workspaceId, name.trim(), role, purpose.trim(), ServiceAccountStatus.ACTIVE,
+                createdBy, now, List.of()).issueKey(workspaceUsable, firstKeyId, now);
+    }
+
+    private static void requireNewAccountRules(boolean workspaceUsable, String name, String purpose) {
         if (!workspaceUsable) {
             throw new ServiceAccountRuleViolation(Rule.WORKSPACE_ARCHIVED);
         }
@@ -51,8 +71,6 @@ public final class ServiceAccount {
         if (isBlank(purpose)) {
             throw new ServiceAccountRuleViolation(Rule.PURPOSE_REQUIRED);
         }
-        return new ServiceAccount(id, workspaceId, name.trim(), role, purpose.trim(),
-                ServiceAccountStatus.PENDING_APPROVAL, requestedBy, now, List.of());
     }
 
     /** Rebuilds a stored service account. */
@@ -99,20 +117,39 @@ public final class ServiceAccount {
     }
 
     /**
-     * {@code issueApiKey}: a key only for a service account in effect, in a workspace that is not archived. Issuing
-     * the key itself arrives with US-SA-03; until then only the refusals are decided here.
+     * {@code issueApiKey}: a key only for a service account in effect, in a workspace that is not archived. Only the
+     * key's prefix and the digest of its secret are kept; the secret is handed out in the result, this once.
      *
+     * @return the service account now holding the key, the key and its secret
      * @throws ServiceAccountRuleViolation while it waits for approval or when the workspace is archived
-     * @throws UnsupportedOperationException for a service account in effect (US-SA-03)
      */
-    public void issueKey(boolean workspaceUsable) {
+    public IssuedKey issueKey(boolean workspaceUsable, String keyId, Instant now) {
         if (status != ServiceAccountStatus.ACTIVE) {
             throw new ServiceAccountRuleViolation(Rule.NOT_ACTIVE);
         }
         if (!workspaceUsable) {
             throw new ServiceAccountRuleViolation(Rule.WORKSPACE_ARCHIVED);
         }
-        throw new UnsupportedOperationException("Issuing keys arrives with US-SA-03");
+        String secret = KeySecret.generate();
+        ApiKey key = new ApiKey(keyId, KeySecret.prefixOf(secret), KeySecret.digestOf(secret), now, null);
+        List<ApiKey> withKey = new ArrayList<>(keys);
+        withKey.add(key);
+        return new IssuedKey(new ServiceAccount(id, workspaceId, name, role, purpose, status, requestedBy, createdAt,
+                withKey), key, secret);
+    }
+
+    /**
+     * {@code revokeApiKey}: one of its keys is deleted; the others stay.
+     *
+     * @return the service account without the key, and the key that is gone
+     * @throws ApiKeyNotFoundException when it has no key with this id
+     */
+    public RevokedKey revokeKey(String keyId) {
+        ApiKey revoked = keys.stream().filter(key -> key.id().equals(keyId)).findFirst()
+                .orElseThrow(() -> new ApiKeyNotFoundException(keyId));
+        List<ApiKey> remaining = keys.stream().filter(key -> key != revoked).toList();
+        return new RevokedKey(new ServiceAccount(id, workspaceId, name, role, purpose, status, requestedBy, createdAt,
+                remaining), revoked);
     }
 
     public String id() {
@@ -139,13 +176,18 @@ public final class ServiceAccount {
         return status;
     }
 
-    /** The account of the workspace manager who applied for it. */
+    /** The account of the workspace manager who applied for it, or of the platform admin who created it. */
     public String requestedBy() {
         return requestedBy;
     }
 
     public Instant createdAt() {
         return createdAt;
+    }
+
+    /** Its keys, oldest first. */
+    public List<ApiKey> keys() {
+        return keys;
     }
 
     public int keyCount() {

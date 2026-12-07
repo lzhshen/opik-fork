@@ -1,10 +1,15 @@
 package com.opik.enterprise.workspace.north.remote;
 
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import com.opik.enterprise.shared.Operator;
 import com.opik.enterprise.shared.PlatformAdminOnly;
+import com.opik.enterprise.workspace.domain.serviceaccount.ApiKeyNotFoundException;
 import com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccountRuleViolation;
 import com.opik.enterprise.workspace.north.local.Guarded;
 import com.opik.enterprise.workspace.north.local.ServiceAccountAppService;
+import com.opik.enterprise.workspace.pl.ApiKeyItem;
+import com.opik.enterprise.workspace.pl.IssuedApiKey;
+import com.opik.enterprise.workspace.pl.NewServiceAccount;
 import com.opik.enterprise.workspace.pl.ServiceAccountItem;
 import com.opik.enterprise.workspace.south.port.ServiceAccountNameTakenException;
 import com.opik.enterprise.workspace.south.port.ServiceAccountNotFoundException;
@@ -21,7 +26,7 @@ import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Access management's service accounts (US-SA-01), and the admin console's list of all of them. */
+/** Access management's service accounts and their keys (US-SA-01, US-SA-03), and the admin console's list. */
 @RestController
 class ServiceAccountsController {
 
@@ -37,12 +42,17 @@ class ServiceAccountsController {
         return respond(serviceAccounts.listServiceAccounts(sessionToken, workspaceName), HttpStatus.OK);
     }
 
+    /**
+     * A manager's application (waiting for approval) or a platform admin's service account (in effect, with
+     * {@code initialKey} answered this once); the same fields as a list row either way.
+     */
     @PostMapping("/enterprise-api/workspaces/{workspaceName}/service-accounts")
-    ResponseEntity<ServiceAccountItem> apply(@PathVariable String workspaceName,
+    ResponseEntity<NewServiceAccountResponse> add(@PathVariable String workspaceName,
             @CookieValue(name = "sessionToken", required = false) String sessionToken,
             @RequestBody ApplyRequest request) {
-        return respond(serviceAccounts.applyServiceAccount(sessionToken, workspaceName, request.name(),
-                request.role(), request.purpose()), HttpStatus.CREATED);
+        Guarded<NewServiceAccount> added = serviceAccounts.addServiceAccount(sessionToken, workspaceName,
+                request.name(), request.role(), request.purpose());
+        return respond(added.map(NewServiceAccountResponse::of), HttpStatus.CREATED);
     }
 
     @DeleteMapping("/enterprise-api/workspaces/{workspaceName}/service-accounts/{id}")
@@ -51,11 +61,23 @@ class ServiceAccountsController {
         return respond(serviceAccounts.withdrawApplication(sessionToken, workspaceName, id), HttpStatus.NO_CONTENT);
     }
 
-    /** Only the refusal while waiting for approval for now (AC-6); keys for accounts in effect come with US-SA-03. */
+    @GetMapping("/enterprise-api/workspaces/{workspaceName}/service-accounts/{id}/keys")
+    ResponseEntity<List<ApiKeyItem>> listKeys(@PathVariable String workspaceName, @PathVariable String id,
+            @CookieValue(name = "sessionToken", required = false) String sessionToken) {
+        return respond(serviceAccounts.listApiKeys(sessionToken, workspaceName, id), HttpStatus.OK);
+    }
+
+    /** The new key's full secret is in this answer only; it can never be fetched again. */
     @PostMapping("/enterprise-api/workspaces/{workspaceName}/service-accounts/{id}/keys")
-    ResponseEntity<Void> issueKey(@PathVariable String workspaceName, @PathVariable String id,
+    ResponseEntity<IssuedApiKey> issueKey(@PathVariable String workspaceName, @PathVariable String id,
             @CookieValue(name = "sessionToken", required = false) String sessionToken) {
         return respond(serviceAccounts.issueApiKey(sessionToken, workspaceName, id), HttpStatus.CREATED);
+    }
+
+    @DeleteMapping("/enterprise-api/workspaces/{workspaceName}/service-accounts/{id}/keys/{keyId}")
+    ResponseEntity<Void> revokeKey(@PathVariable String workspaceName, @PathVariable String id,
+            @PathVariable String keyId, @CookieValue(name = "sessionToken", required = false) String sessionToken) {
+        return respond(serviceAccounts.revokeApiKey(sessionToken, workspaceName, id, keyId), HttpStatus.NO_CONTENT);
     }
 
     @GetMapping("/enterprise-api/service-accounts")
@@ -112,10 +134,9 @@ class ServiceAccountsController {
         return refuse(HttpStatus.NOT_FOUND, "SERVICE_ACCOUNT_NOT_FOUND", "No such service account in this workspace");
     }
 
-    /** Issuing a key to a service account in effect is US-SA-03's. */
-    @ExceptionHandler(UnsupportedOperationException.class)
-    ResponseEntity<ErrorResponse> notYetAvailable() {
-        return refuse(HttpStatus.NOT_IMPLEMENTED, "NOT_YET_AVAILABLE", "Creating keys is not available yet");
+    @ExceptionHandler(ApiKeyNotFoundException.class)
+    ResponseEntity<ErrorResponse> keyNotFound() {
+        return refuse(HttpStatus.NOT_FOUND, "API_KEY_NOT_FOUND", "No such key of this service account");
     }
 
     private static ResponseEntity<ErrorResponse> refuse(HttpStatus status, String code, String message) {
@@ -132,6 +153,14 @@ class ServiceAccountsController {
 
     /** {@code role} is Read or Write (by English name or id); Read when left out. */
     record ApplyRequest(String name, String role, String purpose) {
+    }
+
+    /** A list row, and the first key when a platform admin created it in effect. */
+    record NewServiceAccountResponse(@JsonUnwrapped ServiceAccountItem serviceAccount, IssuedApiKey initialKey) {
+
+        static NewServiceAccountResponse of(NewServiceAccount added) {
+            return new NewServiceAccountResponse(added.serviceAccount(), added.initialKey());
+        }
     }
 
     /** {@code comment}: the reviewer's note; may be left out, null or blank. */
