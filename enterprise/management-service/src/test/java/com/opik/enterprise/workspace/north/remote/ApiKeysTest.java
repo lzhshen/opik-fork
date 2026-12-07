@@ -3,9 +3,12 @@ package com.opik.enterprise.workspace.north.remote;
 import static com.opik.enterprise.workspace.north.remote.AccessFixtures.CS;
 import static com.opik.enterprise.workspace.north.remote.AccessFixtures.RD;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -293,6 +296,99 @@ class ApiKeysTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM service_account", Integer.class)).isEqualTo(accounts);
         assertThat(events.stream(ServiceAccountCreated.class)).isEmpty();
         assertThat(events.stream(ApiKeyIssued.class)).isEmpty();
+    }
+
+    @Test
+    void ac8WangLeiAskingDirectlyForAKeyIsRefusedAndTheKeyCountStays() throws Exception {
+        String wangLei = fixtures.signIn("wang.lei", "王磊", "研发 · Agent 组");
+        Snapshot before = snapshot();
+
+        issueKey(wangLei, RD, supportAgentId).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.secret").doesNotExist());
+
+        assertThat(snapshot()).isEqualTo(before);
+        assertThat(keyCount(supportAgentId)).isEqualTo(1);
+        assertThat(events.stream(ApiKeyIssued.class)).isEmpty();
+    }
+
+    @Test
+    void ac8NonManagersOutsidersAndArchivedWorkspacesCannotListIssueOrDeleteKeysAndNothingChanges()
+            throws Exception {
+        String wangLei = fixtures.signIn("wang.lei", "王磊", "研发 · Agent 组");
+        String liuYang = fixtures.signIn("liu.yang", "刘洋", "产品部");
+        String zhouTing = fixtures.signIn("zhou.ting", "周婷", "客服部");
+        String zhangWei = fixtures.signIn("zhang.wei", "张伟", "AI 平台部");
+        String c91e = keyIdOf("opik_sa_c91e");
+        Snapshot before = snapshot();
+
+        for (String refused : List.of(wangLei, liuYang, zhouTing)) {
+            listKeys(refused, RD, ciRegressionId).andExpect(status().isForbidden())
+                    .andExpect(content().string(not(containsString("opik_sa_c91e"))));
+            issueKey(refused, RD, ciRegressionId).andExpect(status().isForbidden());
+            revokeKey(refused, RD, ciRegressionId, c91e).andExpect(status().isForbidden());
+        }
+        issueKey(liNa, CS, onlineAssistantId).andExpect(status().isForbidden());
+        revokeKey(liNa, CS, onlineAssistantId, keyIdOf("opik_sa_55a0")).andExpect(status().isForbidden());
+        fixtures.setStatus(RD, "ARCHIVED");
+        for (String manager : List.of(liNa, zhangWei)) {
+            listKeys(manager, RD, ciRegressionId).andExpect(status().isForbidden());
+            issueKey(manager, RD, ciRegressionId).andExpect(status().isForbidden());
+            revokeKey(manager, RD, ciRegressionId, c91e).andExpect(status().isForbidden());
+            create(manager, RD, "{\"name\":\"search-eval-ci\",\"role\":\"Write\",\"purpose\":\"x\"}")
+                    .andExpect(status().isForbidden());
+        }
+
+        assertThat(snapshot()).isEqualTo(before);
+        assertThat(events.stream(ApiKeyIssued.class)).isEmpty();
+        assertThat(events.stream(ApiKeyRevoked.class)).isEmpty();
+        assertThat(events.stream(ServiceAccountCreated.class)).isEmpty();
+    }
+
+    @Test
+    void ac8APendingServiceAccountGetsNoKeyEvenFromThePlatformAdmin() throws Exception {
+        Snapshot before = snapshot();
+
+        issueKey(fixtures.signIn("zhang.wei", "张伟", "AI 平台部"), RD, ragSearchId)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("SERVICE_ACCOUNT_NOT_ACTIVE"));
+
+        assertThat(snapshot()).isEqualTo(before);
+    }
+
+    @Test
+    void ac8WithoutALiveSessionTheKeyEndpointsAnswer401AndNothingChanges() throws Exception {
+        String signedOut = fixtures.signIn("li.na", "李娜", "研发 · Agent 组");
+        identity.signOut(signedOut);
+        String c91e = keyIdOf("opik_sa_c91e");
+        Snapshot before = snapshot();
+
+        mockMvc.perform(get("/enterprise-api/workspaces/{name}/service-accounts/{id}/keys", RD, ciRegressionId))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/enterprise-api/workspaces/{name}/service-accounts/{id}/keys", RD, ciRegressionId))
+                .andExpect(status().isUnauthorized());
+        for (String session : List.of("not-a-session", signedOut)) {
+            listKeys(session, RD, ciRegressionId).andExpect(status().isUnauthorized())
+                    .andExpect(content().string(not(containsString("opik_sa_c91e"))));
+            issueKey(session, RD, ciRegressionId).andExpect(status().isUnauthorized());
+            revokeKey(session, RD, ciRegressionId, c91e).andExpect(status().isUnauthorized());
+            create(session, RD, "{\"name\":\"search-eval-ci\",\"role\":\"Write\",\"purpose\":\"x\"}")
+                    .andExpect(status().isUnauthorized());
+        }
+
+        assertThat(snapshot()).isEqualTo(before);
+        assertThat(events.stream(ApiKeyIssued.class)).isEmpty();
+        assertThat(events.stream(ApiKeyRevoked.class)).isEmpty();
+    }
+
+    private Snapshot snapshot() {
+        return new Snapshot(
+                jdbc.queryForList("SELECT id, workspace_id, name, role_id, purpose, status, requested_by"
+                        + " FROM service_account ORDER BY id"),
+                jdbc.queryForList("SELECT id, service_account_id, prefix, secret_hash FROM service_account_api_key"
+                        + " ORDER BY id"));
+    }
+
+    private record Snapshot(List<Map<String, Object>> serviceAccounts, List<Map<String, Object>> keys) {
     }
 
     private String keyIdOf(String prefix) {
