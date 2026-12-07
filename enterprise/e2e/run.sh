@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # EN-01 acceptance: AC-4 without containers, AC-1..3 on the enterprise stack, AC-5 on the open-source stack.
-# US-ACC-01 (scenario one end to end) runs twice on the enterprise stack, the second pass over what the first left,
-# both before AC-3 stops the management service.
+# US-ACC-01 (scenario one end to end) and US-ACC-02 (scenario two end to end) run twice on the enterprise stack, the
+# second pass over what the first left, both before AC-3 stops the management service.
 # Each stack runs on a random free port under its own compose project and is torn down afterwards
 # (set KEEP_STACK=1 to leave it running).
 set -euo pipefail
@@ -41,7 +41,7 @@ run_on_stack() {
 
 npx playwright test --project=boundary --project=example-app
 run_on_stack "" \
-  "--project=enterprise --project=enterprise-locale --project=enterprise-roles --project=enterprise-onboarding --project=enterprise-keys --project=enterprise-ingestion" \
-  "--project=enterprise-onboarding" \
+  "--project=enterprise --project=enterprise-locale --project=enterprise-roles --project=enterprise-onboarding --project=enterprise-keys --project=enterprise-ingestion --project=enterprise-app-ingestion" \
+  "--project=enterprise-onboarding --project=enterprise-app-ingestion" \
   "--project=enterprise-fail-closed --no-deps"
 run_on_stack --open-source "--project=open-source"
