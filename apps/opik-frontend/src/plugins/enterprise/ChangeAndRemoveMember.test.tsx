@@ -293,3 +293,61 @@ describe("US-MEM-03 AC-3: nobody changes their own role", () => {
     expect(within(memberRow("王磊")).getByRole("combobox")).toBeEnabled();
   });
 });
+
+describe("US-MEM-03 AC-4: removing is confirmed first and takes access away at once", () => {
+  it("李娜 removes 刘洋 after confirming; 刘洋 then lands on 你还没有加入任何工作区", async () => {
+    const service = rdService();
+    await liNaOpensAccess();
+
+    fireEvent.click(
+      within(memberRow("刘洋")).getByRole("button", { name: "移除 刘洋" }),
+    );
+    let dialog = await screen.findByRole("dialog", { name: "移出工作区" });
+    expect(dialog).toHaveTextContent(
+      "确定把 刘洋（liu.yang）移出 rd-agent-platform 吗？对方将立即失去访问权限，其创建的数据会保留。",
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    expect(service.removals).toEqual([]);
+
+    fireEvent.click(
+      within(memberRow("刘洋")).getByRole("button", { name: "移除 刘洋" }),
+    );
+    dialog = await screen.findByRole("dialog", { name: "移出工作区" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "移除" }));
+
+    expect(await screen.findByText("已移除 刘洋")).toBeInTheDocument();
+    expect(service.removals).toEqual(["liu.yang"]);
+    await waitFor(() => expect(memberNames()).toEqual(["李娜", "王磊"]));
+    expect(screen.getByRole("tab", { name: "成员 (2)" })).toBeInTheDocument();
+
+    closePage();
+    service.state.signedIn = LIU_YANG;
+    await openInBrowser("/");
+
+    await waitFor(() =>
+      expect(window.location.pathname).toBe("/no-workspace"),
+    );
+    expect(
+      await screen.findByRole("heading", { name: "你还没有加入任何工作区" }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("US-MEM-03 AC-6: nobody removes themselves", () => {
+  it("李娜's own 「移除」 is disabled and says 不能移除自己", async () => {
+    rdService();
+    await liNaOpensAccess();
+
+    const own = within(memberRow("李娜")).getByRole("button", {
+      name: "移除 李娜",
+    });
+    expect(own).toBeDisabled();
+    expect(own).toHaveAttribute("title", "不能移除自己");
+    expect(
+      within(memberRow("王磊")).getByRole("button", { name: "移除 王磊" }),
+    ).toBeEnabled();
+  });
+});
