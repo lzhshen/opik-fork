@@ -81,3 +81,81 @@ export const myWorkspaces = (...names: string[]) => ({
   status: 200,
   body: names.map((name) => ({ name })),
 });
+
+export const CHEN_JING = {
+  account: "chen.jing",
+  name: "陈静",
+  department: "客服 · 质检组",
+  platformRole: "MEMBER",
+};
+
+const READ = [
+  "alert_view",
+  "annotation_queue_view",
+  "dashboard_view",
+  "dataset_view",
+  "experiment_view",
+  "generative_ui_view",
+  "online_evaluation_rule_view",
+  "optimization_run_view",
+  "project_data_view",
+  "prompt_view",
+];
+
+const WRITE = [
+  ...READ,
+  "alert_update",
+  "annotation_queue_annotate",
+  "annotation_queue_create",
+  "annotation_queue_delete",
+  "annotation_queue_edit",
+  "dashboard_create",
+  "dashboard_delete",
+  "dashboard_edit",
+  "dataset_create",
+  "dataset_delete",
+  "dataset_edit",
+  "experiment_create",
+  "generative_ui_create",
+  "generative_ui_delete",
+  "generative_ui_edit",
+  "online_evaluation_rule_update",
+  "optimization_run_delete",
+  "optimization_studio_use",
+  "playground_use",
+  "project_create",
+  "project_delete",
+  "prompt_create",
+  "prompt_delete",
+  "prompt_edit",
+  "trace_delete",
+  "trace_span_thread_annotate",
+  "trace_span_thread_log",
+];
+
+/** What each built-in role grants (rules.md §1), as `getMyPermissions` answers it. */
+export const ROLE_PERMISSIONS = {
+  Manage: [
+    ...WRITE,
+    "ai_provider_update",
+    "member_manage",
+    "service_account_manage",
+    "workspace_settings_configure",
+  ],
+  Write: WRITE,
+  Annotate: [
+    "annotation_queue_annotate",
+    "annotation_queue_view",
+    "project_data_view",
+    "trace_span_thread_annotate",
+  ],
+  Read: READ,
+};
+
+export type BuiltInRole = keyof typeof ROLE_PERMISSIONS;
+
+/** The `GET /enterprise-api/workspaces/{workspace}/my-permissions` reply for someone acting with this role. */
+export const myPermissions = (role: BuiltInRole) => ({
+  status: 200,
+  body: { role, permissions: [...ROLE_PERMISSIONS[role]].sort() },
+});

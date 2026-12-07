@@ -17,6 +17,7 @@ import {
   rememberLastWorkspace,
 } from "./landing";
 import LoginPage from "./login/LoginPage";
+import WorkspaceAccessGate from "./navigation/WorkspaceAccessGate";
 import { PrincipalContext } from "./principal";
 
 type WorkspacePreloaderProps = {
@@ -44,6 +45,7 @@ const loadSession = async (): Promise<SessionState> => {
  * Signed in, it puts the person where they belong (US-AUTH-02): a workspace they can enter is mounted with Opik's
  * layout; the admin console and the "no workspace yet" page are opened on their own, and any other address is
  * redirected before anything of it is rendered, so no Opik request is sent for a workspace they cannot enter.
+ * Inside a workspace, its pages wait for the person's permissions there (US-NAV-01, WorkspaceAccessGate).
  */
 const WorkspacePreloader: React.FC<WorkspacePreloaderProps> = ({
   children,
@@ -116,7 +118,13 @@ const WorkspacePreloader: React.FC<WorkspacePreloaderProps> = ({
 
   return (
     <PrincipalContext.Provider value={session.principal}>
-      {landing.page === "workspace" ? children : <Outlet />}
+      {landing.page === "workspace" ? (
+        <WorkspaceAccessGate workspace={landing.workspace} pathname={pathname}>
+          {children}
+        </WorkspaceAccessGate>
+      ) : (
+        <Outlet />
+      )}
     </PrincipalContext.Provider>
   );
 };

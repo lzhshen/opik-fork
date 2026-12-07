@@ -81,6 +81,22 @@ export const fetchMyWorkspaces = async (): Promise<string[] | null> => {
   );
 };
 
+/** What the signed-in person may do in one workspace (`getMyPermissions`): the role they act with and its names. */
+export type WorkspaceAccess = {
+  role: string;
+  permissions: string[];
+};
+
+/** Null without a live session, outside the workspace or when unavailable. */
+export const fetchMyPermissions = async (
+  workspace: string,
+): Promise<WorkspaceAccess | null> => {
+  const response = await send(
+    `/enterprise-api/workspaces/${encodeURIComponent(workspace)}/my-permissions`,
+  );
+  return response.ok ? ((await response.json()) as WorkspaceAccess) : null;
+};
+
 export type WorkspaceStatus = "ACTIVE" | "ARCHIVED";
 
 /** One row of the admin console's workspace list (platform admins only). */

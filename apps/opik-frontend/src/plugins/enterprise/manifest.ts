@@ -1,7 +1,10 @@
 import { createRoute } from "@tanstack/react-router";
 
 import { definePlugin } from "@/lib/plugins";
+import { workspaceInPath } from "./landing";
 import LoginPage from "./login/LoginPage";
+import EnterpriseSidebar from "./navigation/EnterpriseSidebar";
+import AccessManagementPage from "./pages/AccessManagementPage";
 import AdminWorkspacesPage from "./pages/AdminWorkspacesPage";
 import NoWorkspacePage from "./pages/NoWorkspacePage";
 import WorkspaceOverviewPage from "./pages/WorkspaceOverviewPage";
@@ -10,6 +13,11 @@ import WorkspaceOverviewPage from "./pages/WorkspaceOverviewPage";
 export default definePlugin({
   name: "enterprise",
   routes: ({ workspaceGuard }) => [
+    createRoute({
+      path: "/$workspaceName/access",
+      getParentRoute: () => workspaceGuard,
+      component: AccessManagementPage,
+    }),
     createRoute({
       path: "/$workspaceName/overview",
       getParentRoute: () => workspaceGuard,
@@ -31,4 +39,9 @@ export default definePlugin({
       component: NoWorkspacePage,
     }),
   ],
+  // Every page inside a workspace gets the plugin's menu instead of Opik's (US-NAV-01).
+  sidebar: {
+    matches: (pathname) => workspaceInPath(pathname) !== null,
+    Content: EnterpriseSidebar,
+  },
 });

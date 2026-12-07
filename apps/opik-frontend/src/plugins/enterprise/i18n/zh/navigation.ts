@@ -1,0 +1,30 @@
+// Left menu taken over by the plugin (US-NAV-01). Names and groups follow Opik's own menu.
+const navigation = {
+  workspace: "工作区",
+  platformAdmin: "平台管理员",
+  overview: "概览",
+  projects: "项目",
+  dashboards: "仪表盘",
+  configuration: "配置",
+  access: "访问管理",
+  backToWorkspace: "返回工作区",
+  project: "项目",
+  home: "首页",
+  observability: "可观测",
+  development: "开发",
+  evaluation: "评测",
+  production: "生产",
+  logs: "日志",
+  prompts: "提示词库",
+  agentPlayground: "Agent 调试台",
+  playground: "提示词调试台",
+  optimizations: "优化任务",
+  testSuites: "测试集",
+  datasets: "数据集",
+  experiments: "实验",
+  annotationQueues: "标注队列",
+  onlineEvaluation: "在线评测",
+  alerts: "告警",
+};
+
+export default navigation;
