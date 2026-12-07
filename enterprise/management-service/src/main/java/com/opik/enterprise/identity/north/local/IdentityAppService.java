@@ -6,6 +6,7 @@ import com.opik.enterprise.identity.domain.user.UserDisabledException;
 import com.opik.enterprise.identity.pl.SignInFailed;
 import com.opik.enterprise.identity.pl.SignedIn;
 import com.opik.enterprise.identity.south.port.Authentication;
+import com.opik.enterprise.identity.south.port.BuiltInAdminAuthenticator;
 import com.opik.enterprise.identity.south.port.EmployeeProfile;
 import com.opik.enterprise.identity.south.port.IdentityProviderPort;
 import com.opik.enterprise.identity.south.port.UserRepository;
@@ -25,14 +26,17 @@ import org.springframework.transaction.annotation.Transactional;
 public class IdentityAppService {
 
     private final IdentityProviderPort identityProvider;
+    private final BuiltInAdminAuthenticator builtInAdmin;
     private final UserRepository users;
     private final ApplicationEventPublisher events;
     private final IdentityProperties properties;
     private final Clock clock;
 
-    IdentityAppService(IdentityProviderPort identityProvider, UserRepository users, ApplicationEventPublisher events,
+    IdentityAppService(IdentityProviderPort identityProvider, BuiltInAdminAuthenticator builtInAdmin,
+            UserRepository users, ApplicationEventPublisher events,
             IdentityProperties properties, Clock clock) {
         this.identityProvider = identityProvider;
+        this.builtInAdmin = builtInAdmin;
         this.users = users;
         this.events = events;
         this.properties = properties;
@@ -49,13 +53,36 @@ public class IdentityAppService {
         Instant now = clock.instant();
         Authentication authentication = identityProvider.authenticate(callbackParameters);
         if (authentication instanceof Authentication.Failed failed) {
-            return refuse(failed.account(), failed.reason().name(), now);
+            SignInResult.Reason reason = switch (failed.reason()) {
+                case REJECTED -> SignInResult.Reason.REJECTED;
+                case TIMED_OUT -> SignInResult.Reason.TIMED_OUT;
+            };
+            return refuse(failed.account(), reason, now);
         }
         EmployeeProfile profile = ((Authentication.Authenticated) authentication).profile();
         User user = users.findByAccount(profile.account())
                 .orElseGet(() -> User.enroll(profile.account(), profile.name(), profile.department(),
                         properties.initialPlatformAdmins().contains(profile.account())));
         return openSession(user, now);
+    }
+
+    /** {@code signInAsBuiltInAdmin}: refused when the account is switched off or the password is wrong. */
+    @Transactional
+    public SignInResult signInAsBuiltInAdmin(String username, String password) {
+        Instant now = clock.instant();
+        if (!builtInAdmin.enabled()) {
+            return refuse(username, SignInResult.Reason.BUILT_IN_ADMIN_DISABLED, now);
+        }
+        if (!builtInAdmin.verify(username, password)) {
+            return refuse(username, SignInResult.Reason.BAD_CREDENTIALS, now);
+        }
+        User admin = users.findByAccount(BuiltInAdminAuthenticator.ACCOUNT)
+                .orElseGet(() -> User.builtInAdmin(BuiltInAdminAuthenticator.ACCOUNT));
+        return openSession(admin, now);
+    }
+
+    public boolean builtInAdminEnabled() {
+        return builtInAdmin.enabled();
     }
 
     /** {@code whoAmI}: the principal behind a session token, if the session is still alive. */
@@ -74,7 +101,7 @@ public class IdentityAppService {
         try {
             user.openSession(SessionTokens.sessionIdOf(token), now, properties.sessionTtl());
         } catch (UserDisabledException e) {
-            return refuse(user.account(), "DISABLED", now);
+            return refuse(user.account(), SignInResult.Reason.DISABLED, now);
         }
         users.save(user);
         events.publishEvent(new SignedIn(user.account(), user.builtIn(), now));
@@ -82,8 +109,8 @@ public class IdentityAppService {
                 user.principalOf(SessionTokens.sessionIdOf(token), now).orElseThrow());
     }
 
-    private SignInResult refuse(String account, String reason, Instant now) {
-        events.publishEvent(new SignInFailed(account, reason, now));
+    private SignInResult refuse(String account, SignInResult.Reason reason, Instant now) {
+        events.publishEvent(new SignInFailed(account, reason.name(), now));
         return new SignInResult.Refused(reason);
     }
 }

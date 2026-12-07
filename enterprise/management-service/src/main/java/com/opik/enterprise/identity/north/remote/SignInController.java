@@ -13,6 +13,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -56,7 +58,28 @@ class SignInController {
                     .location(URI.create("/"))
                     .build();
         }
-        return response.location(loginPageWithError(((SignInResult.Refused) result).reason())).build();
+        return response.location(loginPageWithError(((SignInResult.Refused) result).reason().name())).build();
+    }
+
+    /** What the login page may offer before anyone is signed in. */
+    @GetMapping("/sign-in-options")
+    SignInOptions signInOptions() {
+        return new SignInOptions(identity.builtInAdminEnabled());
+    }
+
+    /** Built-in admin sign-in: 403 when the account is switched off, 401 on a wrong username or password. */
+    @PostMapping("/local-login")
+    ResponseEntity<?> localLogin(@RequestBody LocalLoginRequest request) {
+        SignInResult result = identity.signInAsBuiltInAdmin(request.username(), request.password());
+        if (result instanceof SignInResult.SignedIn signedIn) {
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.SET_COOKIE, cookies.session(signedIn.sessionToken()).toString())
+                    .body(PrincipalResponse.of(signedIn.principal()));
+        }
+        SignInResult.Reason reason = ((SignInResult.Refused) result).reason();
+        HttpStatus status = reason == SignInResult.Reason.BUILT_IN_ADMIN_DISABLED
+                ? HttpStatus.FORBIDDEN : HttpStatus.UNAUTHORIZED;
+        return ResponseEntity.status(status).body(new ErrorResponse(reason.name()));
     }
 
     @GetMapping("/me")
@@ -77,6 +100,20 @@ class SignInController {
         return UriComponentsBuilder.fromPath("/login")
                 .queryParam("signInError", reason.toLowerCase())
                 .build().toUri();
+    }
+
+    record SignInOptions(boolean builtInAdminEnabled) {
+    }
+
+    record LocalLoginRequest(String username, String password) {
+
+        @Override
+        public String toString() {
+            return "LocalLoginRequest[username=" + username + ", password=***]";
+        }
+    }
+
+    record ErrorResponse(String code) {
     }
 
     record PrincipalResponse(String account, String name, String department, String platformRole) {

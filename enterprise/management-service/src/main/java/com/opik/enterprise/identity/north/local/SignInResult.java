@@ -8,7 +8,19 @@ public sealed interface SignInResult {
     record SignedIn(String sessionToken, Principal principal) implements SignInResult {
     }
 
-    /** {@code reason} names the failure for the login page; never contains credentials. */
-    record Refused(String reason) implements SignInResult {
+    record Refused(Reason reason) implements SignInResult {
+    }
+
+    enum Reason {
+        /** The identity source refused the employee. */
+        REJECTED,
+        /** The identity source did not answer in time. */
+        TIMED_OUT,
+        /** The user is disabled. */
+        DISABLED,
+        /** Wrong built-in admin username or password. */
+        BAD_CREDENTIALS,
+        /** The deployment has switched the built-in admin account off. */
+        BUILT_IN_ADMIN_DISABLED
     }
 }
