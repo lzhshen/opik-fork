@@ -1,5 +1,6 @@
 package com.opik.enterprise.workspace.north.remote;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.everyItem;
@@ -7,21 +8,27 @@ import static org.hamcrest.Matchers.hasItems;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.opik.enterprise.MySqlTestcontainer;
 import com.opik.enterprise.identity.north.local.IdentityAppService;
 import jakarta.servlet.http.Cookie;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -125,6 +132,42 @@ class RolesTest {
                         "project_data_view", "dashboard_view", "generative_ui_view", "prompt_view",
                         "optimization_run_view", "dataset_view", "experiment_view", "annotation_queue_view",
                         "online_evaluation_rule_view", "alert_view")));
+    }
+
+    @ParameterizedTest(name = "AC-4: changing or deleting {0} is refused and nothing changes")
+    @ValueSource(strings = {"manage", "write", "annotate", "read"})
+    void ac4ChangingOrDeletingADefaultRoleIsRefusedAndNothingChanges(String roleId) throws Exception {
+        String admin = fixtures.signIn("zhang.wei");
+        List<Map<String, Object>> rolesBefore = rows("SELECT * FROM workspace_role ORDER BY id");
+        List<Map<String, Object>> membersBefore = rows("SELECT * FROM workspace_member ORDER BY workspace_id, account");
+
+        mockMvc.perform(as(admin, put(ROLES + "/" + roleId).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Renamed\",\"permissions\":[\"project_data_view\"]}")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("BUILT_IN_ROLE_IMMUTABLE"));
+        mockMvc.perform(as(admin, delete(ROLES + "/" + roleId)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("BUILT_IN_ROLE_IMMUTABLE"));
+
+        assertThat(rows("SELECT * FROM workspace_role ORDER BY id")).isEqualTo(rolesBefore);
+        assertThat(rows("SELECT * FROM workspace_member ORDER BY workspace_id, account")).isEqualTo(membersBefore);
+    }
+
+    @Test
+    void changingOrDeletingARoleThatDoesNotExistAnswers404() throws Exception {
+        String admin = fixtures.signIn("zhang.wei");
+
+        mockMvc.perform(as(admin, put(ROLES + "/no-such-role").contentType(MediaType.APPLICATION_JSON)
+                        .content("{}")))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ROLE_NOT_FOUND"));
+        mockMvc.perform(as(admin, delete(ROLES + "/no-such-role")))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ROLE_NOT_FOUND"));
+    }
+
+    private List<Map<String, Object>> rows(String sql) {
+        return jdbc.queryForList(sql);
     }
 
     private static MockHttpServletRequestBuilder as(String sessionToken, MockHttpServletRequestBuilder request) {

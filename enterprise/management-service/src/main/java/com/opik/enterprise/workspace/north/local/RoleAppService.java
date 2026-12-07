@@ -2,6 +2,7 @@ package com.opik.enterprise.workspace.north.local;
 
 import com.opik.enterprise.workspace.domain.role.Permission;
 import com.opik.enterprise.workspace.domain.role.Role;
+import com.opik.enterprise.workspace.domain.role.UnknownRoleException;
 import com.opik.enterprise.workspace.pl.RoleCatalog;
 import com.opik.enterprise.workspace.pl.RoleCatalog.PermissionEntry;
 import com.opik.enterprise.workspace.pl.RoleCatalog.RoleSummary;
@@ -34,6 +35,32 @@ public class RoleAppService {
                         .map(role -> summary(role, usage.getOrDefault(role.id(), RoleUsage.NONE)))
                         .toList(),
                 Permission.inUse().stream().map(RoleAppService::entry).toList());
+    }
+
+    /**
+     * Changing a role. The four built-in roles refuse; nothing is changed.
+     *
+     * @throws UnknownRoleException when no role has this id
+     * @throws com.opik.enterprise.workspace.domain.role.BuiltInRoleImmutableException for a built-in role
+     */
+    @Transactional
+    public void reviseRole(String roleId) {
+        find(roleId).revise();
+    }
+
+    /**
+     * Deleting a role. The four built-in roles refuse; nothing is deleted.
+     *
+     * @throws UnknownRoleException when no role has this id
+     * @throws com.opik.enterprise.workspace.domain.role.BuiltInRoleImmutableException for a built-in role
+     */
+    @Transactional
+    public void deleteRole(String roleId) {
+        find(roleId).retire();
+    }
+
+    private Role find(String roleId) {
+        return roles.findById(roleId).orElseThrow(() -> new UnknownRoleException(roleId));
     }
 
     private static RoleSummary summary(Role role, RoleUsage usage) {
