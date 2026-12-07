@@ -140,4 +140,26 @@ class UserTest {
         assertThat(token.sessionId()).hasSize(64).isNotEqualTo(token.value());
         assertThat(token.toString()).doesNotContain(token.value());
     }
+
+    @Test
+    void usUsr01SigningInRecordsTheLatestSignInTime() {
+        User user = User.enroll("gao.peng", "高鹏", "研发 · Agent 组", false);
+        assertThat(user.lastSignInAt()).isEmpty();
+
+        user.openSession("first", NOW, TTL);
+        assertThat(user.lastSignInAt()).contains(NOW);
+
+        user.openSession("second", NOW.plusSeconds(60), TTL);
+        assertThat(user.lastSignInAt()).contains(NOW.plusSeconds(60));
+    }
+
+    @Test
+    void usUsr01ARefusedSignInLeavesTheLastSignInTimeAlone() {
+        User user = User.restore("li.na", "李娜", "研发 · Agent 组", PlatformRole.MEMBER, UserStatus.DISABLED, false,
+                List.of(), NOW);
+
+        assertThatThrownBy(() -> user.openSession("s-2", NOW.plusSeconds(60), TTL))
+                .isInstanceOf(UserDisabledException.class);
+        assertThat(user.lastSignInAt()).contains(NOW);
+    }
 }

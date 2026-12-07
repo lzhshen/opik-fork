@@ -20,21 +20,23 @@ public final class User {
     private final UserStatus status;
     private final boolean builtIn;
     private final List<Session> sessions;
+    private Instant lastSignInAt;
 
     private User(EmployeeProfile profile, PlatformRole platformRole, UserStatus status, boolean builtIn,
-            List<Session> sessions) {
+            List<Session> sessions, Instant lastSignInAt) {
         this.profile = profile;
         this.platformRole = platformRole;
         this.status = status;
         this.builtIn = builtIn;
         this.sessions = new ArrayList<>(sessions);
+        this.lastSignInAt = lastSignInAt;
     }
 
     /** First successful sign-in of an employee; people on the initial admin list start as platform admins (Q5). */
     public static User enroll(EmployeeProfile profile, boolean initialPlatformAdmin) {
         return new User(profile,
                 initialPlatformAdmin ? PlatformRole.PLATFORM_ADMIN : PlatformRole.MEMBER,
-                UserStatus.ACTIVE, false, List.of());
+                UserStatus.ACTIVE, false, List.of(), null);
     }
 
     /** First successful sign-in of an employee; people on the initial admin list start as platform admins (Q5). */
@@ -45,7 +47,7 @@ public final class User {
     /** The deployment's emergency account: not an employee, always a platform admin (rule 5, Q5). */
     public static User builtInAdmin(String account) {
         return new User(new EmployeeProfile(account, account, ""), PlatformRole.PLATFORM_ADMIN, UserStatus.ACTIVE,
-                true, List.of());
+                true, List.of(), null);
     }
 
     /** Rebuilds a stored user. */
@@ -57,15 +59,27 @@ public final class User {
     /** Rebuilds a stored user, including the built-in admin marker. */
     public static User of(EmployeeProfile profile, PlatformRole platformRole, UserStatus status, boolean builtIn,
             List<Session> sessions) {
-        return new User(profile, platformRole, status, builtIn, sessions);
+        return of(profile, platformRole, status, builtIn, sessions, null);
+    }
+
+    /** Rebuilds a stored user with when they last signed in (empty for someone enrolled before it was recorded). */
+    public static User of(EmployeeProfile profile, PlatformRole platformRole, UserStatus status, boolean builtIn,
+            List<Session> sessions, Instant lastSignInAt) {
+        return new User(profile, platformRole, status, builtIn, sessions, lastSignInAt);
     }
 
     public static User restore(String account, String name, String department, PlatformRole platformRole,
             UserStatus status, boolean builtIn, List<Session> sessions) {
-        return of(new EmployeeProfile(account, name, department), platformRole, status, builtIn, sessions);
+        return restore(account, name, department, platformRole, status, builtIn, sessions, null);
     }
 
-    /** Opens a session with the given lifetime; an inactive account cannot sign in. */
+    public static User restore(String account, String name, String department, PlatformRole platformRole,
+            UserStatus status, boolean builtIn, List<Session> sessions, Instant lastSignInAt) {
+        return of(new EmployeeProfile(account, name, department), platformRole, status, builtIn, sessions,
+                lastSignInAt);
+    }
+
+    /** Opens a session with the given lifetime and records the sign-in time; an inactive account cannot sign in. */
     public Session openSession(String sessionId, Instant now, Duration ttl) {
         if (status != UserStatus.ACTIVE) {
             throw new UserDisabledException(account());
@@ -73,6 +87,7 @@ public final class User {
         sessions.removeIf(session -> !session.isAlive(now));
         Session session = new Session(sessionId, now.plus(ttl));
         sessions.add(session);
+        lastSignInAt = now;
         return session;
     }
 
@@ -123,6 +138,11 @@ public final class User {
 
     public boolean builtIn() {
         return builtIn;
+    }
+
+    /** When this person last signed in successfully; empty if never recorded. */
+    public Optional<Instant> lastSignInAt() {
+        return Optional.ofNullable(lastSignInAt);
     }
 
     public List<Session> sessions() {
