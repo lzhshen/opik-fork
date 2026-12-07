@@ -356,3 +356,166 @@ describe("US-SA-01 AC-5: withdrawing a pending request", () => {
     expect(within(ci).queryByRole("button")).not.toBeInTheDocument();
   });
 });
+
+describe("US-SA-01 AC-7: non-managers neither see nor reach service accounts", () => {
+  const wangLeiInRd = () =>
+    fakeEnterpriseApi({
+      "/enterprise-api/auth/me": { status: 200, body: WANG_LEI },
+      "/enterprise-api/workspaces/mine": myWorkspaces(RD),
+      [`/enterprise-api/workspaces/${RD}/my-permissions`]:
+        myPermissions("Write"),
+      [`/enterprise-api/workspaces/${RD}/members`]: { status: 403 },
+      [SERVICE_ACCOUNTS]: { status: 403 },
+    });
+
+  it("王磊 (Write) has no 访问管理 in the left menu", async () => {
+    const fetchSpy = wangLeiInRd();
+    await openInBrowser(`/${RD}/overview`);
+
+    expect(
+      await screen.findByRole("heading", { name: "概览" }),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        fetchSpy.mock.calls.some(([input]) =>
+          String(input).endsWith(`/${RD}/my-permissions`),
+        ),
+      ).toBe(true),
+    );
+    expect(
+      screen.queryByRole("link", { name: "访问管理" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("王磊 typing the address is redirected to overview and shown no service account", async () => {
+    const fetchSpy = wangLeiInRd();
+    await openInBrowser(`/${RD}/access`);
+
+    await waitFor(() =>
+      expect(window.location.pathname).toBe(`/${RD}/overview`),
+    );
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+    expect(screen.queryByText("rag-search-prompts")).not.toBeInTheDocument();
+    expect(
+      fetchSpy.mock.calls.some(([input]) =>
+        String(input).endsWith(SERVICE_ACCOUNTS),
+      ),
+    ).toBe(false);
+  });
+
+  it("shows the no-access notice and no table if the service answers 403", async () => {
+    fakeEnterpriseApi({
+      "/enterprise-api/auth/me": { status: 200, body: LI_NA },
+      "/enterprise-api/workspaces/mine": myWorkspaces(RD),
+      [`/enterprise-api/workspaces/${RD}/my-permissions`]:
+        myPermissions("Manage"),
+      [`/enterprise-api/workspaces/${RD}/members`]: {
+        status: 200,
+        body: RD_MEMBERS,
+      },
+      [SERVICE_ACCOUNTS]: { status: 403 },
+    });
+    await openServiceAccounts("服务账号 (0)");
+
+    expect(
+      await screen.findByText("你没有管理本工作区服务账号的权限。"),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "申请服务账号" }),
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe("US-SA-01: service accounts in English (rule 8)", () => {
+  it("shows the tab, notices, table, dialog, roles, statuses and toasts in English", async () => {
+    switchTo("en");
+    liNaManagesRd();
+    await openInBrowser(`/${RD}/access`);
+    fireEvent.click(
+      await screen.findByRole("tab", { name: "Service accounts (3)" }),
+    );
+
+    expect(
+      screen.getByText(
+        "New service accounts need approval from a platform admin before keys can be created.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/A service account is the identity an application/),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(serviceAccountRows()).toHaveLength(3));
+    expect(
+      screen.getAllByRole("columnheader").map((cell) => cell.textContent),
+    ).toEqual([
+      "Name",
+      "Role",
+      "Purpose",
+      "Key",
+      "Last used",
+      "Status",
+      "Requested by",
+      "",
+    ]);
+    const [support, ci, rag] = serviceAccountRows();
+    expect(within(support).getByText("Read")).toBeInTheDocument();
+    expect(within(support).getByText("Active")).toBeInTheDocument();
+    expect(within(ci).getByText("Write")).toBeInTheDocument();
+    expect(within(rag).getByText("Pending approval")).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Request service account" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByRole("heading", { name: "Request service account" }),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Workspace")).toHaveValue(RD);
+    const role = within(dialog).getByLabelText("Role");
+    expect(
+      within(role)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["Write", "Read"]);
+    expect(role).toHaveDisplayValue("Read");
+    expect(
+      within(dialog).getByPlaceholderText("e.g. support-agent-prod"),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByPlaceholderText(
+        "e.g. the support bot reads prompts at runtime",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        "A platform admin reviews the request. After approval you can create keys here.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Cancel" }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Submit request" }));
+    expect(await within(dialog).findByText("Enter a name")).toBeInTheDocument();
+    fireEvent.change(within(dialog).getByLabelText("Name"), {
+      target: { value: "search-eval-ci" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Submit request" }));
+    expect(
+      await within(dialog).findByText("Enter a purpose"),
+    ).toBeInTheDocument();
+    fireEvent.change(within(dialog).getByLabelText("Purpose"), {
+      target: { value: "搜索组流水线写入评测结果" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Submit request" }));
+    expect(
+      await screen.findByText("Request submitted for approval"),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(serviceAccountRows()).toHaveLength(4));
+
+    fireEvent.click(
+      within(serviceAccountRows()[2]).getByRole("button", { name: "Withdraw" }),
+    );
+    expect(await screen.findByText("Request withdrawn")).toBeInTheDocument();
+  });
+});
