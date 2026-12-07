@@ -32,10 +32,12 @@ public class ChatApplication {
     // 改动（相对上游）：追踪导出。未配置 OTLP 地址时不导出，也不挂追踪中间件。
     @Bean(destroyMethod = "close")
     Telemetry telemetry(
-            @Value("${chat.otel.endpoint}") String endpoint,
-            @Value("${chat.otel.headers}") String headers,
+            @Value("${chat.opik.otlp-endpoint}") String endpoint,
+            @Value("${chat.opik.api-key}") String apiKey,
+            @Value("${chat.opik.workspace}") String workspace,
+            @Value("${chat.opik.project-name}") String projectName,
             @Value("${chat.otel.service-name}") String serviceName) {
-        return Telemetry.create(endpoint, headers, serviceName);
+        return Telemetry.create(endpoint, apiKey, workspace, projectName, serviceName);
     }
 
     // 改动（相对上游）：只保留离线演示模型，不访问任何外部模型服务。

@@ -227,10 +227,16 @@ public final class SpanContentMiddleware implements MiddlewareBase {
         return null;
     }
 
-    /** 会话和用户写在每一层 span 上：Langfuse 按单个 span 记录这两个字段，只写根 span 时子 span 为空。 */
+    /**
+     * 会话和用户写在每一层 span 上。Opik 从根 span 的 {@code gen_ai.conversation.id} 取 trace 的会话（thread），
+     * {@code session.id} 在 Opik 里只对 claude_code 的 span 生效。
+     */
     private static void identify(Span span, RuntimeContext ctx) {
         if (ctx == null) return;
-        if (ctx.getSessionId() != null) span.setAttribute("session.id", ctx.getSessionId());
+        if (ctx.getSessionId() != null) {
+            span.setAttribute("gen_ai.conversation.id", ctx.getSessionId());
+            span.setAttribute("session.id", ctx.getSessionId());
+        }
         if (ctx.getUserId() != null) span.setAttribute("user.id", ctx.getUserId());
     }
 

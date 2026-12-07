@@ -72,6 +72,8 @@
         <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><scope>test</scope></dependency>
         <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-test</artifactId><scope>test</scope></dependency>
         <dependency><groupId>io.opentelemetry.proto</groupId><artifactId>opentelemetry-proto</artifactId><version>1.11.0-alpha</version><scope>test</scope></dependency>
+        <!-- opentelemetry-proto 1.11.0-alpha 的生成代码要求 protobuf 运行时不低于 4.35.1，依赖管理里是 4.29.3（只影响测试类路径） -->
+        <dependency><groupId>com.google.protobuf</groupId><artifactId>protobuf-java</artifactId><version>4.36.0</version><scope>test</scope></dependency>
     </dependencies>
 
     <build><finalName>agent-chat</finalName><plugins><plugin>

@@ -12,13 +12,13 @@ import io.opentelemetry.exporter.otlp.http.trace.OtlpHttpSpanExporterBuilder;
 import io.opentelemetry.sdk.OpenTelemetrySdk;
 import io.opentelemetry.sdk.resources.Resource;
 import io.opentelemetry.sdk.trace.SdkTracerProvider;
-import io.opentelemetry.sdk.trace.SdkTracerProviderBuilder;
 import io.opentelemetry.sdk.trace.export.BatchSpanProcessor;
 import java.time.Duration;
 import java.util.List;
 
 /**
- * 追踪导出的装配：一个应用自己持有的 OpenTelemetry SDK，经 OTLP/HTTP 把 span 发到指定地址。
+ * 追踪导出的装配：一个应用自己持有的 OpenTelemetry SDK，经 OTLP/HTTP 把 span 发到 Opik 的接收地址，
+ * 请求头带服务账号的 Key、工作区名和项目名。
  *
  * <p>没有配置地址时不创建 SDK，也不挂任何追踪中间件，应用行为与上游示例一致。
  */
@@ -32,17 +32,26 @@ final class Telemetry implements AutoCloseable {
     }
 
     /**
-     * @param endpoint 完整的 traces 地址，例如 {@code http://host/api/public/otel/v1/traces}；为空表示不导出
-     * @param headers 请求头，格式同 {@code OTEL_EXPORTER_OTLP_HEADERS}：{@code k1=v1,k2=v2}
+     * @param endpoint Opik 的 OTLP 接收地址（完整的 traces 地址），例如 {@code
+     *     http://host/api/v1/private/otel/v1/traces}；为空表示不导出
+     * @param apiKey 服务账号的 Key，原样放进 {@code Authorization} 请求头
+     * @param workspace 工作区名，放进 {@code Comet-Workspace} 请求头
+     * @param projectName 项目名，放进 {@code projectName} 请求头
      * @param serviceName 资源属性 {@code service.name}
      */
     static Telemetry create(
             String endpoint,
-            String headers,
+            String apiKey,
+            String workspace,
+            String projectName,
             String serviceName) {
         if (endpoint == null || endpoint.isBlank()) return new Telemetry(null, List.of());
 
-        SdkTracerProviderBuilder builder =
+        OtlpHttpSpanExporterBuilder exporter = OtlpHttpSpanExporter.builder().setEndpoint(endpoint);
+        header(exporter, "Authorization", apiKey);
+        header(exporter, "Comet-Workspace", workspace);
+        header(exporter, "projectName", projectName);
+        SdkTracerProvider provider =
                 SdkTracerProvider.builder()
                         .setResource(
                                 Resource.getDefault()
@@ -52,27 +61,19 @@ final class Telemetry implements AutoCloseable {
                                                                 AttributeKey.stringKey(
                                                                         "service.name"),
                                                                 serviceName))))
-                        .addSpanProcessor(batch(endpoint, headers));
-        SdkTracerProvider provider = builder.build();
+                        .addSpanProcessor(
+                                BatchSpanProcessor.builder(exporter.build())
+                                        .setScheduleDelay(Duration.ofSeconds(1))
+                                        .build())
+                        .build();
         OpenTelemetrySdk sdk = OpenTelemetrySdk.builder().setTracerProvider(provider).build();
         // 顺序无关紧要，内外层由各自的 order() 决定：SpanContentMiddleware 在内层。
         return new Telemetry(
                 provider, List.of(new OtelTracingMiddleware(sdk), new SpanContentMiddleware()));
     }
 
-    private static BatchSpanProcessor batch(String endpoint, String headers) {
-        OtlpHttpSpanExporterBuilder exporter = OtlpHttpSpanExporter.builder().setEndpoint(endpoint);
-        if (headers != null) {
-            for (String header : headers.split(",")) {
-                int eq = header.indexOf('=');
-                if (eq > 0)
-                    exporter.addHeader(
-                            header.substring(0, eq).trim(), header.substring(eq + 1).trim());
-            }
-        }
-        return BatchSpanProcessor.builder(exporter.build())
-                .setScheduleDelay(Duration.ofSeconds(1))
-                .build();
+    private static void header(OtlpHttpSpanExporterBuilder exporter, String name, String value) {
+        if (value != null && !value.isBlank()) exporter.addHeader(name, value.trim());
     }
 
     boolean enabled() {
