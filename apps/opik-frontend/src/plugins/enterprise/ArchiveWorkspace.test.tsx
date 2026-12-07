@@ -14,9 +14,13 @@ import usePluginsStore from "@/store/PluginsStore";
 import { toast } from "@/ui/use-toast";
 import { useLocale } from "./i18n";
 import {
+  LI_NA,
   ZHANG_WEI,
+  ZHOU_TING,
   fakeEnterpriseApi,
+  myPermissions,
   myWorkspaces,
+  myWorkspacesWithRoles,
 } from "./testing/fakeEnterpriseApi";
 import {
   OpikRequest,
@@ -95,7 +99,12 @@ const zhangWeiWith = ({ archived = [] as string[] } = {}) => {
     workspace.archivedAt ? "ARCHIVED" : "ACTIVE";
   const serviceAccountsOf = (workspace: Workspace) =>
     workspace.name === CS
-      ? [{ ...ONLINE_ASSISTANT_FEEDBACK, workspaceArchived: !!workspace.archivedAt }]
+      ? [
+          {
+            ...ONLINE_ASSISTANT_FEEDBACK,
+            workspaceArchived: !!workspace.archivedAt,
+          },
+        ]
       : [];
   const summaryOf = (workspace: Workspace) => ({
     name: workspace.name,
@@ -118,19 +127,30 @@ const zhangWeiWith = ({ archived = [] as string[] } = {}) => {
     serviceAccounts: serviceAccountsOf(workspace),
   });
   const conflict = (code: string) => ({ status: 409, body: { code } });
+  /** Archived ones last, as the service lists them. */
+  const listReply = () => ({
+    status: 200,
+    body: [
+      ...workspaces.filter((w) => !w.archivedAt),
+      ...workspaces.filter((w) => w.archivedAt),
+    ].map(summaryOf),
+  });
   const routes: Parameters<typeof fakeEnterpriseApi>[0] = {
     "/enterprise-api/auth/me": { status: 200, body: ZHANG_WEI },
     "/enterprise-api/workspaces/mine": () =>
       myWorkspaces(
         ...workspaces.filter((w) => !w.archivedAt).map(({ name }) => name),
       ),
-    "/enterprise-api/workspaces": () => ({
-      status: 200,
-      body: [
-        ...workspaces.filter((w) => !w.archivedAt),
-        ...workspaces.filter((w) => w.archivedAt),
-      ].map(summaryOf),
-    }),
+    "/enterprise-api/workspaces": (init) => {
+      if (init?.method === "POST") {
+        const { name } = JSON.parse(String(init.body)) as { name: string };
+        posted.push(`create ${name}`);
+        return workspaces.some((w) => w.name === name)
+          ? conflict("WORKSPACE_NAME_TAKEN")
+          : { status: 201 };
+      }
+      return listReply();
+    },
     "/enterprise-api/service-accounts": () => ({
       status: 200,
       body: workspaces.flatMap(serviceAccountsOf),
@@ -178,7 +198,10 @@ const listedNames = () =>
   screen
     .getAllByRole("row")
     .slice(1)
-    .map((row) => within(row).getAllByRole("cell")[0].querySelector("a")!.textContent);
+    .map(
+      (row) =>
+        within(row).getAllByRole("cell")[0].querySelector("a")!.textContent,
+    );
 
 const switchToEnglish = async () => {
   fireEvent.keyDown(screen.getByRole("button", { name: "打开用户菜单" }), {
@@ -208,9 +231,7 @@ describe("US-WS-04 AC-1: archiving first says what it does", () => {
     );
     expect(posted).toEqual([]);
 
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "归档工作区" }),
-    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "归档工作区" }));
 
     expect(await screen.findByText("工作区已归档")).toBeInTheDocument();
     expect(posted).toEqual([`archive ${CS}`]);
@@ -312,9 +333,7 @@ describe("US-WS-04 AC-4: an archived workspace in the list and in its detail", (
     zhangWeiWith();
     await openInBrowser(`/admin/workspaces/${CS}`);
 
-    expect(
-      await screen.findByRole("button", { name: "归档" }),
-    ).toBeEnabled();
+    expect(await screen.findByRole("button", { name: "归档" })).toBeEnabled();
     expect(screen.queryByText(/该工作区已于/)).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "恢复工作区" }),
@@ -406,9 +425,7 @@ describe("US-WS-04 AC-6: the last workspace in use cannot be archived", () => {
     // Meanwhile another platform admin archived the other two.
     archiveElsewhere(RD, RISK);
 
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "归档工作区" }),
-    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "归档工作区" }));
 
     expect(
       await within(dialog).findByText("至少要保留一个未归档的工作区"),
@@ -453,5 +470,83 @@ describe("US-WS-04 AC-3: an archived workspace's service accounts", () => {
         "Workspace archived",
       ),
     );
+  });
+});
+
+describe("US-WS-04 AC-2: once archived, its members cannot get in", () => {
+  /** The management service once cs-chatbot is archived: it is left out of everyone's workspaces and refused. */
+  const signedInAfterArchiving = (
+    principal: typeof ZHOU_TING | typeof LI_NA,
+    mine: [string, string][],
+  ) =>
+    fakeEnterpriseApi({
+      "/enterprise-api/auth/me": { status: 200, body: principal },
+      "/enterprise-api/workspaces/mine": myWorkspacesWithRoles(...mine),
+      [`/enterprise-api/workspaces/${RD}/my-permissions`]:
+        myPermissions("Manage"),
+      [`/enterprise-api/workspaces/${CS}/my-permissions`]: { status: 403 },
+    });
+
+  it("周婷 signing in sees 你还没有加入任何工作区, and nothing is asked of Opik", async () => {
+    signedInAfterArchiving(ZHOU_TING, []);
+    await openInBrowser("/");
+
+    await waitFor(() => expect(window.location.pathname).toBe("/no-workspace"));
+    expect(
+      await screen.findByRole("heading", { name: "你还没有加入任何工作区" }),
+    ).toBeInTheDocument();
+    expect(opikRequests).toEqual([]);
+  });
+
+  it("周婷 opening cs-chatbot's projects directly lands on the no-workspace page without asking Opik", async () => {
+    signedInAfterArchiving(ZHOU_TING, []);
+    await openInBrowser(`/${CS}/projects`);
+
+    expect(
+      await screen.findByRole("heading", { name: "你还没有加入任何工作区" }),
+    ).toBeInTheDocument();
+    expect(opikRequests.filter(({ workspace }) => workspace === CS)).toEqual(
+      [],
+    );
+  });
+
+  it("李娜's workspace switcher only has rd-agent-platform left", async () => {
+    signedInAfterArchiving(LI_NA, [[RD, "Manage"]]);
+    await openInBrowser(`/${RD}/overview`);
+
+    fireEvent.keyDown(
+      await within(await screen.findByRole("complementary")).findByRole(
+        "button",
+        { name: /切换工作区/ },
+      ),
+      { key: "Enter" },
+    );
+    const switcher = within(await screen.findByRole("menu"));
+
+    expect(await switcher.findByText(RD)).toBeInTheDocument();
+    expect(switcher.queryByText(CS)).not.toBeInTheDocument();
+  });
+});
+
+describe("US-WS-04 AC-7: an archived workspace's name cannot be used again", () => {
+  it("creating cs-chatbot while it is archived says 已存在同名工作区", async () => {
+    const { posted } = zhangWeiWith({ archived: [CS] });
+    await openInBrowser("/admin/workspaces");
+    await rowOf(CS);
+
+    fireEvent.click(screen.getByRole("button", { name: "创建工作区" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(
+      within(dialog).getByPlaceholderText("例如 rd-search-team"),
+      {
+        target: { value: CS },
+      },
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "创建" }));
+
+    expect(
+      await within(dialog).findByText("已存在同名工作区"),
+    ).toBeInTheDocument();
+    expect(posted).toEqual([`create ${CS}`]);
   });
 });

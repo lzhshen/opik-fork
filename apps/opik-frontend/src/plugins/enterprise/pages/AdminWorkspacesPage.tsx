@@ -60,8 +60,9 @@ export const ProjectCount: React.FC<{
 };
 
 /** At least one workspace must stay in use: archiving is offered only while two or more are (prototype `liveWs()`). */
-export const canArchiveAny = (workspaces: WorkspaceSummary[] | null | undefined) =>
-  (workspaces ?? []).filter(({ status }) => status === "ACTIVE").length > 1;
+export const canArchiveAny = (
+  workspaces: WorkspaceSummary[] | null | undefined,
+) => (workspaces ?? []).filter(({ status }) => status === "ACTIVE").length > 1;
 
 const WorkspaceRow: React.FC<{
   workspace: WorkspaceSummary;
