@@ -12,11 +12,16 @@ type LoginPageProps = {
 };
 
 const LoginPage: React.FC<LoginPageProps> = ({ locale }) => {
-  const { login } = useMessages(locale);
+  const { language, login } = useMessages(locale);
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-soft-background p-6">
       <section className="flex w-full max-w-sm flex-col gap-4 rounded-md border bg-background p-8 text-center">
+        <div className="flex justify-end">
+          <Button variant="link" size="sm" className="h-auto p-0">
+            {language.switchTo}
+          </Button>
+        </div>
         <h1 className="comet-title-m">{login.title}</h1>
         <p className="comet-body-s text-muted-slate">{login.subtitle}</p>
         <Button disabled className="w-full">

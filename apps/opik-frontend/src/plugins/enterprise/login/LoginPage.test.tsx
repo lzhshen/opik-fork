@@ -1,7 +1,9 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
+import enLanguage from "../i18n/en/language";
 import en from "../i18n/en/login";
+import zhLanguage from "../i18n/zh/language";
 import zh from "../i18n/zh/login";
 import LoginPage from "./LoginPage";
 
@@ -16,6 +18,16 @@ const visibleTexts = (root: HTMLElement): string[] => {
 };
 
 describe("enterprise login page shell", () => {
+  it("defaults to Chinese with an English switch in a fresh browser", () => {
+    window.localStorage.clear();
+    render(<LoginPage />);
+
+    expect(
+      screen.getByRole("button", { name: "使用企业账号登录" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "English" })).toBeInTheDocument();
+  });
+
   it("shows the Chinese copy by default", () => {
     render(<LoginPage />);
 
@@ -29,7 +41,7 @@ describe("enterprise login page shell", () => {
     const { container } = render(<LoginPage locale="en" />);
 
     expect(screen.getByRole("heading", { name: en.title })).toBeInTheDocument();
-    const dictionary = Object.values(en);
+    const dictionary = [...Object.values(en), ...Object.values(enLanguage)];
     visibleTexts(container).forEach((text) =>
       expect(dictionary).toContain(text),
     );
@@ -50,7 +62,7 @@ describe("enterprise login page shell", () => {
   it("renders no text outside the Chinese dictionary", () => {
     const { container } = render(<LoginPage />);
 
-    const dictionary = Object.values(zh);
+    const dictionary = [...Object.values(zh), ...Object.values(zhLanguage)];
     visibleTexts(container).forEach((text) =>
       expect(dictionary).toContain(text),
     );
