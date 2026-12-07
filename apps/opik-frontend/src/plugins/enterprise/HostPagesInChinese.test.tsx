@@ -35,8 +35,33 @@ import {
 const RD = "rd-agent-platform";
 const SUPPORT_AGENT = { id: "p-support-agent", name: "support-agent" };
 
-/** What Opik's backend holds: rd-agent-platform's project support-agent. */
+/** A trace of support-agent whose input happens to contain a glossary word. */
+const TRACE = {
+  id: "t-how-to-create",
+  project_id: SUPPORT_AGENT.id,
+  name: "chat",
+  input: { input: "Projects 怎么建" },
+  output: { output: "点击右上角的新建项目" },
+  start_time: "2026-11-20T09:00:00Z",
+  end_time: "2026-11-20T09:00:01Z",
+  last_updated_at: "2026-11-20T09:00:01Z",
+  tags: [],
+  feedback_scores: [],
+};
+
+/** A trace whose whole input is a glossary word: still the person's data. */
+const ONE_WORD_TRACE = {
+  ...TRACE,
+  id: "t-one-word",
+  input: { input: "Projects" },
+  output: { output: "Logs" },
+};
+
+/** What Opik's backend holds: rd-agent-platform's project support-agent and its traces. */
 const opikAnswers = (url: string): unknown => {
+  if (url === "/v1/private/traces/") {
+    return { content: [TRACE, ONE_WORD_TRACE], total: 2, page: 1, size: 10 };
+  }
   if (url.endsWith(`/projects/${SUPPORT_AGENT.id}`)) return SUPPORT_AGENT;
   if (url.endsWith("/projects/stats")) return { content: [] };
   if (url.endsWith("/projects/")) {
@@ -196,5 +221,28 @@ describe("EN-06 AC-4: words missing from the glossary stay in English", () => {
       ),
     );
     expect(errorsLogged(consoleError)).toEqual([]);
+  });
+});
+
+describe("EN-06 AC-5: people's data is never translated", () => {
+  it("王磊 sees the project support-agent under the Chinese headers, its name unchanged", async () => {
+    await openInBrowser(`/${RD}/projects`);
+
+    await screen.findByRole("columnheader", { name: /名称/ });
+    expect(await screen.findByText(SUPPORT_AGENT.name)).toBeInTheDocument();
+  });
+
+  it("王磊 sees the trace input 「Projects 怎么建」 (and one that is just Projects) word for word on the Chinese Logs page", async () => {
+    await openInBrowser(
+      `/${RD}/projects/${SUPPORT_AGENT.id}/logs?logsType=traces`,
+    );
+
+    await screen.findByRole("heading", { level: 1, name: "日志" });
+    expect(
+      await screen.findByText("Projects 怎么建", {}, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/项目 怎么建/)).not.toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "Projects" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "Logs" })).toBeInTheDocument();
   });
 });
