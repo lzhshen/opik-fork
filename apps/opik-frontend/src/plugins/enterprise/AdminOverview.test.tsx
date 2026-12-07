@@ -121,10 +121,7 @@ const managementService = (
   });
 };
 
-const requested = (
-  spy: ReturnType<typeof fakeEnterpriseApi>,
-  path: string,
-) =>
+const requested = (spy: ReturnType<typeof fakeEnterpriseApi>, path: string) =>
   spy.mock.calls.filter(
     ([input]) => new URL(String(input), "http://localhost").pathname === path,
   );

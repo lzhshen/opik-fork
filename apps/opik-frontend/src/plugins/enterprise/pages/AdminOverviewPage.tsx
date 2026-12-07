@@ -50,11 +50,12 @@ const AdminOverviewPage: React.FC = () => {
     queryKey: ["enterprise", "admin-overview", "workspaces"],
     queryFn: fetchWorkspaceSummary,
   });
-  const { data: serviceAccounts, isPending: serviceAccountsPending } =
-    useQuery({
-    queryKey: ["enterprise", "admin-overview", "service-accounts"],
-    queryFn: fetchServiceAccountSummary,
-    });
+  const { data: serviceAccounts, isPending: serviceAccountsPending } = useQuery(
+    {
+      queryKey: ["enterprise", "admin-overview", "service-accounts"],
+      queryFn: fetchServiceAccountSummary,
+    },
+  );
 
   const { data: users } = useQuery({
     queryKey: ["enterprise", "admin-overview", "users"],
@@ -96,11 +97,13 @@ const AdminOverviewPage: React.FC = () => {
         <h2 id="admin-overview-to-do" className="comet-title-s">
           {messages.toDo}
         </h2>
-        {toDos.length === 0 && !workspacesPending && !serviceAccountsPending && (
-          <p className="comet-body-s mt-2 text-muted-slate">
-            {messages.nothingToDo}
-          </p>
-        )}
+        {toDos.length === 0 &&
+          !workspacesPending &&
+          !serviceAccountsPending && (
+            <p className="comet-body-s mt-2 text-muted-slate">
+              {messages.nothingToDo}
+            </p>
+          )}
         <ul className="mt-2 flex flex-col gap-2">
           {toDos.map(({ key, tag, tagVariant, text, path }) => (
             <li key={key} className="flex items-center gap-3">
