@@ -23,7 +23,11 @@ import { DEFAULT_PERMISSIONS } from "@/types/permissions";
 import TopBar from "@/v2/layout/TopBar/TopBar";
 import ProjectsPage from "@/v2/pages/ProjectsPage/ProjectsPage";
 import { fetchCurrentPrincipal } from "./api";
-import { LI_NA, fakeEnterpriseApi } from "./testing/fakeEnterpriseApi";
+import {
+  LI_NA,
+  fakeEnterpriseApi,
+  myWorkspaces,
+} from "./testing/fakeEnterpriseApi";
 import UserMenu from "./UserMenu";
 import WorkspacePreloader from "./WorkspacePreloader";
 
@@ -267,6 +271,10 @@ describe("US-AUTH-01 AC-6: a session that expires while working", () => {
   it("goes back to the login page from Opik's Projects page and keeps the workspace to return to", async () => {
     fakeEnterpriseApi({
       "/enterprise-api/auth/me": { status: 200, body: LI_NA },
+      "/enterprise-api/workspaces/mine": myWorkspaces(
+        "rd-agent-platform",
+        "cs-chatbot",
+      ),
       "/enterprise-api/auth/sign-in-options": {
         status: 200,
         body: { builtInAdminEnabled: false },
@@ -305,6 +313,10 @@ describe("US-AUTH-01 AC-6: a session that expires while working", () => {
     fakeEnterpriseApi({
       "/enterprise-api/auth/me": () =>
         meStatus === 200 ? { status: 200, body: LI_NA } : { status: 401 },
+      "/enterprise-api/workspaces/mine": myWorkspaces(
+        "rd-agent-platform",
+        "cs-chatbot",
+      ),
       "/enterprise-api/auth/sign-in-options": {
         status: 200,
         body: { builtInAdminEnabled: false },

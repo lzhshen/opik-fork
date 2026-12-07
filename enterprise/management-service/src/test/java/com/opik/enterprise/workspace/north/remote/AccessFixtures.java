@@ -24,9 +24,9 @@ final class AccessFixtures {
     }
 
     void seedWorkspaces() {
-        workspace(RD, "ACTIVE");
-        workspace(CS, "ACTIVE");
-        workspace(RISK, "ACTIVE");
+        workspace(RD, "ACTIVE", "2026-11-03 09:00:00");
+        workspace(CS, "ACTIVE", "2026-11-08 09:00:00");
+        workspace(RISK, "ACTIVE", "2026-11-20 09:00:00");
         member(RD, "li.na", "manage");
         member(RD, "wang.lei", "write");
         member(RD, "liu.yang", "read");
@@ -41,9 +41,24 @@ final class AccessFixtures {
                 UUID.randomUUID().toString(), name, status);
     }
 
+    /** A workspace created on the day fixtures.md gives it, so "oldest first" is the fixtures' order. */
+    void workspace(String name, String status, String createdAt) {
+        jdbc.update("INSERT IGNORE INTO workspace (id, name, status, created_at) VALUES (?, ?, ?, ?)",
+                UUID.randomUUID().toString(), name, status, createdAt);
+    }
+
     void member(String workspace, String account, String roleId) {
         jdbc.update("INSERT IGNORE INTO workspace_member (workspace_id, account, role_id) "
                 + "SELECT id, ?, ? FROM workspace WHERE name = ?", account, roleId, workspace);
+    }
+
+    void removeMember(String workspace, String account) {
+        jdbc.update("DELETE m FROM workspace_member m JOIN workspace w ON w.id = m.workspace_id "
+                + "WHERE w.name = ? AND m.account = ?", workspace, account);
+    }
+
+    void setStatus(String workspace, String status) {
+        jdbc.update("UPDATE workspace SET status = ? WHERE name = ?", status, workspace);
     }
 
     String workspaceId(String name) {

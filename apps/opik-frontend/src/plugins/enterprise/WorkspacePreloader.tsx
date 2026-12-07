@@ -1,48 +1,80 @@
 import React, { useEffect, useState } from "react";
+import { Outlet, useRouter, useRouterState } from "@tanstack/react-router";
 import { isAxiosError } from "axios";
 
 import api from "@/api/api";
+import useAppStore from "@/store/AppStore";
 import {
+  Principal,
   fetchCurrentPrincipal,
+  fetchMyWorkspaces,
   onSessionExpired,
   reportSessionExpired,
 } from "./api";
+import {
+  decideLanding,
+  readLastWorkspace,
+  rememberLastWorkspace,
+} from "./landing";
 import LoginPage from "./login/LoginPage";
+import { PrincipalContext } from "./principal";
 
 type WorkspacePreloaderProps = {
   children: React.ReactNode;
 };
 
-type SessionState = "checking" | "signed-in" | "signed-out";
+type SessionState =
+  | { status: "checking" }
+  | { status: "signed-out" }
+  | { status: "signed-in"; principal: Principal; myWorkspaces: string[] };
+
+const loadSession = async (): Promise<SessionState> => {
+  const principal = await fetchCurrentPrincipal();
+  if (!principal) return { status: "signed-out" };
+  const myWorkspaces = await fetchMyWorkspaces();
+  if (!myWorkspaces) return { status: "signed-out" };
+  return { status: "signed-in", principal, myWorkspaces };
+};
 
 /**
- * Outermost slot of Opik's WorkspaceGuard (ADR-0003). Without a live session it short-circuits to the login page
- * and never mounts the workspace, which would otherwise fire Opik's workspace requests. When the session ends while
- * working (any 401 from Opik or the management service, US-AUTH-01 AC-6) it switches back to the login page, which
- * keeps the current address so signing in again returns there.
+ * Outermost slot of Opik's WorkspaceGuard (ADR-0003). Without a live session it short-circuits to the login page;
+ * when the session ends while working (any 401 from Opik or the management service, US-AUTH-01 AC-6) it switches
+ * back to it, keeping the address so signing in again returns there.
+ *
+ * Signed in, it puts the person where they belong (US-AUTH-02): a workspace they can enter is mounted with Opik's
+ * layout; the admin console and the "no workspace yet" page are opened on their own, and any other address is
+ * redirected before anything of it is rendered, so no Opik request is sent for a workspace they cannot enter.
  */
 const WorkspacePreloader: React.FC<WorkspacePreloaderProps> = ({
   children,
 }) => {
-  const [session, setSession] = useState<SessionState>("checking");
+  const [session, setSession] = useState<SessionState>({ status: "checking" });
+  const router = useRouter();
+  // The address whose route is mounted under the guard, not the one being navigated to: right after a redirect the
+  // location already holds the target while <Outlet/> still renders the previous match (e.g. Opik's `/`, which would
+  // navigate into the active workspace's Projects tab), so deciding on the location would let that route mount.
+  const pathname = useRouterState({
+    select: (state) => (state.resolvedLocation ?? state.location).pathname,
+  });
 
   useEffect(() => {
     let active = true;
-    fetchCurrentPrincipal()
-      .then(
-        (principal) =>
-          active && setSession(principal ? "signed-in" : "signed-out"),
-      )
-      .catch(() => active && setSession("signed-out"));
+    loadSession()
+      .then((loaded) => active && setSession(loaded))
+      .catch(() => active && setSession({ status: "signed-out" }));
     return () => {
       active = false;
     };
   }, []);
 
-  useEffect(() => onSessionExpired(() => setSession("signed-out")), []);
+  useEffect(
+    () => onSessionExpired(() => setSession({ status: "signed-out" })),
+    [],
+  );
 
+  const signedIn = session.status === "signed-in";
   useEffect(() => {
-    if (session !== "signed-in") return;
+    if (!signedIn) return;
     const interceptor = api.interceptors.response.use(undefined, (error) => {
       if (isAxiosError(error) && error.response?.status === 401) {
         reportSessionExpired();
@@ -50,10 +82,43 @@ const WorkspacePreloader: React.FC<WorkspacePreloaderProps> = ({
       return Promise.reject(error);
     });
     return () => api.interceptors.response.eject(interceptor);
-  }, [session]);
+  }, [signedIn]);
 
-  if (session === "checking") return null;
-  return session === "signed-in" ? <>{children}</> : <LoginPage />;
+  const landing =
+    session.status === "signed-in"
+      ? decideLanding({
+          principal: session.principal,
+          myWorkspaces: session.myWorkspaces,
+          pathname,
+          lastWorkspace: readLastWorkspace(session.principal.account),
+        })
+      : null;
+  const redirectTo = landing?.redirectTo;
+  const workspace = landing?.page === "workspace" ? landing.workspace : null;
+
+  if (workspace && useAppStore.getState().activeWorkspaceName !== workspace) {
+    useAppStore.getState().setActiveWorkspaceName(workspace);
+  }
+
+  useEffect(() => {
+    if (redirectTo) router.history.replace(redirectTo);
+  }, [redirectTo, router]);
+
+  useEffect(() => {
+    if (session.status === "signed-in" && workspace && !redirectTo) {
+      rememberLastWorkspace(session.principal.account, workspace);
+    }
+  }, [session, workspace, redirectTo]);
+
+  if (session.status === "checking") return null;
+  if (session.status === "signed-out" || !landing) return <LoginPage />;
+  if (redirectTo) return null;
+
+  return (
+    <PrincipalContext.Provider value={session.principal}>
+      {landing.page === "workspace" ? children : <Outlet />}
+    </PrincipalContext.Provider>
+  );
 };
 
 export default WorkspacePreloader;

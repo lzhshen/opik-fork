@@ -3,6 +3,7 @@ package com.opik.enterprise.workspace.north.remote;
 import static com.opik.enterprise.workspace.north.remote.AccessFixtures.CS;
 import static com.opik.enterprise.workspace.north.remote.AccessFixtures.RD;
 import static com.opik.enterprise.workspace.north.remote.AccessFixtures.RISK;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -97,6 +98,27 @@ class OpikSessionCallbackTest {
                 .andExpect(jsonPath("$.code").value(403))
                 .andExpect(jsonPath("$.workspaceId").doesNotExist());
         allowedAs(callback(liuYang, RD, "/v1/private/projects", List.of("project_data_view")), "liu.yang", RD);
+    }
+
+    @Test
+    void usAuth02Ac6OpeningAWorkspaceOnlyByItsAddressIsRefusedWithoutSideEffects() throws Exception {
+        String liuYang = fixtures.signIn("liu.yang");
+        int membersBefore = jdbc.queryForObject("SELECT COUNT(*) FROM workspace_member", Integer.class);
+        String workspacesBefore = jdbc.queryForObject(
+                "SELECT GROUP_CONCAT(name, status ORDER BY name) FROM workspace", String.class);
+
+        for (String path : List.of("/v1/private/projects", "/v1/private/traces", "/v1/private/datasets")) {
+            callback(liuYang, CS, path, null)
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.workspaceName").doesNotExist());
+        }
+        allowedAs(callback(liuYang, RD, "/v1/private/projects", List.of("project_data_view")), "liu.yang", RD);
+
+        assertThat(
+                jdbc.queryForObject("SELECT COUNT(*) FROM workspace_member", Integer.class)).isEqualTo(membersBefore);
+        assertThat(jdbc.queryForObject(
+                "SELECT GROUP_CONCAT(name, status ORDER BY name) FROM workspace", String.class))
+                .isEqualTo(workspacesBefore);
     }
 
     @Test

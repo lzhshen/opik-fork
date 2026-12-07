@@ -5,6 +5,7 @@ import com.opik.enterprise.workspace.domain.workspace.Workspace;
 import com.opik.enterprise.workspace.domain.workspace.WorkspaceName;
 import com.opik.enterprise.workspace.domain.workspace.WorkspaceStatus;
 import com.opik.enterprise.workspace.south.port.WorkspaceRepository;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Repository;
 
@@ -24,5 +25,15 @@ class MyBatisWorkspaceRepository implements WorkspaceRepository {
                 mapper.findMembers(row.id()).stream()
                         .map(member -> new Membership(member.account(), member.roleId()))
                         .toList()));
+    }
+
+    @Override
+    public List<WorkspaceName> findUsableNames() {
+        return mapper.findActiveNames().stream().map(WorkspaceName::of).toList();
+    }
+
+    @Override
+    public List<WorkspaceName> findUsableNamesWithMember(String account) {
+        return mapper.findActiveNamesWithMember(account).stream().map(WorkspaceName::of).toList();
     }
 }

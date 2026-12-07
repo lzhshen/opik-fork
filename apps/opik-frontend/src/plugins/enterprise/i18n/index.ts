@@ -1,24 +1,36 @@
 import { create } from "zustand";
 
+import enAdminConsole from "./en/adminConsole";
 import enLanguage from "./en/language";
 import enLogin from "./en/login";
+import enNoWorkspace from "./en/noWorkspace";
+import enOverview from "./en/overview";
 import enRoles from "./en/roles";
 import enUserMenu from "./en/userMenu";
+import zhAdminConsole from "./zh/adminConsole";
 import zhLanguage from "./zh/language";
 import zhLogin from "./zh/login";
+import zhNoWorkspace from "./zh/noWorkspace";
+import zhOverview from "./zh/overview";
 import zhRoles from "./zh/roles";
 import zhUserMenu from "./zh/userMenu";
 
 const messages = {
   zh: {
+    adminConsole: zhAdminConsole,
     language: zhLanguage,
     login: zhLogin,
+    noWorkspace: zhNoWorkspace,
+    overview: zhOverview,
     roles: zhRoles,
     userMenu: zhUserMenu,
   },
   en: {
+    adminConsole: enAdminConsole,
     language: enLanguage,
     login: enLogin,
+    noWorkspace: enNoWorkspace,
+    overview: enOverview,
     roles: enRoles,
     userMenu: enUserMenu,
   },

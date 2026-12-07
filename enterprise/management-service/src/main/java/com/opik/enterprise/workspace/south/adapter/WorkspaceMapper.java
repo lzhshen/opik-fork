@@ -12,6 +12,13 @@ interface WorkspaceMapper {
     @Select("SELECT id, name, status FROM workspace WHERE name = #{name}")
     Optional<WorkspaceRow> findByName(@Param("name") String name);
 
+    @Select("SELECT name FROM workspace WHERE status = 'ACTIVE' ORDER BY created_at, name")
+    List<String> findActiveNames();
+
+    @Select("SELECT w.name FROM workspace w JOIN workspace_member m ON m.workspace_id = w.id "
+            + "WHERE m.account = #{account} AND w.status = 'ACTIVE' ORDER BY w.created_at, w.name")
+    List<String> findActiveNamesWithMember(@Param("account") String account);
+
     @Select("SELECT account, role_id FROM workspace_member WHERE workspace_id = #{workspaceId}")
     List<MemberRow> findMembers(@Param("workspaceId") String workspaceId);
 

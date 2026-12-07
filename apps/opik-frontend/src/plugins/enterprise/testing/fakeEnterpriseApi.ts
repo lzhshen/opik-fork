@@ -47,3 +47,37 @@ export const GAO_PENG = {
   department: "研发 · Agent 组",
   platformRole: "MEMBER",
 };
+
+export const WANG_LEI = {
+  account: "wang.lei",
+  name: "王磊",
+  department: "研发 · Agent 组",
+  platformRole: "MEMBER",
+};
+
+export const ZHANG_WEI = {
+  account: "zhang.wei",
+  name: "张伟",
+  department: "AI 平台部",
+  platformRole: "PLATFORM_ADMIN",
+};
+
+export const ZHAO_MIN = {
+  account: "zhao.min",
+  name: "赵敏",
+  department: "研发 · 搜索组",
+  platformRole: "MEMBER",
+};
+
+export const LIU_YANG = {
+  account: "liu.yang",
+  name: "刘洋",
+  department: "产品部",
+  platformRole: "MEMBER",
+};
+
+/** The `GET /enterprise-api/workspaces/mine` reply listing these workspaces, oldest first. */
+export const myWorkspaces = (...names: string[]) => ({
+  status: 200,
+  body: names.map((name) => ({ name })),
+});
