@@ -34,12 +34,14 @@ const workspaces: Record<keyof typeof zh, string> = {
   createdToast: "Workspace created",
   appointManager: "Appoint manager",
   appointManagerTitle: "Appoint manager · {workspace}",
-  appointManagerIntro: "Managers look after the members, roles and service accounts of this workspace. A workspace can have several.",
+  appointManagerIntro:
+    "Managers look after the members, roles and service accounts of this workspace. A workspace can have several.",
   appointWillJoin: "Will be added to this workspace as a manager.",
   appointRoleChanges: "Already a member; role changes from {role} to Manage.",
   confirm: "Confirm",
   appointedToast: "{name} is now a manager of {workspace}",
-  managerNotAdmissible: "A manager must be an employee who is not a platform admin",
+  managerNotAdmissible:
+    "A manager must be an employee who is not a platform admin",
   alreadyManager: "Already a manager of this workspace",
   workspaceArchived: "The workspace is archived; no manager can be appointed",
   appointFailed: "The manager could not be appointed. Try again later.",

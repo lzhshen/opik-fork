@@ -97,7 +97,9 @@ const AppointManagerDialog: React.FC<AppointManagerDialogProps> = ({
               workspace ?? "",
             )}
           </DialogTitle>
-          <DialogDescription>{workspaces.appointManagerIntro}</DialogDescription>
+          <DialogDescription>
+            {workspaces.appointManagerIntro}
+          </DialogDescription>
         </DialogHeader>
         {picked ? (
           <div className="flex flex-col gap-1.5">

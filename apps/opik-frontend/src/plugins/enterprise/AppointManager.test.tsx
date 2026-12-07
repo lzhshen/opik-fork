@@ -87,7 +87,8 @@ const zhangWeiAppointing = (
   ) => ({
     status: 200,
     body: DIRECTORY.filter(
-      ({ account, name }) => name.includes(keyword) || account.includes(keyword),
+      ({ account, name }) =>
+        name.includes(keyword) || account.includes(keyword),
     ),
   }),
 ) => {
@@ -110,7 +111,7 @@ const zhangWeiAppointing = (
     },
   ];
   const members: Record<string, Member[]> = {
-    [RD]: [...RD_MEMBERS],
+    [RD]: RD_MEMBERS.map((member) => ({ ...member })),
     [SEARCH]: [],
   };
   const appointed: { workspace: string; body: unknown }[] = [];
@@ -176,7 +177,11 @@ const openAppointDialog = async (workspace: string, button = "指定管理者") 
   return screen.findByRole("dialog");
 };
 
-const search = (dialog: HTMLElement, keyword: string, placeholder = "按姓名、账号或部门搜索员工") =>
+const search = (
+  dialog: HTMLElement,
+  keyword: string,
+  placeholder = "按姓名、账号或部门搜索员工",
+) =>
   fireEvent.change(within(dialog).getByPlaceholderText(placeholder), {
     target: { value: keyword },
   });
@@ -353,5 +358,84 @@ describe("US-WS-02 AC-4: the search leaves out platform admins and current manag
     expect(
       within(await rowOf(RD)).queryByRole("button", { name: "指定管理者" }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("US-WS-02 AC-5: Confirm needs someone picked", () => {
+  it("确定 is unavailable until someone is picked, and again after 更换", async () => {
+    zhangWeiAppointing();
+    await openInBrowser("/admin/workspaces");
+
+    const dialog = await openAppointDialog(SEARCH);
+    expect(within(dialog).getByRole("button", { name: "确定" })).toBeDisabled();
+    search(dialog, "高鹏");
+    await pick(dialog, "高鹏");
+    expect(within(dialog).getByRole("button", { name: "确定" })).toBeEnabled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "更换" }));
+    expect(within(dialog).getByRole("button", { name: "确定" })).toBeDisabled();
+  });
+});
+
+describe("US-WS-02: appointing a manager in English", () => {
+  it("shows the button, the dialog, the role change and the toast in English", async () => {
+    zhangWeiAppointing();
+    await openInBrowser("/admin/workspaces");
+    await rowOf(RD);
+
+    fireEvent.keyDown(screen.getByRole("button", { name: "打开用户菜单" }), {
+      key: "Enter",
+    });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /语言/ }));
+
+    const dialog = await openAppointDialog(RD, "Appoint manager");
+    expect(
+      within(dialog).getByRole("heading", { name: `Appoint manager · ${RD}` }),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        "Managers look after the members, roles and service accounts of this workspace. A workspace can have several.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Confirm" }),
+    ).toBeDisabled();
+    search(dialog, "王磊", "Search employees by name, username, or department");
+    const found = await within(dialog).findByRole("button", { name: /王磊/ });
+    expect(found).toHaveTextContent("Write");
+    fireEvent.click(found);
+    expect(
+      within(dialog).getByText(
+        "Already a member; role changes from Write to Manage.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Change" }),
+    ).toBeVisible();
+    expect(
+      within(dialog).getByRole("button", { name: "Cancel" }),
+    ).toBeVisible();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Confirm" }));
+
+    expect(
+      await screen.findByText(`王磊 is now a manager of ${RD}`),
+    ).toBeInTheDocument();
+  });
+
+  it("tells a non-member will be added, in English", async () => {
+    zhangWeiAppointing();
+    await openInBrowser("/admin/workspaces");
+    await rowOf(SEARCH);
+    fireEvent.keyDown(screen.getByRole("button", { name: "打开用户菜单" }), {
+      key: "Enter",
+    });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /语言/ }));
+
+    const dialog = await openAppointDialog(SEARCH, "Appoint manager");
+    search(dialog, "高鹏", "Search employees by name, username, or department");
+    await pick(dialog, "高鹏");
+
+    expect(
+      within(dialog).getByText("Will be added to this workspace as a manager."),
+    ).toBeInTheDocument();
   });
 });

@@ -29,9 +29,10 @@ const workspaces = {
   createdToast: "工作区已创建",
   appointManager: "指定管理者",
   appointManagerTitle: "指定管理者 · {workspace}",
-  appointManagerIntro: "管理者负责本工作区的成员、角色和服务账号。一个工作区可以有多名管理者。",
+  appointManagerIntro:
+    "管理者负责本工作区的成员、角色和服务账号。一个工作区可以有多名管理者。",
   appointWillJoin: "将加入本工作区并成为管理者。",
-  appointRoleChanges: "已是本工作区成员，角色将由\"{role}\"改为\"管理\"。",
+  appointRoleChanges: '已是本工作区成员，角色将由"{role}"改为"管理"。',
   confirm: "确定",
   appointedToast: "{name} 已成为 {workspace} 的管理者",
   managerNotAdmissible: "管理者必须是员工，且不能是平台管理员",
