@@ -6,7 +6,8 @@ import { defineConfig, devices } from "@playwright/test";
  * - enterprise: the enterprise stack from enterprise/deploy/up.sh (AC-1, AC-2)
  * - enterprise-locale: same stack, login page language (EN-04)
  * - enterprise-roles: same stack, Opik's own pages and API follow the role (US-NAV-02)
- * - enterprise-fail-closed: same stack, stops management-service while it runs (AC-3); runs after the three above
+ * - enterprise-onboarding: same stack, scenario one end to end and the role smoke list (US-ACC-01)
+ * - enterprise-fail-closed: same stack, stops management-service while it runs (AC-3); runs after the others
  * - open-source: the stack from `enterprise/deploy/up.sh --open-source` (AC-5)
  * enterprise/e2e/run.sh brings each stack up and down around its projects.
  */
@@ -26,10 +27,11 @@ export default defineConfig({
     { name: "enterprise", testMatch: /enterprise-stack\.spec\.ts/ },
     { name: "enterprise-locale", testMatch: /locale\.spec\.ts/ },
     { name: "enterprise-roles", testMatch: /opik-pages-by-role\.spec\.ts/ },
+    { name: "enterprise-onboarding", testMatch: /onboarding\.spec\.ts/ },
     {
       name: "enterprise-fail-closed",
       testMatch: /management-service-down\.spec\.ts/,
-      dependencies: ["enterprise", "enterprise-locale", "enterprise-roles"],
+      dependencies: ["enterprise", "enterprise-locale", "enterprise-roles", "enterprise-onboarding"],
     },
     { name: "open-source", testMatch: /open-source\.spec\.ts/ },
   ],
