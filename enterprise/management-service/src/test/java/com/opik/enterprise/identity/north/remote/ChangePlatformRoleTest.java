@@ -141,6 +141,24 @@ class ChangePlatformRoleTest {
         assertThat(events.stream(PlatformRoleChanged.class)).isEmpty();
     }
 
+    @Test
+    void ac4WithZhangWeiTheOnlyPlatformAdminAndNoBuiltInAdminNobodyCanMakeHimAMember() throws Exception {
+        List<Map<String, Object>> before = everyonesPlatformRole();
+        String toMember = "{\"platformRole\":\"MEMBER\"}";
+
+        mockMvc.perform(put("/enterprise-api/users/zhang.wei/platform-role")
+                        .contentType(MediaType.APPLICATION_JSON).content(toMember))
+                .andExpect(status().isUnauthorized());
+        changeRole("zhang.wei", "zhang.wei", "MEMBER").andExpect(status().isBadRequest());
+        changeRole("li.na", "zhang.wei", "MEMBER")
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("PLATFORM_ADMIN_ONLY"));
+
+        assertThat(platformRoleOf("zhang.wei")).isEqualTo("PLATFORM_ADMIN");
+        assertThat(everyonesPlatformRole()).isEqualTo(before);
+        assertThat(events.stream(PlatformRoleChanged.class)).isEmpty();
+    }
+
     /** Arranges the target's platform role the way another admin would, without recording it as the act tested. */
     private void changeRole(String target, String platformRole) throws Exception {
         changeRole("zhang.wei", target, platformRole).andExpect(status().isOk());

@@ -1,6 +1,7 @@
 package com.opik.enterprise.identity.north.remote;
 
 import com.opik.enterprise.identity.domain.user.CannotChangeOwnPlatformRoleException;
+import com.opik.enterprise.identity.domain.user.LastPlatformAdminException;
 import com.opik.enterprise.identity.domain.user.PlatformRole;
 import com.opik.enterprise.identity.north.local.IdentityAppService;
 import com.opik.enterprise.identity.north.local.UserSummary;
@@ -55,6 +56,13 @@ class UsersController {
     @ExceptionHandler(CannotChangeOwnPlatformRoleException.class)
     ResponseEntity<ErrorResponse> cannotModifySelf() {
         return refuse(HttpStatus.BAD_REQUEST, "CANNOT_MODIFY_SELF", "Another admin must change your platform role");
+    }
+
+    /** Taking it back from the last active employee platform admin; the built-in admin does not count (rule 1). */
+    @ExceptionHandler(LastPlatformAdminException.class)
+    ResponseEntity<ErrorResponse> lastPlatformAdmin() {
+        return refuse(HttpStatus.CONFLICT, "LAST_PLATFORM_ADMIN",
+                "At least one employee must remain a platform admin");
     }
 
     private static ResponseEntity<ErrorResponse> refuse(HttpStatus status, String code, String message) {
