@@ -1,0 +1,94 @@
+import type { Principal } from "../api";
+
+/** Where the signed-in person is put; `redirectTo` is set when the current address is not that place. */
+export type Landing =
+  | { page: "workspace"; workspace: string; redirectTo?: string }
+  | { page: "admin"; redirectTo?: string }
+  | { page: "no-workspace"; redirectTo?: string };
+
+export type LandingInput = {
+  principal: Principal;
+  /** The workspaces they can enter, oldest first (`GET /enterprise-api/workspaces/mine`). */
+  myWorkspaces: string[];
+  pathname: string;
+  /** The workspace they were last in, in this browser. */
+  lastWorkspace: string | null;
+};
+
+export const ADMIN_CONSOLE_PATH = "/admin/workspaces";
+export const NO_WORKSPACE_PATH = "/no-workspace";
+
+/** First path segments that are pages of their own rather than a workspace name (ADR-0003). */
+const NON_WORKSPACE_SEGMENTS = new Set([
+  "",
+  "account-disabled",
+  "admin",
+  "login",
+  "no-workspace",
+]);
+
+const workspaceInPath = (pathname: string): string | null => {
+  const segment = decodeURIComponent(pathname.split("/")[1] ?? "");
+  return NON_WORKSPACE_SEGMENTS.has(segment) ? null : segment;
+};
+
+const overviewOf = (workspace: string) =>
+  `/${encodeURIComponent(workspace)}/overview`;
+
+/** A page of its own, with a redirect unless the address is already there. */
+const page = (
+  name: "admin" | "no-workspace",
+  path: string,
+  pathname: string,
+): Landing => (pathname === path ? { page: name } : { page: name, redirectTo: path });
+
+/**
+ * US-AUTH-02 (prototype `enter()`): a platform admin lands in the admin console's workspace list, someone without a
+ * workspace on the "no workspace yet" page, anyone else in the overview of the workspace they were last in, or else
+ * their oldest one. An address inside a workspace they can enter is kept; any other workspace address is never shown.
+ */
+export const decideLanding = ({
+  principal,
+  myWorkspaces,
+  pathname,
+  lastWorkspace,
+}: LandingInput): Landing => {
+  const requested = workspaceInPath(pathname);
+  if (requested !== null && myWorkspaces.includes(requested)) {
+    return { page: "workspace", workspace: requested };
+  }
+
+  if (principal.platformRole === "PLATFORM_ADMIN") {
+    return page("admin", ADMIN_CONSOLE_PATH, pathname);
+  }
+
+  if (myWorkspaces.length === 0) {
+    return page("no-workspace", NO_WORKSPACE_PATH, pathname);
+  }
+
+  const workspace =
+    lastWorkspace !== null && myWorkspaces.includes(lastWorkspace)
+      ? lastWorkspace
+      : myWorkspaces[0];
+  return { page: "workspace", workspace, redirectTo: overviewOf(workspace) };
+};
+
+// A personal browser preference like the language (design §2.1 scenario 5): signing out keeps it.
+const lastWorkspaceKey = (account: string) =>
+  `opik.enterprise.lastWorkspace.${account}`;
+
+export const readLastWorkspace = (account: string): string | null => {
+  try {
+    return window.localStorage.getItem(lastWorkspaceKey(account));
+  } catch {
+    return null;
+  }
+};
+
+export const rememberLastWorkspace = (account: string, workspace: string) => {
+  try {
+    window.localStorage.setItem(lastWorkspaceKey(account), workspace);
+  } catch {
+    // Storage can be blocked (e.g. privacy mode); the next sign-in then starts from the oldest workspace.
+  }
+};
