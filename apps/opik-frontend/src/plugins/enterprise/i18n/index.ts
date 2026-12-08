@@ -3,6 +3,7 @@ import { create } from "zustand";
 import enAccess from "./en/access";
 import enAccountDisabled from "./en/accountDisabled";
 import enApiKeys from "./en/apiKeys";
+import enCustomRoles from "./en/customRoles";
 import enAddMembers from "./en/addMembers";
 import enAdminConsole from "./en/adminConsole";
 import enAdminOverview from "./en/adminOverview";
@@ -29,6 +30,7 @@ import enWorkspaces from "./en/workspaces";
 import zhAccess from "./zh/access";
 import zhAccountDisabled from "./zh/accountDisabled";
 import zhApiKeys from "./zh/apiKeys";
+import zhCustomRoles from "./zh/customRoles";
 import zhAddMembers from "./zh/addMembers";
 import zhAdminConsole from "./zh/adminConsole";
 import zhAdminOverview from "./zh/adminOverview";
@@ -66,6 +68,7 @@ const messages = {
     adminSettings: zhAdminSettings,
     adminUsers: zhAdminUsers,
     archiveWorkspace: zhArchiveWorkspace,
+    customRoles: zhCustomRoles,
     language: zhLanguage,
     login: zhLogin,
     memberChanges: zhMemberChanges,
@@ -94,6 +97,7 @@ const messages = {
     adminSettings: enAdminSettings,
     adminUsers: enAdminUsers,
     archiveWorkspace: enArchiveWorkspace,
+    customRoles: enCustomRoles,
     language: enLanguage,
     login: enLogin,
     memberChanges: enMemberChanges,

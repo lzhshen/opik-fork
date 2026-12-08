@@ -122,18 +122,87 @@ const ROLE_CATALOG = {
   })),
 };
 
-/** The management service with 张伟 (platform admin) or 李娜 (rd-agent-platform's manager) signed in. */
-const managementService = (principal: typeof ZHANG_WEI | typeof LI_NA) =>
-  fakeEnterpriseApi({
+type CatalogRole = Omit<ReturnType<typeof role>, "name" | "kind" | "baseRole"> & {
+  name: string;
+  kind: string;
+  baseRole: string | null;
+  description: string | null;
+};
+
+type NewCustomRole = {
+  name: string;
+  description?: string;
+  baseRole: string;
+  added?: string[];
+  removed?: string[];
+};
+
+const BUILT_IN_NAMES = [
+  "Manage",
+  "Write",
+  "Annotate",
+  "Read",
+  "管理",
+  "读写",
+  "标注",
+  "只读",
+];
+
+/**
+ * The management service with 张伟 (platform admin) or 李娜 (rd-agent-platform's manager) signed in. A custom role
+ * created through `POST /enterprise-api/roles` is listed from then on, as the service would; a name already taken
+ * is refused with 409 `ROLE_NAME_TAKEN`.
+ */
+const managementService = (
+  principal: typeof ZHANG_WEI | typeof LI_NA,
+  customRoles: CatalogRole[] = [],
+) => {
+  const roles: CatalogRole[] = [
+    ...ROLE_CATALOG.roles.map((builtIn) => ({ ...builtIn, description: null })),
+    ...customRoles,
+  ];
+  return fakeEnterpriseApi({
     "/enterprise-api/auth/me": { status: 200, body: principal },
     "/enterprise-api/workspaces/mine": myWorkspaces(RD, CS),
     [`/enterprise-api/workspaces/${RD}/my-permissions`]:
       myPermissions("Manage"),
-    [ROLES]: () =>
-      principal.platformRole === "PLATFORM_ADMIN"
-        ? { status: 200, body: ROLE_CATALOG }
-        : { status: 403 },
+    [ROLES]: (init) => {
+      if (principal.platformRole !== "PLATFORM_ADMIN") return { status: 403 };
+      if (init?.method !== "POST") {
+        return {
+          status: 200,
+          body: { roles, permissions: ROLE_CATALOG.permissions },
+        };
+      }
+      const draft = JSON.parse(String(init.body)) as NewCustomRole;
+      const name = draft.name.trim();
+      if (
+        BUILT_IN_NAMES.includes(name) ||
+        roles.some((existing) => existing.name === name)
+      ) {
+        return { status: 409, body: { code: "ROLE_NAME_TAKEN" } };
+      }
+      const base = roles.find(({ id }) => id === draft.baseRole)!;
+      const created: CatalogRole = {
+        id: `custom-${roles.length}`,
+        name,
+        kind: "CUSTOM",
+        baseRole: draft.baseRole,
+        description: draft.description ?? "",
+        memberCount: 0,
+        workspaceCount: 0,
+        permissions: CATALOG.map(([permission]) => permission).filter(
+          (permission) =>
+            (base.permissions.includes(permission) ||
+              (draft.added ?? []).includes(permission)) &&
+            !(draft.removed ?? []).includes(permission),
+        ),
+      };
+      roles.push(created);
+      return { status: 201, body: created };
+    },
   });
+};
 
 const requested = (spy: ReturnType<typeof fakeEnterpriseApi>, path: string) =>
   spy.mock.calls.filter(
@@ -485,6 +554,100 @@ describe("US-ROLE-01: the page in English (rule 8)", () => {
       screen.getByText(
         'Names marked * are added by the management service and do not exist in the Opik backend. Reading traces, spans and threads has no permission of its own: any workspace member can. "View online evaluation rules" and "View alerts" only control page visibility.',
       ),
+    ).toBeInTheDocument();
+  });
+});
+
+/** The body of every `POST /enterprise-api/roles` sent so far. */
+const createRequests = (spy: ReturnType<typeof fakeEnterpriseApi>) =>
+  requested(spy, ROLES)
+    .filter(([, init]) => init?.method === "POST")
+    .map(([, init]) => JSON.parse(String(init?.body)) as NewCustomRole);
+
+const roleDialog = async () => within(await screen.findByRole("dialog"));
+
+/** The 允许 checkbox of one permission in the dialog, found by its display name. */
+const allow = (dialog: ReturnType<typeof within>, displayName: string) =>
+  dialog.getByRole("checkbox", { name: displayName }) as HTMLInputElement;
+
+/** The permission row of the dialog's table, found by its permission name. */
+const dialogRowOf = (dialog: ReturnType<typeof within>, permission: string) =>
+  dialog
+    .getByText(new RegExp(`^${permission}( \\*)?$`))
+    .closest("tr") as HTMLElement;
+
+describe("US-ROLE-02 AC-1: creating a custom role", () => {
+  it("张伟 creates 评测员 from 标注 with 查看数据集, 查看实验 and 查看提示词; it is saved, listed and shaded in the matrix", async () => {
+    const fetchSpy = managementService(ZHANG_WEI);
+    await openInBrowser("/admin/roles");
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "创建自定义角色" }),
+    );
+    const dialog = await roleDialog();
+    expect(
+      dialog.getByRole("heading", { name: "创建自定义角色" }),
+    ).toBeInTheDocument();
+    fireEvent.change(dialog.getByLabelText("角色名称"), {
+      target: { value: "评测员" },
+    });
+    fireEvent.change(dialog.getByLabelText("基础角色"), {
+      target: { value: "annotate" },
+    });
+    fireEvent.change(dialog.getByLabelText("说明"), {
+      target: { value: "在标注的基础上，可查看数据集、实验和提示词。" },
+    });
+    fireEvent.click(allow(dialog, "查看数据集"));
+    fireEvent.click(allow(dialog, "查看实验"));
+    fireEvent.click(allow(dialog, "查看提示词"));
+    fireEvent.click(dialog.getByRole("button", { name: "保存" }));
+
+    expect(await screen.findByText("角色已保存")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(createRequests(fetchSpy)).toEqual([
+      {
+        name: "评测员",
+        description: "在标注的基础上，可查看数据集、实验和提示词。",
+        baseRole: "annotate",
+        added: ["prompt_view", "dataset_view", "experiment_view"],
+        removed: [],
+      },
+    ]);
+
+    await waitFor(async () =>
+      expect(cellsOf(await rowOf("评测员"))).toEqual([
+        "评测员",
+        "自定义",
+        "在标注的基础上，可查看数据集、实验和提示词。",
+        "标注",
+        "0",
+        "0",
+        "复制",
+      ]),
+    );
+
+    const table = await matrix();
+    expect(
+      table.getAllByRole("columnheader").map((header) => header.textContent),
+    ).toEqual(["权限", "管理", "读写", "标注", "只读", "评测员"]);
+    const evaluatorColumn = 5;
+    const shaded = CATALOG.map(([permission]) => permission).filter(
+      (permission) =>
+        within(
+          table
+            .getByText(new RegExp(`^${permission}( \\*)?$`))
+            .closest("tr") as HTMLElement,
+        )
+          .getAllByRole("cell")
+          [evaluatorColumn].className.includes("bg-primary-100"),
+    );
+    expect(shaded).toEqual(["prompt_view", "dataset_view", "experiment_view"]);
+    expect((await matrixRowOf("dataset_view"))[evaluatorColumn]).toBe("✓");
+    expect(
+      cellsOf(table.getByText("项数").closest("tr") as HTMLElement),
+    ).toEqual(["项数", "41", "37", "4", "10", "7"]);
+    expect(
+      screen.getByText("浅紫色格子表示自定义角色与其基础角色不同的权限。"),
     ).toBeInTheDocument();
   });
 });
