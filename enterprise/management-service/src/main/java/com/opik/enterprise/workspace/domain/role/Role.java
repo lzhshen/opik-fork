@@ -149,21 +149,30 @@ public final class Role {
     }
 
     /**
-     * Changing the role. The built-in roles refuse; revising a custom role arrives with US-ROLE-03.
+     * This custom role changed as a platform admin saved it (rules.md §6): the same id with the given name,
+     * description, base role and adjustments, checked by the same rules as {@link #defineCustom}. Whoever holds the
+     * role gets the new permissions with their next request. Whether another custom role already has the name is
+     * for the caller to check.
      *
      * @throws BuiltInRoleImmutableException for a built-in role
      */
-    public void revise() {
+    public Role revise(String name, String description, String baseRoleId, Collection<Permission> added,
+            Collection<Permission> removed) {
         refuseIfBuiltIn();
+        return defineCustom(id, name, description, baseRoleId, added, removed);
     }
 
     /**
-     * Deleting the role. The built-in roles refuse; retiring a custom role arrives with US-ROLE-03.
+     * Whether this custom role may be deleted (rules.md §6), given how many memberships across all workspaces hold it.
      *
      * @throws BuiltInRoleImmutableException for a built-in role
+     * @throws RoleInUseException while anyone holds it
      */
-    public void retire() {
+    public void retire(long membersUsing) {
         refuseIfBuiltIn();
+        if (membersUsing > 0) {
+            throw new RoleInUseException(membersUsing, null);
+        }
     }
 
     private void refuseIfBuiltIn() {

@@ -80,7 +80,8 @@ public class RoleAppService {
      */
     @Transactional
     public void reviseRole(String roleId) {
-        find(roleId).revise();
+        Role role = find(roleId);
+        role.revise(role.name(), role.description(), role.baseRoleId().orElse(null), role.added(), role.removed());
     }
 
     /**
@@ -91,7 +92,7 @@ public class RoleAppService {
      */
     @Transactional
     public void deleteRole(String roleId) {
-        find(roleId).retire();
+        find(roleId).retire(workspaces.countRoleUsage().getOrDefault(roleId, RoleUsage.NONE).members());
     }
 
     private Role find(String roleId) {
