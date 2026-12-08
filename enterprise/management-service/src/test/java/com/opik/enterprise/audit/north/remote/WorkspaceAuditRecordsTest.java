@@ -96,6 +96,36 @@ class WorkspaceAuditRecordsTest {
     }
 
     @Test
+    void ac2TheReasonZhangWeiGaveForRejectingRagSearchPromptsIsInTheRecord() throws Exception {
+        String ragSearch = scenario.serviceAccount(liNa, RD, "rag-search-prompts", "read",
+                AuditScenario.RAG_SEARCH_PURPOSE);
+        scenario.reject(zhangWei, ragSearch, "请说明是线上还是调试用");
+
+        records(liNa, RD)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.records[0].action.code").value("SERVICE_ACCOUNT_REJECTED"))
+                .andExpect(jsonPath("$.records[0].action.zh").value("驳回服务账号申请"))
+                .andExpect(jsonPath("$.records[0].actor").value("张伟"))
+                .andExpect(jsonPath("$.records[0].target").value("rag-search-prompts"))
+                .andExpect(jsonPath("$.records[0].workspaceName").value(RD))
+                .andExpect(jsonPath("$.records[0].detail").value("请说明是线上还是调试用"))
+                .andExpect(jsonPath("$.records[0].sourceIp").doesNotExist());
+    }
+
+    @Test
+    void ac3ZhangWeisCustomRoleAndRetentionChangeAreNotInTheWorkspacesLog() throws Exception {
+        scenario.createCustomRole(zhangWei, "评测员", "annotate");
+        assertThat(scenario.records()).extracting(record -> record.action().zh()).contains("创建自定义角色",
+                "修改平台设置");
+
+        records(liNa, RD)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.records[*].action.zh").value(contains("申请服务账号", "API Key 请求被拒绝")))
+                .andExpect(content().string(not(containsString("评测员"))))
+                .andExpect(content().string(not(containsString("审计日志保留期"))));
+    }
+
+    @Test
     void ac6WangLeiWhoOnlyWritesInRdAgentPlatformIsRefusedWith403AndSeesNoRecord() throws Exception {
         List<Map<String, Object>> before = auditTable();
 
