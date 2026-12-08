@@ -245,8 +245,8 @@ stories:
     title: "编辑与删除自定义角色"
     wave: 13
     priority: P2
-    status: pending
-    pr: ""
+    status: done
+    pr: "#38"
   # --- Wave 14（串行链 →）---
   US-AUD-01:
     title: "记录访问管理事件"

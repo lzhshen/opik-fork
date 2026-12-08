@@ -109,6 +109,34 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+# Fast-path cache: if previous round was green with boundary_ok=true on the
+# exact same clean (merge_base, HEAD), reuse its result without rerunning
+# Maven/FE checks (saves ~1.5m on transient review/API retries).
+# ---------------------------------------------------------------------------
+current_head=$(git rev-parse HEAD 2>/dev/null || echo 'HEAD')
+last_green="$ARTIFACTS/regression/last-green.json"
+if [ "$boundary_ok" = true ] && [ -z "$dirty_status" ] && [ -f "$last_green" ]; then
+  cached_head=$(jq -r '.head // ""' "$last_green" 2>/dev/null || true)
+  cached_base=$(jq -r '.merge_base // ""' "$last_green" 2>/dev/null || true)
+  cached_status=$(jq -r '.status // ""' "$last_green" 2>/dev/null || true)
+  cached_boundary=$(jq -r '.boundary_ok // false' "$last_green" 2>/dev/null || true)
+  if [ "$cached_status" = "green" ] && [ "$cached_boundary" = "true" ] && [ "$cached_head" = "$current_head" ] && [ "$cached_base" = "$merge_base" ]; then
+    cached_dir=$(jq -r '.dir // ""' "$last_green" 2>/dev/null || true)
+    cached_total=$(jq -r '.total // 0' "$last_green" 2>/dev/null || echo 0)
+    echo "OK: HEAD ($current_head) 与基线 ($merge_base) 同上次绿灯完全一致且工作区干净，直接复用上次门禁结果 ($cached_dir)。" > "$dir/0d-cache-hit.log"
+    jq -cn \
+      --arg status "green" \
+      --argjson boundary_ok true \
+      --argjson total "$cached_total" \
+      --argjson failed '[]' \
+      --arg head "$current_head" \
+      --arg dir "${cached_dir:-$dir}" \
+      '{status: $status, boundary_ok: $boundary_ok, total: $total, failed: $failed, head: $head, dir: $dir}'
+    exit 0
+  fi
+fi
+
+# ---------------------------------------------------------------------------
 # Gate 1c: Flyway timestamp naming & out-of-order check (parallel wave safety)
 # ---------------------------------------------------------------------------
 migration_dir="enterprise/management-service/src/main/resources/db/migration"
@@ -194,7 +222,7 @@ if [ -n "$fe_changed" ]; then
 
     total=$((total + 1))
     fe_test_log="$dir/5-frontend-vitest.log"
-    if ! (cd apps/opik-frontend && npx vitest run src/plugins/enterprise/ --reporter=verbose) > "$fe_test_log" 2>&1; then
+    if ! (cd apps/opik-frontend && npx vitest run src/plugins/enterprise/) > "$fe_test_log" 2>&1; then
       record_fail "frontend-vitest" "$fe_test_log"
     fi
   fi
@@ -206,11 +234,24 @@ else
   status="red"
 fi
 
-jq -cn \
+result_json=$(jq -cn \
   --arg status "$status" \
   --argjson boundary_ok "$boundary_ok" \
   --argjson total "$total" \
   --argjson failed "$failed" \
-  --arg head "$(git rev-parse HEAD 2>/dev/null || echo 'HEAD')" \
+  --arg head "$current_head" \
   --arg dir "$dir" \
-  '{status: $status, boundary_ok: $boundary_ok, total: $total, failed: $failed, head: $head, dir: $dir}'
+  '{status: $status, boundary_ok: $boundary_ok, total: $total, failed: $failed, head: $head, dir: $dir}')
+
+if [ "$status" = "green" ] && [ "$boundary_ok" = true ] && [ -z "$dirty_status" ]; then
+  jq -cn \
+    --arg status "$status" \
+    --argjson boundary_ok "$boundary_ok" \
+    --argjson total "$total" \
+    --arg head "$current_head" \
+    --arg merge_base "$merge_base" \
+    --arg dir "$dir" \
+    '{status: $status, boundary_ok: $boundary_ok, total: $total, head: $head, merge_base: $merge_base, dir: $dir}' > "$last_green"
+fi
+
+printf '%s\n' "$result_json"

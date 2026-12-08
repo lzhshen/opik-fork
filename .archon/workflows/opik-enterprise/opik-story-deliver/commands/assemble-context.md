@@ -17,7 +17,7 @@
    - `enterprise/prd/reference/capabilities.md`（仅摘录本故事依赖的 `CAP-*` 契约）
    - `enterprise/prd/reference/ui.md`、`enterprise/prototype/auth-rbac-prototype.html`（若涉及前端页面/文案）
    - `enterprise/design/opik-permission-mapping.md`（若涉及鉴权回调或权限判定）
-4. **现场扫描仓库代码（第 3 层来源）**：检查 `enterprise/` 与 `apps/opik-frontend/src/plugins/` 当前已落地的包名、注解、接口、槽位与测试基类。
+4. **现场扫描仓库代码（第 3 层来源）**：检查 `enterprise/` 与 `apps/opik-frontend/src/plugins/` 当前已落地的包名、注解、接口、槽位与测试基类。**凡在 `brief.md`、`contract.md`、`seams.md` 中引用已落地的 HTTP 接口路径，必须检索 `enterprise/management-service/.../north/remote/*Controller.java` 的 `@*Mapping` 注解核实**，禁止根据设计旧稿或前端 Query Key 名称推断；若与设计文档有差异，显式标注以仓库已落地路径为准。
 
 ## 输出文件（全部写入 `$ARTIFACTS_DIR/`）
 
