@@ -2,8 +2,10 @@ package com.opik.enterprise.audit.north.local;
 
 import com.opik.enterprise.audit.pl.AuditAction;
 import com.opik.enterprise.audit.pl.AuditCategory;
+import com.opik.enterprise.audit.pl.AuditLog;
 import com.opik.enterprise.audit.pl.AuditRecordView;
 import com.opik.enterprise.audit.pl.AuditResult;
+import com.opik.enterprise.audit.pl.AuditSearch;
 import com.opik.enterprise.audit.south.AuditRecordMapper;
 import java.util.List;
 import org.springframework.stereotype.Service;
@@ -17,6 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class AuditAppService {
 
     private static final String RECORD_CODE_PREFIX = "AUD-";
+    /** rules.md §7's default; changing it is US-AUD-03's. */
+    private static final int RETENTION_DAYS = 180;
 
     private final AuditRecordMapper records;
 
@@ -40,6 +44,12 @@ public class AuditAppService {
     @Transactional(readOnly = true)
     public List<AuditRecordView> listRecords() {
         return records.findAll().stream().map(AuditAppService::viewOf).toList();
+    }
+
+    /** The records the platform admin is looking for, newest first, with how long records are kept. */
+    @Transactional(readOnly = true)
+    public AuditLog search(AuditSearch search) {
+        return new AuditLog(records.search().stream().map(AuditAppService::viewOf).toList(), RETENTION_DAYS);
     }
 
     private static AuditRecordView viewOf(AuditRecordMapper.AuditRecordRow row) {

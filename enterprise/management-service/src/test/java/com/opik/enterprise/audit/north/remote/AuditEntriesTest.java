@@ -37,11 +37,12 @@ class AuditEntriesTest {
     private static final Instant AT = Instant.parse("2026-12-02T01:40:02Z");
 
     @Test
-    void theTableOfRule7HasTwentySixEventsUnderFourCategories() {
-        assertThat(AuditAction.values()).hasSize(26);
+    void theTableOfRule7HasTwentySevenEventsUnderFiveOfItsSixCategories() {
+        assertThat(AuditAction.values()).hasSize(27);
         assertThat(Arrays.stream(AuditAction.values()).map(AuditAction::category).distinct())
                 .containsExactly(AuditCategory.AUTH, AuditCategory.MEMBER, AuditCategory.SERVICE_ACCOUNT,
-                        AuditCategory.WORKSPACE);
+                        AuditCategory.WORKSPACE, AuditCategory.SETTINGS);
+        assertThat(AuditCategory.values()).hasSize(6);
         assertThat(AuditCategory.SERVICE_ACCOUNT.en()).isEqualTo("Service accounts & keys");
         assertThat(AuditAction.API_KEY_REJECTED.en()).isEqualTo("API key request rejected");
     }

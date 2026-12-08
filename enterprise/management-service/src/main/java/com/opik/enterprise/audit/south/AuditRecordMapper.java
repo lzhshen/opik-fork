@@ -19,6 +19,10 @@ public interface AuditRecordMapper {
             + " source_ip, succeeded FROM audit_record ORDER BY seq DESC")
     List<AuditRecordRow> findAll();
 
+    @Select("SELECT seq, occurred_at, actor_account, actor_name, category, action, target, workspace_name, detail,"
+            + " source_ip, succeeded FROM audit_record ORDER BY occurred_at DESC, seq DESC")
+    List<AuditRecordRow> search();
+
     /** One row; {@code seq} is null until the database numbers it. */
     record AuditRecordRow(Long seq, Instant occurredAt, String actorAccount, String actorName, String category,
             String action, String target, String workspaceName, String detail, String sourceIp, boolean succeeded) {
