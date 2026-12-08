@@ -3,13 +3,17 @@ package com.opik.enterprise.workspace.north.remote;
 import static com.opik.enterprise.workspace.north.remote.AccessFixtures.RISK;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.opik.enterprise.MySqlTestcontainer;
 import com.opik.enterprise.identity.north.local.IdentityAppService;
+import com.opik.enterprise.workspace.pl.MemberRoleChanged;
+import com.opik.enterprise.workspace.pl.MembersAdded;
 import jakarta.servlet.http.Cookie;
 import java.util.List;
 import java.util.Map;
@@ -114,6 +118,55 @@ class AssignCustomRoleTest {
         workspaceRoles(null, RISK).andExpect(status().isUnauthorized());
 
         assertThat(snapshot()).isEqualTo(before);
+    }
+
+    @Test
+    void ac2TheManagerMakesLinYueAnEvaluatorAndHerPermissionsFollowIt() throws Exception {
+        mockMvc.perform(as(sunHao, put("/enterprise-api/workspaces/{name}/members/{account}/role", RISK, "lin.yue"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"roleId\":\"" + evaluatorId + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.roleId").value(evaluatorId))
+                .andExpect(jsonPath("$.roleName").value("评测员"));
+
+        mockMvc.perform(as(sunHao, get("/enterprise-api/workspaces/{name}/members", RISK)))
+                .andExpect(jsonPath("$[?(@.account == 'lin.yue')].roleName").value(contains("评测员")));
+        assertThat(events.stream(MemberRoleChanged.class)).singleElement().satisfies(event -> {
+            assertThat(event.newRoleId()).isEqualTo(evaluatorId);
+            assertThat(event.operatorAccount()).isEqualTo("sun.hao");
+        });
+        String linYue = fixtures.signIn("lin.yue");
+        for (String path : List.of("my-permissions", "permissions")) {
+            mockMvc.perform(as(linYue, get("/enterprise-api/workspaces/{name}/" + path, RISK)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.roleId").value(evaluatorId))
+                    .andExpect(jsonPath("$.role").value("评测员"))
+                    .andExpect(jsonPath("$.roleDescription").value(DESCRIPTION))
+                    .andExpect(jsonPath("$.permissions").value(containsInAnyOrder("project_data_view",
+                            "trace_span_thread_annotate", "annotation_queue_view", "annotation_queue_annotate",
+                            "dataset_view", "experiment_view", "prompt_view")));
+        }
+    }
+
+    @Test
+    void ac1ANewMemberCanJoinAsAnEvaluator() throws Exception {
+        mockMvc.perform(as(sunHao, post("/enterprise-api/workspaces/{name}/members", RISK))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"accounts\":[\"wu.qiang\"],\"roleId\":\"" + evaluatorId + "\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$[0].roleId").value(evaluatorId))
+                .andExpect(jsonPath("$[0].roleName").value("评测员"));
+
+        assertThat(events.stream(MembersAdded.class)).singleElement()
+                .satisfies(event -> assertThat(event.roleId()).isEqualTo(evaluatorId));
+    }
+
+    @Test
+    void ac4ABuiltInRoleHasNoDescriptionToShow() throws Exception {
+        for (String path : List.of("my-permissions", "permissions")) {
+            mockMvc.perform(as(sunHao, get("/enterprise-api/workspaces/{name}/" + path, RISK)))
+                    .andExpect(jsonPath("$.role").value("Manage"))
+                    .andExpect(jsonPath("$.roleDescription").doesNotExist());
+        }
     }
 
     private ResultActions workspaceRoles(String session, String workspace) throws Exception {

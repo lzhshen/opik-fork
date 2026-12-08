@@ -22,7 +22,6 @@ import com.opik.enterprise.workspace.south.port.RoleRepository;
 import com.opik.enterprise.workspace.south.port.WorkspaceRepository;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -165,11 +164,7 @@ public class WorkspaceMembersAppService {
     @Transactional(readOnly = true)
     public Guarded<MyPermissions> getMyPermissions(String sessionToken, String workspaceName) {
         return gate.inWorkspace(sessionToken, workspaceName, Requirement.member(), (subject, workspace) -> {
-            Role role = accessDecision.roleOf(subject, workspace).orElseThrow();
-            return new MyPermissions(role.id(), role.name(), role.permissions().permissions().stream()
-                    .sorted(Comparator.naturalOrder())
-                    .map(Permission::permissionName)
-                    .toList());
+            return MyPermissionsAppService.of(accessDecision.roleOf(subject, workspace).orElseThrow());
         });
     }
 
