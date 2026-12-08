@@ -239,8 +239,8 @@ stories:
     title: "分配自定义角色"
     wave: 13
     priority: P2
-    status: pending
-    pr: ""
+    status: done
+    pr: "#37"
   US-ROLE-03:
     title: "编辑与删除自定义角色"
     wave: 13
