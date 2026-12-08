@@ -8,21 +8,24 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/ui/dialog";
-import { AuditRecord } from "../api";
+import { AuditRecord, WorkspaceAuditRecord } from "../api";
 import { useLocale, useMessages } from "../i18n";
 import { formatDateTime } from "./AdminUsersPage";
 
 const NOT_AVAILABLE = "—";
 
 /** The actor as `姓名（账号）`; a service account, or a key nobody holds, has no account of its own to repeat. */
-const actorOf = (record: AuditRecord) =>
+const actorOf = (record: AuditRecord | WorkspaceAuditRecord) =>
   record.actorAccount && record.actorAccount !== record.actor
     ? `${record.actor}（${record.actorAccount}）`
     : record.actor;
 
-/** One audit record's ten fields (prototype modal `audit`), opened from its row in the audit log. */
+/**
+ * One audit record's ten fields (prototype modal `audit`), opened from its row; a workspace's own record, which comes
+ * without the source IP, shows the other nine.
+ */
 const AuditRecordDialog: React.FC<{
-  record: AuditRecord | null;
+  record: AuditRecord | WorkspaceAuditRecord | null;
   onClose: () => void;
 }> = ({ record, onClose }) => {
   const { adminAudit: messages } = useMessages();
@@ -36,12 +39,16 @@ const AuditRecordDialog: React.FC<{
         [messages.target, record.target ?? NOT_AVAILABLE],
         [messages.workspace, record.workspaceName ?? NOT_AVAILABLE],
         [messages.details, record.detail ?? NOT_AVAILABLE],
-        [
-          messages.sourceIp,
-          <span key="ip" className="font-mono">
-            {record.sourceIp ?? NOT_AVAILABLE}
-          </span>,
-        ],
+        ...("sourceIp" in record
+          ? ([
+              [
+                messages.sourceIp,
+                <span key="ip" className="font-mono">
+                  {record.sourceIp ?? NOT_AVAILABLE}
+                </span>,
+              ],
+            ] as [string, React.ReactNode][])
+          : []),
         [
           messages.result,
           record.result === "SUCCESS" ? messages.success : messages.failure,

@@ -1068,3 +1068,23 @@ export const fetchAuditRecords = async (
   const response = await send(`/enterprise-api/audit-records?${query}`);
   return response.ok ? ((await response.json()) as AuditLog) : null;
 };
+
+/** One of a workspace's own records as its managers see them: every field but the source IP (rules.md §7). */
+export type WorkspaceAuditRecord = Omit<AuditRecord, "sourceIp">;
+
+/**
+ * The workspace's own records, newest first; the `limit` newest when given (US-AUD-04, the workspace's managers and
+ * platform admins only). Null when they cannot be had.
+ */
+export const fetchWorkspaceAuditRecords = async (
+  workspaceName: string,
+  limit?: number,
+): Promise<WorkspaceAuditRecord[] | null> => {
+  const query = limit === undefined ? "" : `?limit=${limit}`;
+  const response = await send(
+    `/enterprise-api/workspaces/${encodeURIComponent(workspaceName)}/audit-records${query}`,
+  );
+  return response.ok
+    ? ((await response.json()) as { records: WorkspaceAuditRecord[] }).records
+    : null;
+};

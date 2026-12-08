@@ -25,6 +25,7 @@ import enRoles from "./en/roles";
 import enServiceAccounts from "./en/serviceAccounts";
 import enUsage from "./en/usage";
 import enUserMenu from "./en/userMenu";
+import enWorkspaceAudit from "./en/workspaceAudit";
 import enWorkspaceDetail from "./en/workspaceDetail";
 import enWorkspaceSelector from "./en/workspaceSelector";
 import enWorkspaces from "./en/workspaces";
@@ -53,6 +54,7 @@ import zhRoles from "./zh/roles";
 import zhServiceAccounts from "./zh/serviceAccounts";
 import zhUsage from "./zh/usage";
 import zhUserMenu from "./zh/userMenu";
+import zhWorkspaceAudit from "./zh/workspaceAudit";
 import zhWorkspaceDetail from "./zh/workspaceDetail";
 import zhWorkspaceSelector from "./zh/workspaceSelector";
 import zhWorkspaces from "./zh/workspaces";
@@ -84,6 +86,7 @@ const messages = {
     serviceAccounts: zhServiceAccounts,
     usage: zhUsage,
     userMenu: zhUserMenu,
+    workspaceAudit: zhWorkspaceAudit,
     workspaceDetail: zhWorkspaceDetail,
     workspaceSelector: zhWorkspaceSelector,
     workspaces: zhWorkspaces,
@@ -114,6 +117,7 @@ const messages = {
     serviceAccounts: enServiceAccounts,
     usage: enUsage,
     userMenu: enUserMenu,
+    workspaceAudit: enWorkspaceAudit,
     workspaceDetail: enWorkspaceDetail,
     workspaceSelector: enWorkspaceSelector,
     workspaces: enWorkspaces,
