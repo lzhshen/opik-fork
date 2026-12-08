@@ -28,7 +28,8 @@ const adminAudit: Record<keyof typeof zh, string> = {
   success: "OK",
   failure: "Failed",
   noRecords: "No matching records",
-  unavailable: "The audit log cannot be loaded right now. Please try again later.",
+  unavailable:
+    "The audit log cannot be loaded right now. Please try again later.",
   dialogTitle: "Audit record",
   done: "Done",
   AUTH: "Sign-in",

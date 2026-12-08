@@ -59,7 +59,11 @@ const SAMPLES = [
     actor: "周婷",
     actorAccount: "zhou.ting",
     category: "MEMBER",
-    action: action("MEMBER_ROLE_CHANGED", "修改成员角色", "Changed member role"),
+    action: action(
+      "MEMBER_ROLE_CHANGED",
+      "修改成员角色",
+      "Changed member role",
+    ),
     target: "陈静（chen.jing）",
     workspaceName: CS,
     detail: "只读 → 标注",
@@ -102,7 +106,11 @@ const SAMPLES = [
     actor: "张伟",
     actorAccount: "zhang.wei",
     category: "MEMBER",
-    action: action("CUSTOM_ROLE_CREATED", "创建自定义角色", "Created custom role"),
+    action: action(
+      "CUSTOM_ROLE_CREATED",
+      "创建自定义角色",
+      "Created custom role",
+    ),
     target: "评测员",
     workspaceName: null,
     detail: "基于：标注",
@@ -156,8 +164,7 @@ const answerSearch = (params: URLSearchParams): Sample[] => {
   const range = params.get("range");
   return SAMPLES.filter(
     (record) =>
-      (!params.get("category") ||
-        record.category === params.get("category")) &&
+      (!params.get("category") || record.category === params.get("category")) &&
       (!params.get("workspace") ||
         record.workspaceName === params.get("workspace")) &&
       (!params.get("result") || record.result === params.get("result")) &&
@@ -191,7 +198,10 @@ const managementService = (
       return principal.platformRole === "PLATFORM_ADMIN"
         ? {
             status: 200,
-            body: { records: answerSearch(url.searchParams), retentionDays: 180 },
+            body: {
+              records: answerSearch(url.searchParams),
+              retentionDays: 180,
+            },
           }
         : { status: 403, body: { code: "PLATFORM_ADMIN_ONLY" } };
     },
@@ -305,9 +315,163 @@ describe("US-AUD-02 AC-1: the list, newest first", () => {
       "失败",
     ]);
     expect(rows.map((cells) => cells[0])).toEqual(
-      [...rows.map((cells) => cells[0] as string)].sort().reverse(),
+      rows.map((cells) => cells[0] as string).sort().reverse(),
     );
     expect(rows[6][2]).toBe("平台设置");
     expect(screen.getByText("共 7 条")).toBeInTheDocument();
+  });
+});
+
+/** 张伟 on the audit log with all seven samples shown. */
+const zhangWeiOpensTheAuditLog = async () => {
+  const service = managementService();
+  await openInBrowser("/admin/audit");
+  await waitFor(async () => expect(await rowsOf()).toHaveLength(7));
+  return service;
+};
+
+const pick = (filter: string, option: string) => {
+  const select = screen.getByRole("combobox", { name: filter });
+  const value = within(select)
+    .getAllByRole("option")
+    .find((candidate) => candidate.textContent === option);
+  expect(value, `${filter} has ${option}`).toBeDefined();
+  fireEvent.change(select, {
+    target: { value: (value as HTMLOptionElement).value },
+  });
+};
+
+const searchFor = (keyword: string) =>
+  fireEvent.change(screen.getByPlaceholderText("搜索操作人、对象或操作"), {
+    target: { value: keyword },
+  });
+
+describe("US-AUD-02 AC-2: one condition at a time", () => {
+  it.each([
+    ["类别", "工作区", ["创建工作区"]],
+    ["工作区", CS, ["修改成员角色"]],
+    ["结果", "失败", ["登录失败", "API Key 请求被拒绝"]],
+  ])(
+    "张伟 sets %s to 「%s」 and only %j is left",
+    async (filter, value, left) => {
+      await zhangWeiOpensTheAuditLog();
+
+      pick(filter, value);
+
+      await waitFor(async () => expect(await actionsShown()).toEqual(left));
+    },
+  );
+
+  it("张伟 searches 「评测员」 and only 「创建自定义角色 评测员」 is left; the search goes to the service", async () => {
+    const { searches } = await zhangWeiOpensTheAuditLog();
+
+    searchFor("评测员");
+
+    await waitFor(async () =>
+      expect(await actionsShown()).toEqual(["创建自定义角色"]),
+    );
+    expect(searches.at(-1)?.get("q")).toBe("评测员");
+    expect((await rowsOf())[0][4]).toBe("评测员");
+  });
+
+  it("the filters offer every category, every workspace and both results", async () => {
+    await zhangWeiOpensTheAuditLog();
+
+    const options = (filter: string) =>
+      within(screen.getByRole("combobox", { name: filter }))
+        .getAllByRole("option")
+        .map((option) => option.textContent);
+    expect(options("类别")).toEqual([
+      "全部类别",
+      "登录认证",
+      "成员与角色",
+      "服务账号与 Key",
+      "工作区",
+      "平台设置",
+      "数据操作",
+    ]);
+    await waitFor(() =>
+      expect(options("工作区")).toEqual(["全部工作区", RD, CS, RISK]),
+    );
+    expect(options("结果")).toEqual(["全部结果", "成功", "失败"]);
+    expect(options("时间范围")).toEqual(["最近 30 天", "最近 7 天", "今天"]);
+  });
+});
+
+describe("US-AUD-02 AC-3: conditions together, with the count", () => {
+  it("张伟 sets 类别 to 登录认证 and 结果 to 失败: two records, 「共 2 条」", async () => {
+    const { searches } = await zhangWeiOpensTheAuditLog();
+
+    pick("类别", "登录认证");
+    pick("结果", "失败");
+
+    await waitFor(async () =>
+      expect(await actionsShown()).toEqual(["登录失败", "API Key 请求被拒绝"]),
+    );
+    expect(screen.getByText("共 2 条")).toBeInTheDocument();
+    expect(searches.at(-1)?.get("category")).toBe("AUTH");
+    expect(searches.at(-1)?.get("result")).toBe("FAILURE");
+  });
+});
+
+describe("US-AUD-02 AC-4: the time range", () => {
+  it("opens on the last 30 days, counted in the browser's time zone", async () => {
+    const { searches } = await zhangWeiOpensTheAuditLog();
+
+    expect(
+      screen.getByRole("combobox", { name: "时间范围" }),
+    ).toHaveDisplayValue("最近 30 天");
+    expect(searches.at(-1)?.get("range")).toBe("30d");
+    expect(searches.at(-1)?.get("zone")).toBe(
+      Intl.DateTimeFormat().resolvedOptions().timeZone,
+    );
+  });
+
+  it.each([
+    ["今天", "today", ["2026-12-02"]],
+    [
+      "最近 7 天",
+      "7d",
+      ["2026-12-02", "2026-12-01", "2026-12-01", "2026-12-01"],
+    ],
+    [
+      "最近 30 天",
+      "30d",
+      [
+        "2026-12-02",
+        "2026-12-01",
+        "2026-12-01",
+        "2026-12-01",
+        "2026-11-22",
+        "2026-11-20",
+        "2026-11-18",
+      ],
+    ],
+  ])(
+    "张伟 sets the range to 「%s」 and only those days' records are left",
+    async (range, code, days) => {
+      const { searches } = await zhangWeiOpensTheAuditLog();
+
+      pick("时间范围", "今天");
+      pick("时间范围", range);
+
+      await waitFor(async () =>
+        expect((await rowsOf()).map((cells) => cells[0]?.slice(0, 10))).toEqual(
+          days,
+        ),
+      );
+      expect(searches.at(-1)?.get("range")).toBe(code);
+    },
+  );
+});
+
+describe("US-AUD-02 AC-6: nothing matches", () => {
+  it("张伟 searches 「不存在的关键字」 and the list says 「没有符合条件的记录」, 「共 0 条」", async () => {
+    await zhangWeiOpensTheAuditLog();
+
+    searchFor("不存在的关键字");
+
+    expect(await screen.findByText("没有符合条件的记录")).toBeInTheDocument();
+    expect(screen.getByText("共 0 条")).toBeInTheDocument();
   });
 });

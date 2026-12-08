@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
+import { Input } from "@/ui/input";
 import {
   Table,
   TableBody,
@@ -9,7 +10,15 @@ import {
   TableHeader,
   TableRow,
 } from "@/ui/table";
-import { AuditRecord, AuditSearch, fetchAuditRecords } from "../api";
+import {
+  AuditCategory,
+  AuditRecord,
+  AuditResult,
+  AuditSearch,
+  AuditTimeRange,
+  fetchAuditRecords,
+  fetchWorkspaces,
+} from "../api";
 import { useLocale, useMessages } from "../i18n";
 import AdminConsolePage from "./AdminConsolePage";
 import { formatDateTime } from "./AdminUsersPage";
@@ -25,6 +34,36 @@ const EVERYTHING_LAST_30_DAYS: AuditSearch = {
   keyword: "",
   range: "30d",
 };
+
+const CATEGORIES: AuditCategory[] = [
+  "AUTH",
+  "MEMBER",
+  "SERVICE_ACCOUNT",
+  "WORKSPACE",
+  "SETTINGS",
+  "DATA",
+];
+
+/** A native select of the filter bar (prototype `sel()`): the first option, with an empty value, means any. */
+const Filter: React.FC<{
+  label: string;
+  value: string;
+  options: [value: string, label: string][];
+  onChange: (value: string) => void;
+}> = ({ label, value, options, onChange }) => (
+  <select
+    className="rounded border bg-background px-2 py-1.5"
+    aria-label={label}
+    value={value}
+    onChange={(event) => onChange(event.target.value)}
+  >
+    {options.map(([optionValue, optionLabel]) => (
+      <option key={optionValue} value={optionValue}>
+        {optionLabel}
+      </option>
+    ))}
+  </select>
+);
 
 const AuditRow: React.FC<{ record: AuditRecord }> = ({ record }) => {
   const { adminAudit: messages } = useMessages();
@@ -68,11 +107,18 @@ const AuditRow: React.FC<{ record: AuditRecord }> = ({ record }) => {
  */
 const AdminAuditPage: React.FC = () => {
   const { adminConsole, adminAudit: messages } = useMessages();
-  const [search] = useState<AuditSearch>(EVERYTHING_LAST_30_DAYS);
+  const [search, setSearch] = useState<AuditSearch>(EVERYTHING_LAST_30_DAYS);
+  const narrow = (change: Partial<AuditSearch>) =>
+    setSearch((current) => ({ ...current, ...change }));
+  const query = { ...search, keyword: search.keyword.trim() };
   const { data: log, isPending } = useQuery({
-    queryKey: [...AUDIT_QUERY_KEY, search],
-    queryFn: () => fetchAuditRecords(search),
+    queryKey: [...AUDIT_QUERY_KEY, query],
+    queryFn: () => fetchAuditRecords(query),
     placeholderData: keepPreviousData,
+  });
+  const { data: workspaces } = useQuery({
+    queryKey: [...AUDIT_QUERY_KEY, "workspaces"],
+    queryFn: fetchWorkspaces,
   });
   const records = log?.records ?? [];
 
@@ -85,6 +131,58 @@ const AdminAuditPage: React.FC = () => {
         </p>
       )}
       <div className="flex flex-wrap items-center gap-2">
+        <Input
+          className="w-60"
+          value={search.keyword}
+          placeholder={messages.search}
+          onChange={(event) => narrow({ keyword: event.target.value })}
+        />
+        <Filter
+          label={messages.categoryFilter}
+          value={search.category}
+          options={[
+            ["", messages.allCategories],
+            ...CATEGORIES.map((category): [string, string] => [
+              category,
+              messages[category],
+            ]),
+          ]}
+          onChange={(category) =>
+            narrow({ category: category as AuditCategory | "" })
+          }
+        />
+        <Filter
+          label={messages.workspaceFilter}
+          value={search.workspace}
+          options={[
+            ["", messages.allWorkspaces],
+            ...(workspaces ?? []).map(({ name }): [string, string] => [
+              name,
+              name,
+            ]),
+          ]}
+          onChange={(workspace) => narrow({ workspace })}
+        />
+        <Filter
+          label={messages.resultFilter}
+          value={search.result}
+          options={[
+            ["", messages.allResults],
+            ["SUCCESS", messages.success],
+            ["FAILURE", messages.failure],
+          ]}
+          onChange={(result) => narrow({ result: result as AuditResult | "" })}
+        />
+        <Filter
+          label={messages.rangeFilter}
+          value={search.range}
+          options={[
+            ["30d", messages.last30Days],
+            ["7d", messages.last7Days],
+            ["today", messages.today],
+          ]}
+          onChange={(range) => narrow({ range: range as AuditTimeRange })}
+        />
         {log && (
           <span className="comet-body-xs ml-auto text-muted-slate">
             {messages.count.replace("{n}", String(records.length))}
@@ -111,9 +209,20 @@ const AdminAuditPage: React.FC = () => {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {records.map((record) => (
-              <AuditRow key={record.recordCode} record={record} />
-            ))}
+            {records.length === 0 ? (
+              <TableRow>
+                <TableCell
+                  colSpan={8}
+                  className="py-6 text-center text-muted-slate"
+                >
+                  {messages.noRecords}
+                </TableCell>
+              </TableRow>
+            ) : (
+              records.map((record) => (
+                <AuditRow key={record.recordCode} record={record} />
+              ))
+            )}
           </TableBody>
         </Table>
       )}
