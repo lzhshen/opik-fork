@@ -211,6 +211,49 @@ class EditAndDeleteCustomRoleTest {
                 .andExpect(jsonPath("$.description").value("在标注的基础上，可查看数据集与实验。"));
     }
 
+    @ParameterizedTest(name = "DoD: {0} cannot edit or delete 评测员 (403) and nothing changes")
+    @ValueSource(strings = {"li.na", "sun.hao", "lin.yue"})
+    void nonPlatformAdminsAreRefusedEditingOrDeletingWith403AndNothingChanges(String account) throws Exception {
+        String session = fixtures.signIn(account);
+        Map<String, Object> before = snapshot();
+
+        revise(session, evaluatorId, EVALUATOR_WITHOUT_PROMPTS).andExpect(status().isForbidden());
+        mockMvc.perform(as(session, delete(ROLES + "/{roleId}", evaluatorId))).andExpect(status().isForbidden());
+
+        assertThat(snapshot()).isEqualTo(before);
+        assertThat(events.stream(CustomRoleRevised.class)).isEmpty();
+        assertThat(events.stream(CustomRoleDeleted.class)).isEmpty();
+    }
+
+    @Test
+    void signedOutRequestsAreRefusedEditingOrDeletingWith401AndNothingChanges() throws Exception {
+        Map<String, Object> before = snapshot();
+
+        revise(null, evaluatorId, EVALUATOR_WITHOUT_PROMPTS).andExpect(status().isUnauthorized());
+        mockMvc.perform(delete(ROLES + "/{roleId}", evaluatorId)).andExpect(status().isUnauthorized());
+
+        assertThat(snapshot()).isEqualTo(before);
+        assertThat(events.stream(CustomRoleRevised.class)).isEmpty();
+        assertThat(events.stream(CustomRoleDeleted.class)).isEmpty();
+    }
+
+    @ParameterizedTest(name = "DoD: editing or deleting default role {0} is refused and nothing changes")
+    @ValueSource(strings = {"manage", "write", "annotate", "read"})
+    void defaultRolesStillCannotBeEditedOrDeleted(String roleId) throws Exception {
+        Map<String, Object> before = snapshot();
+
+        revise(zhangWei, roleId, EVALUATOR_WITHOUT_PROMPTS.replace("评测员", "新名称"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("BUILT_IN_ROLE_IMMUTABLE"));
+        mockMvc.perform(as(zhangWei, delete(ROLES + "/{roleId}", roleId)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("BUILT_IN_ROLE_IMMUTABLE"));
+
+        assertThat(snapshot()).isEqualTo(before);
+        assertThat(events.stream(CustomRoleRevised.class)).isEmpty();
+        assertThat(events.stream(CustomRoleDeleted.class)).isEmpty();
+    }
+
     private ResultActions revise(String session, String roleId, String body) throws Exception {
         return mockMvc.perform(as(session, put(ROLES + "/{roleId}", roleId))
                 .contentType(MediaType.APPLICATION_JSON).content(body));
