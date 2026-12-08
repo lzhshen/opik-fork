@@ -58,13 +58,36 @@ class MyBatisRoleRepository implements RoleRepository {
     }
 
     @Override
+    public boolean existsByNameExcluding(String name, String roleId) {
+        return mapper.existsByNameExcluding(name, roleId);
+    }
+
+    @Override
     public void add(Role role) {
         try {
-            mapper.insertCustom(new CustomRoleRow(role.id(), role.name(), role.baseRoleId().orElseThrow(),
-                    role.description()));
+            mapper.insertCustom(row(role));
         } catch (DuplicateKeyException e) {
             throw new RoleNameTakenException(role.name(), e);
         }
+        insertAdjustments(role);
+    }
+
+    @Override
+    public void replace(Role role) {
+        try {
+            mapper.updateCustom(row(role));
+        } catch (DuplicateKeyException e) {
+            throw new RoleNameTakenException(role.name(), e);
+        }
+        mapper.deleteAdjustmentsOf(role.id());
+        insertAdjustments(role);
+    }
+
+    private static CustomRoleRow row(Role role) {
+        return new CustomRoleRow(role.id(), role.name(), role.baseRoleId().orElseThrow(), role.description());
+    }
+
+    private void insertAdjustments(Role role) {
         role.added().forEach(permission ->
                 mapper.insertAdjustment(new AdjustmentRow(role.id(), permission.permissionName(), ADDED)));
         role.removed().forEach(permission ->

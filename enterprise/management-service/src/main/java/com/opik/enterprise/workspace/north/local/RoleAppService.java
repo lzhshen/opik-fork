@@ -5,6 +5,7 @@ import com.opik.enterprise.workspace.domain.role.PermissionNotAdjustableExceptio
 import com.opik.enterprise.workspace.domain.role.Role;
 import com.opik.enterprise.workspace.domain.role.UnknownRoleException;
 import com.opik.enterprise.workspace.pl.CustomRoleCreated;
+import com.opik.enterprise.workspace.pl.CustomRoleRevised;
 import com.opik.enterprise.workspace.pl.NewCustomRole;
 import com.opik.enterprise.workspace.pl.RoleCatalog;
 import com.opik.enterprise.workspace.pl.RoleCatalog.PermissionEntry;
@@ -73,15 +74,25 @@ public class RoleAppService {
     }
 
     /**
-     * Changing a role. The four built-in roles refuse; nothing is changed.
+     * A platform admin saves changes to a custom role ({@code reviseCustomRole}). Nothing caches what a role grants,
+     * so whoever holds it gets the new permissions with their next request. {@link CustomRoleRevised} is published
+     * in the same transaction.
      *
      * @throws UnknownRoleException when no role has this id
      * @throws com.opik.enterprise.workspace.domain.role.BuiltInRoleImmutableException for a built-in role
+     * @throws RoleNameTakenException when another role already has the name
      */
     @Transactional
-    public void reviseRole(String roleId) {
-        Role role = find(roleId);
-        role.revise(role.name(), role.description(), role.baseRoleId().orElse(null), role.added(), role.removed());
+    public RoleSummary reviseCustomRole(String operatorAccount, String roleId, NewCustomRole draft) {
+        Role revised = find(roleId).revise(draft.name(), draft.description(), draft.baseRole(),
+                permissions(draft.added()), permissions(draft.removed()));
+        if (roles.existsByNameExcluding(revised.name(), roleId)) {
+            throw new RoleNameTakenException(revised.name(), null);
+        }
+        roles.replace(revised);
+        events.publishEvent(new CustomRoleRevised(roleId, revised.name(), revised.baseRoleId().orElseThrow(),
+                operatorAccount, clock.instant()));
+        return summary(revised, workspaces.countRoleUsage().getOrDefault(roleId, RoleUsage.NONE));
     }
 
     /**

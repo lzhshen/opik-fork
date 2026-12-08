@@ -15,10 +15,20 @@ public interface RoleRepository {
     /** Whether a stored role already has this name. */
     boolean existsByName(String name);
 
+    /** Whether a stored role other than {@code roleId} already has this name. */
+    boolean existsByNameExcluding(String name, String roleId);
+
     /**
      * Stores a new custom role.
      *
      * @throws com.opik.enterprise.workspace.domain.role.RoleNameTakenException when another role got the name first
      */
     void add(Role role);
+
+    /**
+     * Stores a custom role's new name, description, base role and adjustments in place of the old.
+     *
+     * @throws com.opik.enterprise.workspace.domain.role.RoleNameTakenException when another role got the name first
+     */
+    void replace(Role role);
 }

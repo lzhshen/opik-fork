@@ -53,9 +53,9 @@ class RolesController {
     }
 
     @PutMapping("/enterprise-api/roles/{roleId}")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    void revise(@PathVariable String roleId) {
-        roles.reviseRole(roleId);
+    RoleSummary revise(@RequestAttribute(Operator.REQUEST_ATTRIBUTE) Operator operator, @PathVariable String roleId,
+            @RequestBody NewCustomRole draft) {
+        return roles.reviseCustomRole(operator.account(), roleId, draft);
     }
 
     @DeleteMapping("/enterprise-api/roles/{roleId}")
