@@ -3,8 +3,11 @@ package com.opik.enterprise.workspace.north.remote;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -12,13 +15,13 @@ import com.opik.enterprise.MySqlTestcontainer;
 import com.opik.enterprise.identity.north.local.IdentityAppService;
 import com.opik.enterprise.workspace.pl.CustomRoleCreated;
 import jakarta.servlet.http.Cookie;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import java.util.List;
-import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -98,7 +101,7 @@ class CustomRolesTest {
                 .andExpect(jsonPath("$.roles[4].permissions").value(containsInAnyOrder("project_data_view",
                         "trace_span_thread_annotate", "annotation_queue_view", "annotation_queue_annotate",
                         "dataset_view", "experiment_view", "prompt_view")))
-                .andExpect(jsonPath("$.roles[0].description").value(org.hamcrest.Matchers.nullValue()));
+                .andExpect(jsonPath("$.roles[0].description").value(nullValue()));
 
         assertThat(jdbc.queryForObject("SELECT base_role_id FROM workspace_role WHERE name = '评测员'", String.class))
                 .isEqualTo("annotate");
@@ -212,6 +215,49 @@ class CustomRolesTest {
                 .andExpect(jsonPath("$.code").value("ROLE_NAME_TOO_LONG"));
 
         assertThat(storedRoles()).isEqualTo(before);
+    }
+
+    @Test
+    void anOrdinaryMemberIsRefusedWith403AndNothingIsStored() throws Exception {
+        String liNa = fixtures.signIn("li.na");
+        List<Map<String, Object>> before = storedRoles();
+
+        create(liNa, EVALUATOR)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("PLATFORM_ADMIN_ONLY"));
+
+        assertThat(storedRoles()).isEqualTo(before);
+        assertThat(events.stream(CustomRoleCreated.class)).isEmpty();
+    }
+
+    @Test
+    void withoutALiveSessionCreatingIsRefusedWith401AndNothingIsStored() throws Exception {
+        List<Map<String, Object>> before = storedRoles();
+
+        mockMvc.perform(post(ROLES).contentType(MediaType.APPLICATION_JSON).content(EVALUATOR))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+        create("not-a-session", EVALUATOR).andExpect(status().isUnauthorized());
+
+        assertThat(storedRoles()).isEqualTo(before);
+        assertThat(events.stream(CustomRoleCreated.class)).isEmpty();
+    }
+
+    @Test
+    void theDefaultRolesStayFirstAndStillCannotBeChangedOrDeletedOnceCustomRolesExist() throws Exception {
+        String admin = fixtures.signIn("zhang.wei");
+        create(admin, EVALUATOR).andExpect(status().isCreated());
+        create(admin, "{\"name\":\"复核员\",\"baseRole\":\"read\",\"added\":[\"trace_span_thread_annotate\"]}")
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(as(admin, get(ROLES)))
+                .andExpect(jsonPath("$.roles[*].name")
+                        .value(contains("Manage", "Write", "Annotate", "Read", "评测员", "复核员")));
+        mockMvc.perform(as(admin, put(ROLES + "/write")
+                        .contentType(MediaType.APPLICATION_JSON).content("{}")))
+                .andExpect(status().isConflict());
+        mockMvc.perform(as(admin, delete(ROLES + "/read")))
+                .andExpect(status().isConflict());
     }
 
     private List<Map<String, Object>> storedRoles() {

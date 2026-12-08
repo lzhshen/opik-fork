@@ -187,4 +187,37 @@ class RoleTest {
         assertThat(Role.defineCustom("r-7", "  评测员 ", null, Role.READ_ID, Set.of(), Set.of()).name())
                 .isEqualTo("评测员");
     }
+
+    @ParameterizedTest(name = "AC-6: copying {0} starts from {1}")
+    @CsvSource({"read, read", "annotate, annotate", "write, write", "manage, write"})
+    void usRole02Ac6ACopyOfADefaultRoleStartsFromItAndCopyingManageStartsFromWrite(String sourceId,
+            String expectedBase) {
+        Role copy = Role.copyOf("r-8", "副本角色", Role.builtIn(sourceId).orElseThrow());
+
+        assertThat(copy.kind()).isEqualTo(Role.Kind.CUSTOM);
+        assertThat(copy.name()).isEqualTo("副本角色");
+        assertThat(copy.baseRoleId()).contains(expectedBase);
+        assertThat(copy.added()).isEmpty();
+        assertThat(copy.removed()).isEmpty();
+        assertThat(copy.permissions().permissions())
+                .isEqualTo(Role.builtIn(expectedBase).orElseThrow().permissions().permissions())
+                .doesNotContain(Permission.WORKSPACE_SETTINGS_CONFIGURE, Permission.AI_PROVIDER_UPDATE,
+                        Permission.MEMBER_MANAGE, Permission.SERVICE_ACCOUNT_MANAGE);
+    }
+
+    @Test
+    void usRole02Ac6ACopyOfACustomRoleKeepsItsBaseRoleAdjustmentsAndDescription() {
+        Role evaluator = Role.defineCustom("r-1", "评测员", "在标注的基础上，可查看数据集、实验和提示词。", Role.ANNOTATE_ID,
+                Set.of(Permission.DATASET_VIEW, Permission.EXPERIMENT_VIEW, Permission.PROMPT_VIEW),
+                Set.of(Permission.TRACE_SPAN_THREAD_ANNOTATE));
+
+        Role copy = Role.copyOf("r-9", "评测员 副本", evaluator);
+
+        assertThat(copy.id()).isEqualTo("r-9");
+        assertThat(copy.baseRoleId()).contains(Role.ANNOTATE_ID);
+        assertThat(copy.added()).isEqualTo(evaluator.added());
+        assertThat(copy.removed()).isEqualTo(evaluator.removed());
+        assertThat(copy.description()).isEqualTo(evaluator.description());
+        assertThat(copy.permissions().permissions()).isEqualTo(evaluator.permissions().permissions());
+    }
 }

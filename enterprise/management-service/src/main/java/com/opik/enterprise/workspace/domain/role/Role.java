@@ -93,8 +93,22 @@ public final class Role {
         refuseUnadjustable(removed);
         Set<Permission> kept = only(added, permission -> !base.permissions.contains(permission));
         Set<Permission> dropped = only(removed, base.permissions::contains);
-        return new Role(id, trimmedName, Kind.CUSTOM, base.id, description == null ? "" : description.trim(), kept, dropped,
-                base.permissions.adjust(kept, dropped));
+        return new Role(id, trimmedName, Kind.CUSTOM, base.id, description == null ? "" : description.trim(), kept,
+                dropped, base.permissions.adjust(kept, dropped));
+    }
+
+    /**
+     * A new custom role copied from {@code source} (rules.md §6). A copy of Manage starts from Write, so the four
+     * "workspace management" names are left behind; a copy of another default role starts from it unchanged; a copy
+     * of a custom role keeps its base role, adjustments and description. The admin console prefills its dialog the
+     * same way.
+     */
+    public static Role copyOf(String id, String name, Role source) {
+        if (source.kind == Kind.CUSTOM) {
+            return defineCustom(id, name, source.description, source.baseRoleId, source.added, source.removed);
+        }
+        String base = source.id.equals(MANAGE_ID) ? WRITE_ID : source.id;
+        return defineCustom(id, name, source.description, base, Set.of(), Set.of());
     }
 
     public String id() {
