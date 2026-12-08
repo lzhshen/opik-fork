@@ -152,6 +152,62 @@ const SAMPLES = [
 
 type Sample = (typeof SAMPLES)[number];
 
+/** US-AUD-05: deletions Opik asked about, as the management service records them on 2026-12-02 (path as detail). */
+const DATA_OPERATIONS: Sample[] = [
+  {
+    recordCode: "AUD-111",
+    occurredAt: local("2026-12-02T09:55:10"),
+    actor: "刘洋",
+    actorAccount: "liu.yang",
+    category: "DATA",
+    action: action("TRACES_DELETED", "删除 trace", "Deleted traces"),
+    target: null,
+    workspaceName: RD,
+    detail: "路径：/v1/private/traces/delete",
+    sourceIp: "172.18.0.7",
+    result: "FAILURE",
+  },
+  {
+    recordCode: "AUD-110",
+    occurredAt: local("2026-12-02T09:52:31"),
+    actor: "ci-regression-eval",
+    actorAccount: null,
+    category: "DATA",
+    action: action("TRACES_DELETED", "删除 trace", "Deleted traces"),
+    target: null,
+    workspaceName: RD,
+    detail: "路径：/v1/private/traces/delete",
+    sourceIp: "172.18.0.7",
+    result: "SUCCESS",
+  },
+  {
+    recordCode: "AUD-109",
+    occurredAt: local("2026-12-02T09:50:04"),
+    actor: "李娜",
+    actorAccount: "li.na",
+    category: "DATA",
+    action: action("PROJECT_DELETED", "删除项目", "Deleted project"),
+    target: null,
+    workspaceName: RD,
+    detail: "路径：/v1/private/projects/0193a1c2",
+    sourceIp: "172.18.0.7",
+    result: "SUCCESS",
+  },
+  {
+    recordCode: "AUD-108",
+    occurredAt: local("2026-12-02T09:45:00"),
+    actor: "王磊",
+    actorAccount: "wang.lei",
+    category: "DATA",
+    action: action("TRACES_DELETED", "删除 trace", "Deleted traces"),
+    target: null,
+    workspaceName: RD,
+    detail: "路径：/v1/private/traces/delete",
+    sourceIp: "172.18.0.7",
+    result: "SUCCESS",
+  },
+];
+
 /** The first day each range keeps, "today" being 2026-12-02 (rules.md §7: whole days, today included). */
 const RANGE_STARTS: Record<string, string> = {
   today: "2026-12-02T00:00:00",
@@ -160,10 +216,13 @@ const RANGE_STARTS: Record<string, string> = {
 };
 
 /** Narrows the samples the way the management service does for these query parameters. */
-const answerSearch = (params: URLSearchParams): Sample[] => {
+const answerSearch = (
+  params: URLSearchParams,
+  records: Sample[] = SAMPLES,
+): Sample[] => {
   const keyword = (params.get("q") ?? "").toLowerCase();
   const range = params.get("range");
-  return SAMPLES.filter(
+  return records.filter(
     (record) =>
       (!params.get("category") || record.category === params.get("category")) &&
       (!params.get("workspace") ||
@@ -185,6 +244,7 @@ const answerSearch = (params: URLSearchParams): Sample[] => {
 /** The management service as `principal` finds it; the audit log answers platform admins only, as the service does. */
 const managementService = (
   principal: typeof ZHANG_WEI | typeof LI_NA = ZHANG_WEI,
+  records: Sample[] = SAMPLES,
 ) => {
   const searches: URLSearchParams[] = [];
   const exports: URLSearchParams[] = [];
@@ -201,7 +261,7 @@ const managementService = (
         ? {
             status: 200,
             body: {
-              records: answerSearch(url.searchParams),
+              records: answerSearch(url.searchParams, records),
               retentionDays: 180,
             },
           }
@@ -212,7 +272,7 @@ const managementService = (
       return principal.platformRole === "PLATFORM_ADMIN"
         ? {
             status: 200,
-            text: csvOf(answerSearch(url.searchParams)),
+            text: csvOf(answerSearch(url.searchParams, records)),
             headers: {
               "Content-Type": "text/csv;charset=UTF-8",
               "Content-Disposition":
@@ -795,5 +855,77 @@ describe("US-AUD-03: the export in English (rule 8)", () => {
       await screen.findByText("Exported CSV for the current filters"),
     ).toBeInTheDocument();
     expect(exports[0].get("lang")).toBe("en");
+  });
+});
+
+describe("US-AUD-05 AC-6: narrowing to data operations", () => {
+  const zhangWeiOpensTheLogWithDataOperations = async () => {
+    const service = managementService(ZHANG_WEI, [
+      ...DATA_OPERATIONS,
+      ...SAMPLES,
+    ]);
+    await openInBrowser("/admin/audit");
+    await waitFor(async () => expect(await rowsOf()).toHaveLength(11));
+    return service;
+  };
+
+  it("张伟 sets 类别 to 数据操作 and only the four deletions are left, each with who, where and how it went", async () => {
+    const { searches } = await zhangWeiOpensTheLogWithDataOperations();
+
+    pick("类别", "数据操作");
+
+    await waitFor(async () => expect(await rowsOf()).toHaveLength(4));
+    expect(searches.at(-1)?.get("category")).toBe("DATA");
+    expect((await rowsOf()).map((cells) => cells.slice(1, 6))).toEqual([
+      ["刘洋", "数据操作", "删除 trace", "—", RD],
+      ["ci-regression-eval", "数据操作", "删除 trace", "—", RD],
+      ["李娜", "数据操作", "删除项目", "—", RD],
+      ["王磊", "数据操作", "删除 trace", "—", RD],
+    ]);
+    expect((await rowsOf()).map((cells) => cells[7])).toEqual([
+      "失败",
+      "成功",
+      "成功",
+      "成功",
+    ]);
+    expect(screen.getByText("共 4 条")).toBeInTheDocument();
+
+    fireEvent.click(await rowOf("王磊"));
+    expect(await detailOf()).toMatchObject({
+      操作人: "王磊（wang.lei）",
+      类别: "数据操作",
+      操作: "删除 trace",
+      工作区: RD,
+      详情: "路径：/v1/private/traces/delete",
+      结果: "成功",
+      记录编号: "AUD-108",
+    });
+  });
+
+  it("in English the category reads 「Data operations」 and the deletions 「Deleted traces」 and 「Deleted project」", async () => {
+    await zhangWeiOpensTheLogWithDataOperations();
+    switchTo("en");
+
+    pick("Category", "Data operations");
+
+    await waitFor(async () => expect(await rowsOf()).toHaveLength(4));
+    expect((await rowsOf()).map((cells) => cells.slice(2, 4))).toEqual([
+      ["Data operations", "Deleted traces"],
+      ["Data operations", "Deleted traces"],
+      ["Data operations", "Deleted project"],
+      ["Data operations", "Deleted traces"],
+    ]);
+    expect((await rowsOf()).map((cells) => cells[7])).toEqual([
+      "Failed",
+      "OK",
+      "OK",
+      "OK",
+    ]);
+    fireEvent.click(await rowOf("Deleted project"));
+    expect(await detailOf()).toMatchObject({
+      Category: "Data operations",
+      Action: "Deleted project",
+      Details: "路径：/v1/private/projects/0193a1c2",
+    });
   });
 });
