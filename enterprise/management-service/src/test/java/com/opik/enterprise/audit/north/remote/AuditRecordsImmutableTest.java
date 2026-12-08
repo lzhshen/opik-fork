@@ -100,7 +100,8 @@ class AuditRecordsImmutableTest {
 
     @Test
     void ac7TheAuditTrailOnlyAppendsAndReads() {
-        assertThat(publicMethodsOf(AuditAppService.class)).containsExactlyInAnyOrder("append", "listRecords", "search");
+        assertThat(publicMethodsOf(AuditAppService.class)).containsExactlyInAnyOrder("append", "listRecords", "search",
+                "listWorkspaceRecords");
         assertThat(Arrays.stream(AuditRecordMapper.class.getDeclaredMethods()))
                 .noneMatch(method -> method.isAnnotationPresent(Update.class)
                         || method.isAnnotationPresent(Delete.class));
