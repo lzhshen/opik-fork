@@ -14,6 +14,7 @@ import com.opik.enterprise.workspace.pl.ApiKeyRevoked;
 import com.opik.enterprise.workspace.pl.CustomRoleCreated;
 import com.opik.enterprise.workspace.pl.CustomRoleDeleted;
 import com.opik.enterprise.workspace.pl.CustomRoleRevised;
+import com.opik.enterprise.workspace.pl.KeyAccessDenied;
 import com.opik.enterprise.workspace.pl.ManagerAssigned;
 import com.opik.enterprise.workspace.pl.ManagerRevoked;
 import com.opik.enterprise.workspace.pl.MemberRemoved;
@@ -53,6 +54,12 @@ public final class AuditEntries {
             "DISABLED", "账号已停用",
             "BAD_CREDENTIALS", "用户名或密码错误",
             "BUILT_IN_ADMIN_DISABLED", "内置管理员账号未启用");
+    private static final Map<String, String> KEY_REFUSALS = Map.of(
+            "INVALID_KEY", "无效的 Key",
+            "DELETED_KEY", "使用了已删除的 Key",
+            "NO_WORKSPACE_ACCESS", "无权访问该工作区",
+            "WORKSPACE_ARCHIVED", "工作区已归档",
+            "MISSING_PERMISSION", "缺少权限");
     private static final String ARROW = " → ";
     private static final String ACTIVE = "正常";
     private static final String DEACTIVATED = "已停用";
@@ -69,6 +76,14 @@ public final class AuditEntries {
         return new AuditEntry(event.at(), event.account(), orUnknown(event.name(), event.account()),
                 AuditAction.SIGN_IN_FAILED, null, null, reason(SIGN_IN_FAILURES, event.reason()), null,
                 AuditResult.FAILURE);
+    }
+
+    /** Under the service account's name, or "未知" for a key nobody ever held; the key itself is never written. */
+    public static AuditEntry of(KeyAccessDenied event) {
+        return new AuditEntry(event.occurredAt(), event.serviceAccountName(),
+                orUnknown(event.serviceAccountName(), null),
+                AuditAction.API_KEY_REJECTED, null, event.workspaceName(), reason(KEY_REFUSALS, event.reason()),
+                event.sourceIp(), AuditResult.FAILURE);
     }
 
     public static AuditEntry of(SignedOut event) {

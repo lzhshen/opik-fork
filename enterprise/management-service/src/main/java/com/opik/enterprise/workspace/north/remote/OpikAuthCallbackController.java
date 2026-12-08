@@ -1,7 +1,9 @@
 package com.opik.enterprise.workspace.north.remote;
 
+import com.opik.enterprise.shared.SourceIp;
 import com.opik.enterprise.workspace.north.local.AccessAppService;
 import com.opik.enterprise.workspace.pl.CallbackAuthorization;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -44,10 +46,11 @@ class OpikAuthCallbackController {
     @PostMapping("/opik/auth")
     ResponseEntity<?> authenticateApiKey(
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String apiKey,
-            @RequestBody(required = false) OpikAuthRequest request) {
+            @RequestBody(required = false) OpikAuthRequest request, HttpServletRequest httpRequest) {
         OpikAuthRequest callback = request == null ? new OpikAuthRequest(null, null, null) : request;
         return answer(access.authorizeApiKey(apiKey, callback.workspaceName(),
-                translator.translate(callback.path(), callback.requiredPermissionsOrEmpty())));
+                translator.translate(callback.path(), callback.requiredPermissionsOrEmpty()),
+                SourceIp.of(httpRequest)));
     }
 
     private static ResponseEntity<?> answer(CallbackAuthorization authorization) {

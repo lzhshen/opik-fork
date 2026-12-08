@@ -74,6 +74,14 @@ interface ServiceAccountMapper {
     @Delete("DELETE FROM service_account WHERE id = #{id}")
     void delete(@Param("id") String id);
 
+    @Insert("INSERT IGNORE INTO revoked_api_key (secret_hash, service_account_name, revoked_at)"
+            + " VALUES (#{secretHash}, #{serviceAccountName}, NOW(3))")
+    void rememberDeletedKey(@Param("secretHash") String secretHash,
+            @Param("serviceAccountName") String serviceAccountName);
+
+    @Select("SELECT service_account_name FROM revoked_api_key WHERE secret_hash = #{secretHash}")
+    Optional<String> findDeletedKeyHolder(@Param("secretHash") String secretHash);
+
     record ServiceAccountRow(String id, String workspaceId, String name, String roleId, String purpose,
             String status, String requestedBy, Instant createdAt) {
     }

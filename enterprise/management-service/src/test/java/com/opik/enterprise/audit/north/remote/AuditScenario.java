@@ -15,6 +15,7 @@ import java.net.URI;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -199,7 +200,39 @@ final class AuditScenario {
         return call(session, post("/enterprise-api/workspaces/{w}/restore", workspace));
     }
 
+    /** Opik's API-key callback for a request needing these permissions, as it comes from {@code sourceIp}. */
+    MvcResult opikKeyCallback(String key, String workspace, String sourceIp, String... permissions)
+            throws Exception {
+        MockHttpServletRequestBuilder request = post("/opik/auth").contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("workspaceName", workspace, "path", "/v1/private/any",
+                        "requiredPermissions", List.of(permissions))))
+                .with(peer -> {
+                    peer.setRemoteAddr(sourceIp);
+                    return peer;
+                });
+        if (key != null) {
+            request.header(HttpHeaders.AUTHORIZATION, key);
+        }
+        return mockMvc.perform(request).andReturn();
+    }
+
+    /** The records once at least {@code count} are there; records written after answering may take a moment. */
+    List<AuditRecordView> awaitRecords(int count) throws InterruptedException {
+        long deadline = System.currentTimeMillis() + 5_000;
+        List<AuditRecordView> records = records();
+        while (records.size() < count && System.currentTimeMillis() < deadline) {
+            Thread.sleep(25);
+            records = records();
+        }
+        return records;
+    }
+
     String field(MvcResult result, String name) throws Exception {
         return json.readTree(result.getResponse().getContentAsString()).path(name).asText();
+    }
+
+    /** A field of an object in the response, e.g. the initial key's secret. */
+    String field(MvcResult result, String object, String name) throws Exception {
+        return json.readTree(result.getResponse().getContentAsString()).path(object).path(name).asText();
     }
 }

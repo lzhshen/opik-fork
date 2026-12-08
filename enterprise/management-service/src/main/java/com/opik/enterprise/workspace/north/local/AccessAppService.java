@@ -2,6 +2,7 @@ package com.opik.enterprise.workspace.north.local;
 
 import com.opik.enterprise.workspace.domain.AccessDecision;
 import com.opik.enterprise.workspace.domain.Decision;
+import com.opik.enterprise.workspace.domain.KeyRefusal;
 import com.opik.enterprise.workspace.domain.Requirement;
 import com.opik.enterprise.workspace.domain.Subject;
 import com.opik.enterprise.workspace.domain.serviceaccount.ApiKey;
@@ -9,6 +10,7 @@ import com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccount;
 import com.opik.enterprise.workspace.domain.workspace.Workspace;
 import com.opik.enterprise.workspace.pl.OperationAuthorization;
 import com.opik.enterprise.workspace.pl.CallbackAuthorization;
+import com.opik.enterprise.workspace.pl.KeyAccessDenied;
 import com.opik.enterprise.workspace.south.port.RoleRepository;
 import com.opik.enterprise.workspace.south.port.ServiceAccountRepository;
 import com.opik.enterprise.workspace.south.port.SessionResolver;
@@ -19,6 +21,7 @@ import java.time.Instant;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,14 +37,16 @@ public class AccessAppService {
     private final WorkspaceRepository workspaces;
     private final ServiceAccountRepository serviceAccounts;
     private final AccessDecision accessDecision;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
     AccessAppService(SessionResolver sessions, WorkspaceRepository workspaces, ServiceAccountRepository serviceAccounts,
-            RoleRepository roles, Clock clock) {
+            RoleRepository roles, ApplicationEventPublisher events, Clock clock) {
         this.sessions = sessions;
         this.workspaces = workspaces;
         this.serviceAccounts = serviceAccounts;
         this.accessDecision = new AccessDecision(roles);
+        this.events = events;
         this.clock = clock;
     }
 
@@ -54,18 +59,36 @@ public class AccessAppService {
     /**
      * Opik's API-key callback: may the holder of this key make a request needing this, in this workspace. Only a key
      * of a service account in effect counts; it acts under the service account's name. Never leaves this context.
+     * A refusal publishes {@link KeyAccessDenied} for the audit trail, which records it without holding up the
+     * answer (ADR-0004); {@code sourceIp} is where the callback came from.
      */
-    public CallbackAuthorization authorizeApiKey(String secret, String workspaceName, Requirement requirement) {
-        Optional<ServiceAccount> holder = secret == null || secret.isBlank()
-                ? Optional.empty()
-                : serviceAccounts.findByKeyDigest(ApiKey.digestOf(secret));
+    public CallbackAuthorization authorizeApiKey(String secret, String workspaceName, Requirement requirement,
+            String sourceIp) {
+        String digest = secret == null || secret.isBlank() ? null : ApiKey.digestOf(secret);
+        Optional<ServiceAccount> holder = digest == null ? Optional.empty() : serviceAccounts.findByKeyDigest(digest);
         Optional<ApiKey> key = holder.flatMap(serviceAccount -> serviceAccount.keyFor(secret));
         Subject subject = key.isPresent() ? Subject.serviceAccount(holder.get()) : Subject.unauthenticated();
         CallbackAuthorization authorization = authorize(subject, workspaceName, requirement);
         if (authorization.outcome() == CallbackAuthorization.Outcome.ALLOWED) {
             recordUse(key.get());
+        } else {
+            refused(key.isPresent() ? holder : Optional.empty(), digest, workspaceName, sourceIp);
         }
         return authorization;
+    }
+
+    private void refused(Optional<ServiceAccount> holder, String digest, String workspaceName, String sourceIp) {
+        String holderName;
+        KeyRefusal refusal;
+        if (holder.isPresent()) {
+            holderName = holder.get().name();
+            refusal = KeyRefusal.of(holder.get(), Optional.ofNullable(workspaceName).flatMap(workspaces::findByName));
+        } else {
+            holderName = digest == null ? null : serviceAccounts.findDeletedKeyHolder(digest).orElse(null);
+            refusal = holderName == null ? KeyRefusal.INVALID_KEY : KeyRefusal.DELETED_KEY;
+        }
+        events.publishEvent(new KeyAccessDenied(holderName, workspaceName, refusal.name(), sourceIp,
+                clock.instant()));
     }
 
     /** Only a statistic: failing to write it is logged and never holds up the application's call. */

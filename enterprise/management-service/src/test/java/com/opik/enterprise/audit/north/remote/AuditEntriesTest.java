@@ -12,6 +12,7 @@ import com.opik.enterprise.identity.pl.SignedIn;
 import com.opik.enterprise.identity.pl.UserDeactivated;
 import com.opik.enterprise.identity.pl.UserReactivated;
 import com.opik.enterprise.workspace.pl.ApiKeyIssued;
+import com.opik.enterprise.workspace.pl.KeyAccessDenied;
 import com.opik.enterprise.workspace.pl.ManagerAssigned;
 import com.opik.enterprise.workspace.pl.ManagerRevoked;
 import com.opik.enterprise.workspace.pl.MembersAdded;
@@ -28,7 +29,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * US-AUD-01 (Seam 4): how the details of rules.md §7 read at their edges, without Spring: with or without a first
- * manager or a review comment, newly joined or promoted, every sign-in failure, company account or built-in admin.
+ * manager or a review comment, newly joined or promoted, every sign-in failure and key refusal, company account or
+ * built-in admin.
  */
 class AuditEntriesTest {
 
@@ -106,6 +108,31 @@ class AuditEntriesTest {
         assertThat(entry.actorName()).isEqualTo("吴强");
         assertThat(entry.detail()).isEqualTo(detail);
         assertThat(entry.result()).isEqualTo(AuditResult.FAILURE);
+    }
+
+    @ParameterizedTest(name = "{0} → {1}")
+    @CsvSource({
+            "INVALID_KEY, 原因：无效的 Key",
+            "DELETED_KEY, 原因：使用了已删除的 Key",
+            "NO_WORKSPACE_ACCESS, 原因：无权访问该工作区",
+            "WORKSPACE_ARCHIVED, 原因：工作区已归档",
+            "MISSING_PERMISSION, 原因：缺少权限"})
+    void everyKeyRefusalReadsAsItsReasonAndFails(String reason, String detail) {
+        AuditEntry entry = AuditEntries.of(new KeyAccessDenied("ci-regression-eval", "rd-agent-platform", reason,
+                "172.18.0.7", AT));
+
+        assertThat(entry.action()).isEqualTo(AuditAction.API_KEY_REJECTED);
+        assertThat(entry.actorName()).isEqualTo("ci-regression-eval");
+        assertThat(entry.workspaceName()).isEqualTo("rd-agent-platform");
+        assertThat(entry.sourceIp()).isEqualTo("172.18.0.7");
+        assertThat(entry.detail()).isEqualTo(detail);
+        assertThat(entry.result()).isEqualTo(AuditResult.FAILURE);
+    }
+
+    @Test
+    void aKeyNobodyEverHeldIsByUnknown() {
+        assertThat(AuditEntries.of(new KeyAccessDenied(null, "rd-agent-platform", "INVALID_KEY", null, AT))
+                .actorName()).isEqualTo("未知");
     }
 
     @Test

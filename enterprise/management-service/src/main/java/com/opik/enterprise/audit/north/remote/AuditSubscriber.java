@@ -13,6 +13,7 @@ import com.opik.enterprise.workspace.pl.ApiKeyRevoked;
 import com.opik.enterprise.workspace.pl.CustomRoleCreated;
 import com.opik.enterprise.workspace.pl.CustomRoleDeleted;
 import com.opik.enterprise.workspace.pl.CustomRoleRevised;
+import com.opik.enterprise.workspace.pl.KeyAccessDenied;
 import com.opik.enterprise.workspace.pl.ManagerAssigned;
 import com.opik.enterprise.workspace.pl.ManagerRevoked;
 import com.opik.enterprise.workspace.pl.MemberRemoved;
@@ -28,16 +29,21 @@ import com.opik.enterprise.workspace.pl.WorkspaceArchived;
 import com.opik.enterprise.workspace.pl.WorkspaceCreated;
 import com.opik.enterprise.workspace.pl.WorkspaceRestored;
 import com.opik.enterprise.shared.SourceIp;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.event.EventListener;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 
 /**
  * Records management operations and sign-in events (design §3.4). Each arrives on the emitter's thread inside its
  * transaction, so a record that cannot be written rolls the operation back (ADR-0004); the source address is read
- * from the request being served.
+ * from the request being served. Refused Opik callbacks are the exception: recorded afterwards, on their own thread.
  */
 @Component
 class AuditSubscriber {
+
+    private static final Logger LOG = LoggerFactory.getLogger(AuditSubscriber.class);
 
     private final AuditAppService audit;
 
@@ -168,6 +174,20 @@ class AuditSubscriber {
     @EventListener
     void on(WorkspaceRestored event) {
         append(AuditEntries.of(event));
+    }
+
+    /**
+     * A refused Opik callback is recorded on the audit thread, after Opik has its answer; a record that cannot be
+     * written is logged and not retried (ADR-0004). The source address came with the event.
+     */
+    @Async(AuditAsyncConfiguration.EXECUTOR)
+    @EventListener
+    void on(KeyAccessDenied event) {
+        try {
+            audit.append(AuditEntries.of(event));
+        } catch (RuntimeException e) {
+            LOG.error("Could not record a refused API key call in workspace {}", event.workspaceName(), e);
+        }
     }
 
     private void append(AuditEntry entry) {

@@ -93,6 +93,12 @@ class EveryRule7EventAuditTest {
                 () -> scenario.issueKey(liNa, RD, ragSearch));
         String keyId = scenario.field(issued, "id");
         expectRecord("服务账号与 Key", "删除服务账号 Key", () -> scenario.revokeKey(liNa, RD, ragSearch, keyId));
+        int before = scenario.records().size();
+        scenario.opikKeyCallback(scenario.field(issued, "secret"), RD, "172.18.0.7", "prompt_view");
+        assertThat(scenario.awaitRecords(before + 1)).hasSize(before + 1).first().satisfies(record -> {
+            assertThat(record.category().zh()).isEqualTo("登录认证");
+            assertThat(record.action().zh()).isEqualTo("API Key 请求被拒绝");
+        });
         expectRecord("服务账号与 Key", "删除服务账号", () -> scenario.deleteServiceAccount(liNa, RD, ragSearch));
 
         expectRecord("工作区", "创建工作区", () -> scenario.createWorkspace(zhangWei, "rd-search-team", "sun.hao"));
