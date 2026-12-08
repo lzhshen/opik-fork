@@ -258,8 +258,8 @@ stories:
     title: "审计日志查询与详情"
     wave: 14
     priority: P2
-    status: pending
-    pr: ""
+    status: done
+    pr: "#41"
   # --- Wave 15（可并行 · 优先级闭环里程碑）---
   US-AUD-03:
     title: "审计日志导出与保留期"
