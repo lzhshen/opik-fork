@@ -12,6 +12,7 @@ const addMembers = {
   describeManage: "完全权限。可管理成员、设置和全部资源。",
   describeWrite: "可创建项目、上报 trace、运行实验。",
   describeAnnotate: "可查看数据并添加标注与反馈。",
+  customRolesGroup: "自定义角色",
   describeRead: "可查看数据，不能修改。",
   submitNone: "添加成员",
   submitOne: "添加 1 名成员",
