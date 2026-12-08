@@ -270,7 +270,7 @@ const platform = (linYueRole = EVALUATOR_ID) => {
     [`${workspace}/service-accounts`]: () => ({ status: 200, body: [] }),
     [`${workspace}/members`]: () => ({ status: 200, body: members() }),
   });
-  return { state, revisions, deletions, fetchSpy };
+  return { state, roles, revisions, deletions, fetchSpy };
 };
 
 let opikRequests: OpikRequest[] = [];
@@ -591,5 +591,97 @@ describe("US-ROLE-03 AC-4: a role nobody uses can be deleted", () => {
     expect(dialog.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
     fireEvent.click(dialog.getByRole("button", { name: "Delete" }));
     expect(await screen.findByText("Role deleted")).toBeInTheDocument();
+  });
+});
+
+describe("US-ROLE-03 AC-5: renaming checks for a taken name too", () => {
+  it.each(["只读", "Read", "复核员"])(
+    "张伟 renames 评测员 to %s: told 已存在同名角色, the dialog stays open and the name is unchanged",
+    async (taken) => {
+      const service = platform();
+      await openInBrowser("/admin/roles");
+      await click("评测员", "编辑");
+      const dialog = await roleDialog();
+
+      fireEvent.change(dialog.getByLabelText("角色名称"), {
+        target: { value: taken },
+      });
+      fireEvent.click(dialog.getByRole("button", { name: "保存" }));
+
+      expect(await dialog.findByRole("alert")).toHaveTextContent(
+        "已存在同名角色",
+      );
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+      expect(service.revisions).toEqual([]);
+      fireEvent.click(dialog.getByRole("button", { name: "取消" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(await rowOf("评测员")).toBeDefined();
+    },
+  );
+
+  it("keeping its own name while changing the description is not a clash and saves", async () => {
+    const service = platform();
+    await openInBrowser("/admin/roles");
+    await click("评测员", "编辑");
+    const dialog = await roleDialog();
+
+    fireEvent.change(dialog.getByLabelText("说明"), {
+      target: { value: "可查看数据集、实验和提示词。" },
+    });
+    fireEvent.click(dialog.getByRole("button", { name: "保存" }));
+
+    expect(await screen.findByText("角色已保存")).toBeInTheDocument();
+    expect(service.revisions.map(({ draft }) => draft.name)).toEqual([
+      "评测员",
+    ]);
+  });
+
+  it("a 409 ROLE_NAME_TAKEN from the service says the same and the dialog stays open", async () => {
+    const service = platform();
+    await openInBrowser("/admin/roles");
+    await click("评测员", "编辑");
+    const dialog = await roleDialog();
+    // Another admin created 质检员 after this page loaded: only the service knows.
+    service.roles.push({ ...service.roles[5], id: "c3", name: "质检员" });
+
+    fireEvent.change(dialog.getByLabelText("角色名称"), {
+      target: { value: "质检员" },
+    });
+    fireEvent.click(dialog.getByRole("button", { name: "保存" }));
+
+    expect(await dialog.findByRole("alert")).toHaveTextContent(
+      "已存在同名角色",
+    );
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(service.revisions.map(({ draft }) => draft.name)).toEqual([
+      "质检员",
+    ]);
+    expect(service.roles.find(({ id }) => id === EVALUATOR_ID)?.name).toBe(
+      "评测员",
+    );
+  });
+
+  it("in English: Edit custom role, the in-use warning and the taken-name notice", async () => {
+    platform();
+    switchTo("en");
+    await openInBrowser("/admin/roles");
+    await click("评测员", "Edit", "Roles");
+    const dialog = await roleDialog();
+
+    expect(
+      dialog.getByRole("heading", { name: "Edit custom role" }),
+    ).toBeInTheDocument();
+    expect(
+      dialog.getByText(
+        "1 member(s) use this role. Their permissions change as soon as you save.",
+      ),
+    ).toBeInTheDocument();
+    fireEvent.change(dialog.getByLabelText("Role name"), {
+      target: { value: "Read" },
+    });
+    fireEvent.click(dialog.getByRole("button", { name: "Save" }));
+    expect(await dialog.findByRole("alert")).toHaveTextContent(
+      "A role with this name already exists",
+    );
   });
 });
