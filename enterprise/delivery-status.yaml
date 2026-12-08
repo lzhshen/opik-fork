@@ -252,8 +252,8 @@ stories:
     title: "记录访问管理事件"
     wave: 14
     priority: P2
-    status: pending
-    pr: ""
+    status: done
+    pr: "#39"
   US-AUD-02:
     title: "审计日志查询与详情"
     wave: 14
