@@ -21,6 +21,7 @@ import {
 } from "../api";
 import { useLocale, useMessages } from "../i18n";
 import AdminConsolePage from "./AdminConsolePage";
+import AuditRecordDialog from "./AuditRecordDialog";
 import { formatDateTime } from "./AdminUsersPage";
 
 export const AUDIT_QUERY_KEY = ["enterprise", "admin-audit"];
@@ -65,11 +66,21 @@ const Filter: React.FC<{
   </select>
 );
 
-const AuditRow: React.FC<{ record: AuditRecord }> = ({ record }) => {
+const AuditRow: React.FC<{ record: AuditRecord; onOpen: () => void }> = ({
+  record,
+  onOpen,
+}) => {
   const { adminAudit: messages } = useMessages();
   const { locale } = useLocale();
   return (
-    <TableRow>
+    <TableRow
+      className="cursor-pointer"
+      tabIndex={0}
+      onClick={onOpen}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") onOpen();
+      }}
+    >
       <TableCell className="whitespace-nowrap text-muted-slate">
         {formatDateTime(record.occurredAt)}
       </TableCell>
@@ -102,7 +113,7 @@ const AuditRow: React.FC<{ record: AuditRecord }> = ({ record }) => {
 
 /**
  * The admin console's audit log (prototype `aAudit()` / `auditTable()`, US-AUD-02): every record of the platform,
- * newest first, read-only. Platform admins only: anyone else opening it is sent back by the WorkspacePreloader before
+ * newest first, read-only; a row opens its details. Platform admins only: anyone else opening it is sent back by the WorkspacePreloader before
  * it is rendered, and the service refuses them the records as well.
  */
 const AdminAuditPage: React.FC = () => {
@@ -121,6 +132,7 @@ const AdminAuditPage: React.FC = () => {
     queryFn: fetchWorkspaces,
   });
   const records = log?.records ?? [];
+  const [opened, setOpened] = useState<AuditRecord | null>(null);
 
   return (
     <AdminConsolePage>
@@ -220,12 +232,17 @@ const AdminAuditPage: React.FC = () => {
               </TableRow>
             ) : (
               records.map((record) => (
-                <AuditRow key={record.recordCode} record={record} />
+                <AuditRow
+                  key={record.recordCode}
+                  record={record}
+                  onOpen={() => setOpened(record)}
+                />
               ))
             )}
           </TableBody>
         </Table>
       )}
+      <AuditRecordDialog record={opened} onClose={() => setOpened(null)} />
     </AdminConsolePage>
   );
 };

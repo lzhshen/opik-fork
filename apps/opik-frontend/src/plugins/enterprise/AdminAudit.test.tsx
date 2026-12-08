@@ -478,3 +478,178 @@ describe("US-AUD-02 AC-6: nothing matches", () => {
     expect(screen.getByText("共 0 条")).toBeInTheDocument();
   });
 });
+
+/** The label / value pairs of the open detail dialog. */
+const detailOf = async () => {
+  const dialog = await screen.findByRole("dialog");
+  return Object.fromEntries(
+    within(dialog)
+      .getAllByRole("row")
+      .map((row) => [
+        within(row).getByRole("rowheader").textContent,
+        within(row).getByRole("cell").textContent,
+      ]),
+  );
+};
+
+const rowOf = async (action: string) =>
+  (await auditTable())
+    .getAllByRole("row")
+    .find((row) => within(row).queryByText(action) !== null) as HTMLElement;
+
+describe("US-AUD-02 AC-5: one record's details", () => {
+  it("张伟 clicks 「修改成员角色 陈静」 and the dialog shows its ten fields, then 完成 closes it", async () => {
+    await zhangWeiOpensTheAuditLog();
+
+    fireEvent.click(await rowOf("修改成员角色"));
+
+    expect(
+      await screen.findByRole("dialog", { name: "审计记录详情" }),
+    ).toBeInTheDocument();
+    expect(await detailOf()).toEqual({
+      时间: "2026-12-01 17:20:41",
+      操作人: "周婷（zhou.ting）",
+      类别: "成员与角色",
+      操作: "修改成员角色",
+      对象: "陈静（chen.jing）",
+      工作区: CS,
+      详情: "只读 → 标注",
+      "来源 IP": "10.20.5.12",
+      结果: "成功",
+      记录编号: "AUD-106",
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "完成" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("a service account's record names it once, and what is missing shows 「—」", async () => {
+    await zhangWeiOpensTheAuditLog();
+
+    fireEvent.click(await rowOf("API Key 请求被拒绝"));
+
+    expect(await detailOf()).toMatchObject({
+      操作人: "ci-regression-eval",
+      对象: "—",
+      工作区: RD,
+      结果: "失败",
+      记录编号: "AUD-104",
+    });
+  });
+});
+
+describe("US-AUD-02 AC-7: platform admins only", () => {
+  it("李娜 opening /admin/audit is sent to her workspace and the audit records are never asked for", async () => {
+    const { spy, searches } = managementService(LI_NA);
+    await openInBrowser("/admin/audit");
+
+    await waitFor(() =>
+      expect(window.location.pathname).toBe(`/${RD}/overview`),
+    );
+    expect(screen.queryByRole("heading", { name: "审计日志" })).toBeNull();
+    expect(searches).toHaveLength(0);
+    expect(
+      spy.mock.calls.filter(
+        ([input]) =>
+          new URL(String(input), "http://localhost").pathname === RECORDS,
+      ),
+    ).toHaveLength(0);
+  });
+});
+
+describe("US-AUD-02 rule 8: Chinese and English", () => {
+  it("in English every word of the page and the dialog switches; names typed by people stay as they are", async () => {
+    await zhangWeiOpensTheAuditLog();
+
+    switchTo("en");
+
+    expect(
+      await screen.findByRole("heading", { name: "Audit log" }),
+    ).toBeInTheDocument();
+    expect(
+      within(
+        screen.getByRole("navigation", { name: "Admin console" }),
+      ).getByRole("link", { name: "Audit log" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Records who did what, to what, and when. Read and export only; entries cannot be changed or deleted. Kept for 180 days.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByPlaceholderText("Search actor, target, or action"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("combobox", { name: "Category" }),
+    ).toHaveDisplayValue("All categories");
+    expect(
+      screen.getByRole("combobox", { name: "Workspace" }),
+    ).toHaveDisplayValue("All workspaces");
+    expect(screen.getByRole("combobox", { name: "Result" })).toHaveDisplayValue(
+      "All results",
+    );
+    expect(
+      screen.getByRole("combobox", { name: "Time range" }),
+    ).toHaveDisplayValue("Last 30 days");
+    expect(screen.getByText("7 records")).toBeInTheDocument();
+    const table = await auditTable();
+    expect(
+      table.getAllByRole("columnheader").map((cell) => cell.textContent),
+    ).toEqual([
+      "Time",
+      "Actor",
+      "Category",
+      "Action",
+      "Target",
+      "Workspace",
+      "Source IP",
+      "Result",
+    ]);
+    const rows = await rowsOf();
+    expect(rows[1].slice(1, 6)).toEqual([
+      "周婷",
+      "Members & roles",
+      "Changed member role",
+      "陈静（chen.jing）",
+      CS,
+    ]);
+    expect(rows[4].slice(2, 5)).toEqual([
+      "Members & roles",
+      "Created custom role",
+      "评测员",
+    ]);
+    expect(rows[2][7]).toBe("Failed");
+    expect(rows[0][7]).toBe("OK");
+
+    fireEvent.click(await rowOf("Changed member role"));
+    expect(
+      await screen.findByRole("dialog", { name: "Audit record" }),
+    ).toBeInTheDocument();
+    expect(Object.keys(await detailOf())).toEqual([
+      "Time",
+      "Actor",
+      "Category",
+      "Action",
+      "Target",
+      "Workspace",
+      "Details",
+      "Source IP",
+      "Result",
+      "Record ID",
+    ]);
+    expect(screen.getByRole("button", { name: "Done" })).toBeInTheDocument();
+  });
+
+  it("in English, nothing matching says 「No matching records」 and 「0 records」", async () => {
+    await zhangWeiOpensTheAuditLog();
+    switchTo("en");
+
+    fireEvent.change(
+      screen.getByPlaceholderText("Search actor, target, or action"),
+      { target: { value: "不存在的关键字" } },
+    );
+
+    expect(await screen.findByText("No matching records")).toBeInTheDocument();
+    expect(screen.getByText("0 records")).toBeInTheDocument();
+  });
+});
