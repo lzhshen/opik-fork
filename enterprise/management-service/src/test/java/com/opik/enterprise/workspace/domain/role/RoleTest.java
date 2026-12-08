@@ -91,4 +91,48 @@ class RoleTest {
         assertThatThrownBy(role::revise).isInstanceOf(BuiltInRoleImmutableException.class);
         assertThatThrownBy(role::retire).isInstanceOf(BuiltInRoleImmutableException.class);
     }
+
+    @Test
+    void usRole02Ac1ACustomRoleHoldsItsBaseRolePlusAddedMinusRemovedNames() {
+        Role evaluator = Role.defineCustom("r-1", "评测员", "在标注的基础上，可查看数据集、实验和提示词。",
+                Role.ANNOTATE_ID,
+                Set.of(Permission.DATASET_VIEW, Permission.EXPERIMENT_VIEW, Permission.PROMPT_VIEW),
+                Set.of(Permission.TRACE_SPAN_THREAD_ANNOTATE));
+
+        assertThat(evaluator.kind()).isEqualTo(Role.Kind.CUSTOM);
+        assertThat(evaluator.id()).isEqualTo("r-1");
+        assertThat(evaluator.name()).isEqualTo("评测员");
+        assertThat(evaluator.description()).isEqualTo("在标注的基础上，可查看数据集、实验和提示词。");
+        assertThat(evaluator.baseRoleId()).contains(Role.ANNOTATE_ID);
+        assertThat(evaluator.permissions().permissions()).containsExactlyInAnyOrder(Permission.PROJECT_DATA_VIEW,
+                Permission.ANNOTATION_QUEUE_VIEW, Permission.ANNOTATION_QUEUE_ANNOTATE, Permission.DATASET_VIEW,
+                Permission.EXPERIMENT_VIEW, Permission.PROMPT_VIEW);
+        assertThat(evaluator.added()).containsExactlyInAnyOrder(Permission.DATASET_VIEW, Permission.EXPERIMENT_VIEW,
+                Permission.PROMPT_VIEW);
+        assertThat(evaluator.removed()).containsExactly(Permission.TRACE_SPAN_THREAD_ANNOTATE);
+    }
+
+    @Test
+    void usRole02Ac1AdjustingAddsAndRemovesNamesWithoutChangingTheOriginalSet() {
+        PermissionSet read = Role.builtIn(Role.READ_ID).orElseThrow().permissions();
+
+        PermissionSet adjusted = read.adjust(Set.of(Permission.TRACE_SPAN_THREAD_ANNOTATE),
+                Set.of(Permission.DASHBOARD_VIEW));
+
+        assertThat(adjusted.permissions()).contains(Permission.TRACE_SPAN_THREAD_ANNOTATE)
+                .doesNotContain(Permission.DASHBOARD_VIEW).hasSize(10);
+        assertThat(read.permissions()).contains(Permission.DASHBOARD_VIEW)
+                .doesNotContain(Permission.TRACE_SPAN_THREAD_ANNOTATE);
+    }
+
+    @Test
+    void usRole02Ac1AdjustmentsThatRestateTheBaseRoleAreNotKept() {
+        Role role = Role.defineCustom("r-2", "复核员", null, Role.READ_ID,
+                Set.of(Permission.DASHBOARD_VIEW, Permission.TRACE_SPAN_THREAD_ANNOTATE),
+                Set.of(Permission.PROJECT_DELETE));
+
+        assertThat(role.added()).containsExactly(Permission.TRACE_SPAN_THREAD_ANNOTATE);
+        assertThat(role.removed()).isEmpty();
+        assertThat(role.description()).isEmpty();
+    }
 }

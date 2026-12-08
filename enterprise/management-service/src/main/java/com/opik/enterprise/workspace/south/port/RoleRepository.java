@@ -9,6 +9,16 @@ public interface RoleRepository {
 
     Optional<Role> findById(String roleId);
 
-    /** Every role: Manage, Write, Annotate, Read first. */
+    /** Every role: Manage, Write, Annotate, Read first, then the custom roles in the order they were created. */
     List<Role> findAll();
+
+    /** Whether a stored role already has this name. */
+    boolean existsByName(String name);
+
+    /**
+     * Stores a new custom role.
+     *
+     * @throws RoleNameTakenException when another role got the name first
+     */
+    void add(Role role);
 }

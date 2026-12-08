@@ -10,12 +10,13 @@ public record RoleCatalog(List<RoleSummary> roles, List<PermissionEntry> permiss
 
     /**
      * One role. {@code kind} is {@code BUILT_IN} or {@code CUSTOM}; {@code baseRole} is the id of the role a custom
-     * role starts from, {@code null} for the built-in ones. {@code memberCount} counts memberships (someone holding the
-     * role in two workspaces counts twice) and {@code workspaceCount} the workspaces with at least one of them.
-     * {@code permissions} are the names the role grants, in catalog order.
+     * role starts from, {@code null} for the built-in ones; {@code description} is what a custom role is for, as
+     * typed, {@code null} for the built-in ones (the page has their wording in both languages). {@code memberCount}
+     * counts memberships (someone holding the role in two workspaces counts twice) and {@code workspaceCount} the
+     * workspaces with at least one of them. {@code permissions} are the names the role grants, in catalog order.
      */
-    public record RoleSummary(String id, String name, String kind, String baseRole, int memberCount,
-            int workspaceCount, List<String> permissions) {
+    public record RoleSummary(String id, String name, String kind, String baseRole, String description,
+            int memberCount, int workspaceCount, List<String> permissions) {
     }
 
     /**
