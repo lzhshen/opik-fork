@@ -11,7 +11,10 @@ import com.opik.enterprise.identity.pl.SignInFailed;
 import com.opik.enterprise.identity.pl.SignedIn;
 import com.opik.enterprise.identity.pl.UserDeactivated;
 import com.opik.enterprise.identity.pl.UserReactivated;
+import com.opik.enterprise.workspace.domain.role.Permission;
 import com.opik.enterprise.workspace.pl.ApiKeyIssued;
+import com.opik.enterprise.workspace.pl.DataOperationJudged;
+import com.opik.enterprise.workspace.pl.DataOperationKind;
 import com.opik.enterprise.workspace.pl.KeyAccessDenied;
 import com.opik.enterprise.workspace.pl.ManagerAssigned;
 import com.opik.enterprise.workspace.pl.ManagerRevoked;
@@ -26,22 +29,23 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * US-AUD-01 (Seam 4): how the details of rules.md §7 read at their edges, without Spring: with or without a first
  * manager or a review comment, newly joined or promoted, every sign-in failure and key refusal, company account or
- * built-in admin.
+ * built-in admin. US-AUD-05 (Seam 3): which requests are data operations and how they read.
  */
 class AuditEntriesTest {
 
     private static final Instant AT = Instant.parse("2026-12-02T01:40:02Z");
 
     @Test
-    void theTableOfRule7HasTwentySevenEventsUnderFiveOfItsSixCategories() {
-        assertThat(AuditAction.values()).hasSize(27);
+    void theTableOfRule7HasThirtyFiveEventsUnderAllSixOfItsCategories() {
+        assertThat(AuditAction.values()).hasSize(35);
         assertThat(Arrays.stream(AuditAction.values()).map(AuditAction::category).distinct())
                 .containsExactly(AuditCategory.AUTH, AuditCategory.MEMBER, AuditCategory.SERVICE_ACCOUNT,
-                        AuditCategory.WORKSPACE, AuditCategory.SETTINGS);
+                        AuditCategory.WORKSPACE, AuditCategory.SETTINGS, AuditCategory.DATA);
         assertThat(AuditCategory.values()).hasSize(6);
         assertThat(AuditCategory.SERVICE_ACCOUNT.en()).isEqualTo("Service accounts & keys");
         assertThat(AuditAction.API_KEY_REJECTED.en()).isEqualTo("API key request rejected");
@@ -174,6 +178,70 @@ class AuditEntriesTest {
         assertThat(entry.target()).isEqualTo("ci-regression-eval");
         assertThat(entry.detail()).isNull();
         assertThat(entry.toString()).doesNotContain("opik_sa_c91e");
+    }
+
+    @ParameterizedTest(name = "{0} → {1} / {2}")
+    @CsvSource({
+            "trace_delete, 删除 trace, Deleted traces",
+            "project_delete, 删除项目, Deleted project",
+            "dashboard_delete, 删除仪表盘, Deleted dashboard",
+            "generative_ui_delete, 删除生成式界面, Deleted generative UI",
+            "prompt_delete, 删除提示词, Deleted prompt",
+            "optimization_run_delete, 删除优化任务, Deleted optimization run",
+            "dataset_delete, 删除数据集, Deleted dataset",
+            "annotation_queue_delete, 删除标注队列, Deleted annotation queue"})
+    void everyDeletePermissionIsADataOperationWithItsChineseAndEnglishName(String permission, String zh,
+            String en) {
+        DataOperationKind kind = DataOperationKind.needing(permission).orElseThrow();
+
+        AuditEntry entry = AuditEntries.of(new DataOperationJudged("wang.lei", "王磊", kind, "rd-agent-platform",
+                "/v1/private/any", true, "172.18.0.7", AT));
+
+        assertThat(entry.action().category()).isEqualTo(AuditCategory.DATA);
+        assertThat(entry.action().zh()).isEqualTo(zh);
+        assertThat(entry.action().en()).isEqualTo(en);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(Permission.class)
+    void onlyDeletePermissionsAreDataOperations(Permission permission) {
+        boolean deletes = permission.permissionName().endsWith("_delete");
+
+        assertThat(DataOperationKind.needing(permission.permissionName()).isPresent())
+                .as("viewing, exporting, creating and editing are not recorded (Q4)")
+                .isEqualTo(deletes);
+    }
+
+    @Test
+    void anEmployeesDeletionReadsAsWhoInWhichWorkspaceAndThePath() {
+        AuditEntry entry = AuditEntries.of(new DataOperationJudged("wang.lei", "王磊", DataOperationKind.TRACES,
+                "rd-agent-platform", "/v1/private/traces/delete", true, "172.18.0.7", AT));
+
+        assertThat(entry.occurredAt()).isEqualTo(AT);
+        assertThat(entry.actorAccount()).isEqualTo("wang.lei");
+        assertThat(entry.actorName()).isEqualTo("王磊");
+        assertThat(entry.action()).isEqualTo(AuditAction.TRACES_DELETED);
+        assertThat(entry.target()).isNull();
+        assertThat(entry.workspaceName()).isEqualTo("rd-agent-platform");
+        assertThat(entry.detail()).isEqualTo("路径：/v1/private/traces/delete");
+        assertThat(entry.sourceIp()).isEqualTo("172.18.0.7");
+        assertThat(entry.result()).isEqualTo(AuditResult.SUCCESS);
+    }
+
+    @Test
+    void aServiceAccountsDeletionIsUnderItsNameWithNoAccount() {
+        AuditEntry entry = AuditEntries.of(new DataOperationJudged(null, "ci-regression-eval",
+                DataOperationKind.TRACES, "rd-agent-platform", "/v1/private/traces/delete", true, null, AT));
+
+        assertThat(entry.actorAccount()).isNull();
+        assertThat(entry.actorName()).isEqualTo("ci-regression-eval");
+    }
+
+    @Test
+    void aRefusedDeletionFails() {
+        assertThat(AuditEntries.of(new DataOperationJudged("liu.yang", "刘洋", DataOperationKind.TRACES,
+                "rd-agent-platform", "/v1/private/traces/delete", false, null, AT)).result())
+                .isEqualTo(AuditResult.FAILURE);
     }
 
     private static ServiceAccountApproved approved(String comment) {
