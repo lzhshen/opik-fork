@@ -24,6 +24,7 @@ public interface AuditRecordMapper {
             + "<if test='category != null'>AND category = #{category}</if>"
             + "<if test='workspaceName != null'>AND workspace_name = #{workspaceName}</if>"
             + "<if test='succeeded != null'>AND succeeded = #{succeeded}</if>"
+            + "<if test='since != null'>AND occurred_at &gt;= #{since}</if>"
             + "<if test='keywordPattern != null'>AND (actor_name LIKE #{keywordPattern} ESCAPE '!'"
             + " OR actor_account LIKE #{keywordPattern} ESCAPE '!' OR target LIKE #{keywordPattern} ESCAPE '!'"
             + " OR detail LIKE #{keywordPattern} ESCAPE '!'"
@@ -34,10 +35,10 @@ public interface AuditRecordMapper {
     List<AuditRecordRow> search(Criteria criteria);
 
     /**
-     * A search; null fields match anything. {@code keywordPattern} is a LIKE pattern escaped with {@code !};
+     * A search; null fields match anything. {@code since} is inclusive. {@code keywordPattern} is a LIKE pattern escaped with {@code !};
      * {@code actionsNamedByKeyword} are the action codes whose names contain the keyword.
      */
-    record Criteria(String category, String workspaceName, Boolean succeeded, String keywordPattern,
+    record Criteria(String category, String workspaceName, Boolean succeeded, Instant since, String keywordPattern,
             List<String> actionsNamedByKeyword) {
     }
 

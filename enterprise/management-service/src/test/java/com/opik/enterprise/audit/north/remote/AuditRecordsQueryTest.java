@@ -147,6 +147,41 @@ class AuditRecordsQueryTest {
                 .andExpect(jsonPath("$.records", hasSize(0)));
     }
 
+    @ParameterizedTest(name = "range={0}")
+    @CsvSource(delimiter = '|', textBlock = """
+            today | 申请服务账号
+            7d    | 申请服务账号;修改成员角色;登录失败;API Key 请求被拒绝
+            30d   | 申请服务账号;修改成员角色;登录失败;API Key 请求被拒绝;创建自定义角色;创建工作区;修改平台设置
+            """)
+    void ac4ATimeRangeKeepsTheRecordsSinceTheStartOfItsFirstDay(String range, String expected) throws Exception {
+        records(zhangWei, get(RECORDS).param("range", range))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.records[*].action.zh").value(contains(expected.split(";"))));
+    }
+
+    @Test
+    void ac4TheLastSevenDaysStartAtMidnightSixDaysAgoInTheBrowsersTimeZone() throws Exception {
+        scenario.forgetRecords();
+        record("2026-11-25T23:59:59", "zhang.wei", "张伟", AuditAction.WORKSPACE_ARCHIVED, "risk-llm-eval", null,
+                null, "10.20.1.8", AuditResult.SUCCESS);
+        record("2026-11-26T00:00:00", "zhang.wei", "张伟", AuditAction.WORKSPACE_RESTORED, "risk-llm-eval", null,
+                null, "10.20.1.8", AuditResult.SUCCESS);
+
+        records(zhangWei, get(RECORDS).param("range", "7d").param("zone", "Asia/Shanghai"))
+                .andExpect(jsonPath("$.records[*].action.zh").value(contains("恢复工作区")));
+        // At 2026-12-02 10:00 in Beijing it is still 2026-12-01 in New York: its week starts on 2026-11-25 there,
+        // so both are inside it.
+        records(zhangWei, get(RECORDS).param("range", "7d").param("zone", "America/New_York"))
+                .andExpect(jsonPath("$.records[*].action.zh").value(contains("恢复工作区", "归档工作区")));
+    }
+
+    @Test
+    void ac4AnUnknownRangeOrTimeZoneIsRefusedWith400() throws Exception {
+        records(zhangWei, get(RECORDS).param("range", "90d")).andExpect(status().isBadRequest());
+        records(zhangWei, get(RECORDS).param("range", "7d").param("zone", "Mars/Olympus"))
+                .andExpect(status().isBadRequest());
+    }
+
     void record(String beijingTime, String account, String name, AuditAction action, String target,
             String workspace, String detail, String ip, AuditResult result) {
         audit.append(new AuditEntry(at(beijingTime), account, name, action, target, workspace, detail, ip, result));

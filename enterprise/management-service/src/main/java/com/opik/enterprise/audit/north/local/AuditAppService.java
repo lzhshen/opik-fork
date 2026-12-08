@@ -7,6 +7,7 @@ import com.opik.enterprise.audit.pl.AuditRecordView;
 import com.opik.enterprise.audit.pl.AuditResult;
 import com.opik.enterprise.audit.pl.AuditSearch;
 import com.opik.enterprise.audit.south.AuditRecordMapper;
+import java.time.Clock;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -25,9 +26,11 @@ public class AuditAppService {
     private static final int RETENTION_DAYS = 180;
 
     private final AuditRecordMapper records;
+    private final Clock clock;
 
-    AuditAppService(AuditRecordMapper records) {
+    AuditAppService(AuditRecordMapper records, Clock clock) {
         this.records = records;
+        this.clock = clock;
     }
 
     /**
@@ -55,12 +58,14 @@ public class AuditAppService {
                 RETENTION_DAYS);
     }
 
-    private static AuditRecordMapper.Criteria criteriaOf(AuditSearch search) {
+    private AuditRecordMapper.Criteria criteriaOf(AuditSearch search) {
         String keyword = blankToNull(search.keyword());
         return new AuditRecordMapper.Criteria(
                 search.category() == null ? null : search.category().name(),
                 blankToNull(search.workspaceName()),
                 search.result() == null ? null : search.result() == AuditResult.SUCCESS,
+                search.range() == null ? null
+                        : search.range().since(search.zone() == null ? clock : clock.withZone(search.zone())),
                 keyword == null ? null : "%" + escapeLike(keyword.strip()) + "%",
                 keyword == null ? List.of() : actionsNamed(keyword.strip()));
     }
