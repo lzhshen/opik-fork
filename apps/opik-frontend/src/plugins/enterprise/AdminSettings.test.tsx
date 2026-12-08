@@ -27,6 +27,8 @@ import {
 const RD = "rd-agent-platform";
 const CS = "cs-chatbot";
 const SETTINGS = "/enterprise-api/settings/identity";
+const RETENTION = "/enterprise-api/settings/audit-retention";
+const RECORDS = "/enterprise-api/audit-records";
 
 /** fixtures.md's platform settings: the oidc adapter, the built-in admin account switched on. */
 const IDENTITY_SETTINGS = {
@@ -39,21 +41,52 @@ const IDENTITY_SETTINGS = {
   builtInAdminEnabled: true,
 };
 
-/** The management service as `principal` finds it; the settings answer platform admins only, as the service does. */
+/**
+ * The management service as `principal` finds it; the settings, the audit retention and the audit log answer platform
+ * admins only, as the service does. The retention starts at 180 days and only takes one of the four choices.
+ */
 const managementService = (
   principal: typeof ZHANG_WEI | typeof LI_NA = ZHANG_WEI,
   settings: typeof IDENTITY_SETTINGS = IDENTITY_SETTINGS,
-) =>
-  fakeEnterpriseApi({
+) => {
+  const retention = { days: 180, changes: [] as unknown[] };
+  const adminOnly = (reply: () => { status: number; body?: unknown }) =>
+    principal.platformRole === "PLATFORM_ADMIN"
+      ? reply()
+      : { status: 403, body: { code: "PLATFORM_ADMIN_ONLY" } };
+  const spy = fakeEnterpriseApi({
     "/enterprise-api/auth/me": { status: 200, body: principal },
     "/enterprise-api/workspaces/mine": myWorkspaces(RD, CS),
+    "/enterprise-api/workspaces": { status: 200, body: [] },
     [SETTINGS]: (init) =>
       (init?.method ?? "GET") !== "GET"
         ? { status: 405 }
-        : principal.platformRole === "PLATFORM_ADMIN"
-          ? { status: 200, body: settings }
-          : { status: 403, body: { code: "PLATFORM_ADMIN_ONLY" } },
+        : adminOnly(() => ({ status: 200, body: settings })),
+    [RETENTION]: (init) =>
+      adminOnly(() => {
+        if ((init?.method ?? "GET") === "PUT") {
+          const { retentionDays } = JSON.parse(String(init?.body));
+          if (![90, 180, 365, 1095].includes(retentionDays))
+            return { status: 400 };
+          retention.changes.push(retentionDays);
+          retention.days = retentionDays;
+        }
+        return {
+          status: 200,
+          body: {
+            retentionDays: retention.days,
+            options: [90, 180, 365, 1095],
+          },
+        };
+      }),
+    [RECORDS]: () =>
+      adminOnly(() => ({
+        status: 200,
+        body: { records: [], retentionDays: retention.days },
+      })),
   });
+  return Object.assign(spy, { retention });
+};
 
 const section = async (name: string) =>
   within(await screen.findByRole("region", { name }));
@@ -186,7 +219,7 @@ describe("US-SET-01 AC-3: the interface language", () => {
 });
 
 describe("US-SET-01 AC-4: member admission and service accounts are not settings", () => {
-  it("the page has no 成员准入 or 服务账号 section, and no audit log retention either", async () => {
+  it("the page has no 成员准入 or 服务账号 section; the audit log section comes first (US-AUD-03)", async () => {
     managementService();
     await openInBrowser("/admin/settings");
     await section("身份源");
@@ -197,8 +230,8 @@ describe("US-SET-01 AC-4: member admission and service accounts are not settings
       .getAllByRole("region")
       .map((region) => region.getAttribute("aria-labelledby"))
       .map((id) => document.getElementById(id ?? "")?.textContent);
-    expect(sections).toEqual(["界面语言", "身份源"]);
-    for (const name of ["成员准入", "服务账号", "审计日志"]) {
+    expect(sections).toEqual(["审计日志", "界面语言", "身份源"]);
+    for (const name of ["成员准入", "服务账号"]) {
       expect(screen.queryByRole("region", { name })).toBeNull();
       expect(screen.queryByRole("heading", { name })).toBeNull();
     }
@@ -271,5 +304,92 @@ describe("US-SET-01: the settings page in English (rule 8)", () => {
         "Configured at deployment time, shown here read-only.",
       ),
     ).toBeInTheDocument();
+  });
+});
+
+const retentionSelect = async (name = "保留期") =>
+  (await section(name === "保留期" ? "审计日志" : "Audit log")).getByRole(
+    "combobox",
+    { name },
+  );
+
+describe("US-AUD-03 AC-4: the retention has four choices", () => {
+  it("张伟 opens the 保留期 dropdown in 审计日志 and finds 90 天, 180 天, 365 天 and 1095 天, 180 天 chosen", async () => {
+    managementService();
+    await openInBrowser("/admin/settings");
+
+    const select = await retentionSelect();
+    await waitFor(() => expect(select).toHaveDisplayValue("180 天"));
+    expect(
+      within(select)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["90 天", "180 天", "365 天", "1095 天"]);
+  });
+});
+
+describe("US-AUD-03 AC-3: changing the retention", () => {
+  it("张伟 changes 180 天 to 365 天, and the audit log then says 「当前保留 365 天」", async () => {
+    const api = managementService();
+    await openInBrowser("/admin/settings");
+    const select = await retentionSelect();
+    await waitFor(() => expect(select).toHaveDisplayValue("180 天"));
+
+    fireEvent.change(select, { target: { value: "365" } });
+
+    await waitFor(() => expect(api.retention.changes).toEqual([365]));
+    const put = api.mock.calls.find(
+      ([input, init]) =>
+        new URL(String(input), "http://localhost").pathname === RETENTION &&
+        init?.method === "PUT",
+    );
+    expect(JSON.parse(String(put?.[1]?.body))).toEqual({ retentionDays: 365 });
+    await waitFor(() => expect(select).toHaveDisplayValue("365 天"));
+
+    fireEvent.click(
+      within(screen.getByRole("navigation", { name: "管理后台" })).getByRole(
+        "link",
+        { name: "审计日志" },
+      ),
+    );
+
+    expect(
+      await screen.findByText(
+        "记录谁在什么时间对什么做了什么操作，只可查看和导出，不可修改或删除。当前保留 365 天。",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("李娜 opening /admin/settings never asks for nor changes the retention", async () => {
+    const api = managementService(LI_NA);
+    await openInBrowser("/admin/settings");
+
+    await waitFor(() =>
+      expect(window.location.pathname).toBe(`/${RD}/overview`),
+    );
+    expect(screen.queryByRole("region", { name: "审计日志" })).toBeNull();
+    expect(
+      api.mock.calls.filter(
+        ([input]) =>
+          new URL(String(input), "http://localhost").pathname === RETENTION,
+      ),
+    ).toHaveLength(0);
+    expect(api.retention.days).toBe(180);
+  });
+});
+
+describe("US-AUD-03: the retention in English (rule 8)", () => {
+  it("the section reads 「Audit log」 with 「Retention」 and the choices in days", async () => {
+    switchTo("en");
+    managementService();
+    await openInBrowser("/admin/settings");
+
+    const select = await retentionSelect("Retention");
+    await waitFor(() => expect(select).toHaveDisplayValue("180 days"));
+    expect(
+      within(select)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["90 days", "180 days", "365 days", "1095 days"]);
   });
 });

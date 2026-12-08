@@ -1076,6 +1076,28 @@ const auditQuery = (search: AuditSearch) => {
   return query;
 };
 
+/** How long audit records are kept (rules.md §7), and the four choices. */
+export type AuditRetention = { retentionDays: number; options: number[] };
+
+/** The audit retention; platform admins only, null when refused or unavailable. */
+export const fetchAuditRetention = async (): Promise<AuditRetention | null> => {
+  const response = await send("/enterprise-api/settings/audit-retention");
+  return response.ok ? ((await response.json()) as AuditRetention) : null;
+};
+
+/** Keeps audit records this many days from now on (US-AUD-03); throws when the service refuses. */
+export const changeAuditRetention = async (
+  retentionDays: number,
+): Promise<AuditRetention> => {
+  const response = await send("/enterprise-api/settings/audit-retention", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ retentionDays }),
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return (await response.json()) as AuditRetention;
+};
+
 /** A downloaded file: its name and content. */
 export type DownloadedFile = { name: string; content: Blob };
 
