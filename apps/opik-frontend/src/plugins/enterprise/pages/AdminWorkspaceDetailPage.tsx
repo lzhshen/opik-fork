@@ -27,6 +27,7 @@ import {
   RestoreWorkspaceButton,
 } from "./ArchiveWorkspace";
 import RecentSpans from "./RecentSpans";
+import RecentActivity from "./RecentActivity";
 import ServiceAccountsTable from "./ServiceAccountsTable";
 
 const detailQueryKey = (workspace: string) => [
@@ -186,7 +187,8 @@ const Members: React.FC<{ members: WorkspaceMember[] }> = ({ members }) => {
 
 /**
  * One workspace in the admin console (prototype `aWsDetail()`, US-WS-03): its counts and creation date, its managers
- * (who can be appointed or have Manage taken away), its members and its service accounts, archived ones included.
+ * (who can be appointed or have Manage taken away), its members and its service accounts, archived ones included,
+ * then its five most recent records (US-AUD-04).
  * Platform admins only: anyone else opening it is sent back by the WorkspacePreloader before it is rendered.
  */
 const AdminWorkspaceDetailPage: React.FC = () => {
@@ -307,6 +309,7 @@ const AdminWorkspaceDetailPage: React.FC = () => {
               actionsOf={() => null}
             />
           </Section>
+          <RecentActivity workspaceName={workspaceName} />
         </>
       )}
       <AppointManagerDialog

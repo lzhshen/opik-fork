@@ -281,3 +281,196 @@ describe("US-AUD-04 AC-1: access management's activity log holds only this works
     expect(await screen.findByText("没有符合条件的记录")).toBeInTheDocument();
   });
 });
+
+const dialog = () => screen.findByRole("dialog");
+
+/** The label → value pairs of the record dialog. */
+const fieldsOf = async () =>
+  Object.fromEntries(
+    within(await dialog())
+      .getAllByRole("row")
+      .map((row) => [
+        within(row).getByRole("rowheader").textContent,
+        within(row).getByRole("cell").textContent,
+      ]),
+  );
+
+describe("US-AUD-04 AC-2: the reason a request was rejected can be seen", () => {
+  it("李娜 clicks 驳回服务账号申请 and reads 张伟's reason, with no source IP", async () => {
+    const { panel } = await liNaOpensTheActivityLog();
+
+    fireEvent.click(within(panel).getByText("驳回服务账号申请").closest("tr")!);
+
+    const fields = await fieldsOf();
+    expect(fields["详情"]).toBe(REJECTION_REASON);
+    expect(fields["操作"]).toBe("驳回服务账号申请");
+    expect(fields["操作人"]).toBe("张伟（zhang.wei）");
+    expect(fields["工作区"]).toBe(RD);
+    expect(fields["记录编号"]).toBe("AUD-111");
+    expect(Object.keys(fields)).not.toContain("来源 IP");
+  });
+});
+
+const recentActivity = async () =>
+  (await screen.findByRole("heading", { name: "最近操作" })).closest(
+    "section",
+  ) as HTMLElement;
+
+describe("US-AUD-04 AC-4: the overview shows the five most recent records", () => {
+  it("李娜 sees the five newest of rd-agent-platform and follows 全部操作记录 → to the activity log", async () => {
+    const { logRequests } = managementService(LI_NA, "Manage");
+    await openInBrowser(`/${RD}/overview`);
+
+    const recent = await recentActivity();
+    await waitFor(() => expect(tableOf(recent).rows).toHaveLength(5));
+    const { headers, rows } = tableOf(recent);
+    expect(headers).toEqual(SIX_COLUMNS);
+    expect(rows.map((cells) => cells[3])).toEqual(
+      RD_LOG.slice(0, 5).map(({ action }) => action.zh),
+    );
+    expect(logRequests.map((url) => url.searchParams.get("limit"))).toContain(
+      "5",
+    );
+
+    fireEvent.click(
+      within(recent).getByRole("link", { name: "全部操作记录 →" }),
+    );
+
+    await waitFor(() => expect(window.location.pathname).toBe(`/${RD}/access`));
+    expect(new URLSearchParams(window.location.search).get("tab")).toBe(
+      "audit",
+    );
+    expect(
+      await screen.findByRole("tab", { name: "操作记录" }),
+    ).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("a row of the recent activity opens its details", async () => {
+    managementService(LI_NA, "Manage");
+    await openInBrowser(`/${RD}/overview`);
+    const recent = await recentActivity();
+
+    fireEvent.click(
+      (await within(recent).findByText("驳回服务账号申请")).closest("tr")!,
+    );
+
+    expect((await fieldsOf())["详情"]).toBe(REJECTION_REASON);
+  });
+});
+
+describe("US-AUD-04 AC-6: those who do not manage the workspace do not see it", () => {
+  it("王磊's overview has no recent activity and never asks for the log", async () => {
+    const { logRequests } = managementService(WANG_LEI, "Write");
+    await openInBrowser(`/${RD}/overview`);
+
+    expect(
+      await screen.findByRole("heading", { name: "我的角色" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "最近操作" }),
+    ).not.toBeInTheDocument();
+    expect(logRequests).toEqual([]);
+  });
+});
+
+/** 张伟 on the admin console's detail page of rd-agent-platform, active or archived. */
+const zhangWeiOpensTheDetail = async (status: "ACTIVE" | "ARCHIVED") => {
+  const service = managementService(ZHANG_WEI, "Manage");
+  const routes = vi.mocked(fetch);
+  const answerLog = routes.getMockImplementation()!;
+  routes.mockImplementation(async (input, init) => {
+    const url = new URL(String(input), "http://localhost");
+    if (url.pathname === `/enterprise-api/workspaces/${RD}`) {
+      return new Response(
+        JSON.stringify({
+          name: RD,
+          status,
+          createdAt: "2026-11-03T09:00:00Z",
+          archivedAt: status === "ARCHIVED" ? "2026-12-03T09:00:00Z" : null,
+          memberCount: 3,
+          serviceAccountCount: 3,
+          managers: RD_MEMBERS.slice(0, 1),
+          members: RD_MEMBERS,
+          serviceAccounts: RD_SERVICE_ACCOUNTS,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    if (url.pathname === "/enterprise-api/workspaces") {
+      return new Response(JSON.stringify([{ name: RD, status }]), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    return answerLog(input, init);
+  });
+  await openInBrowser(`/admin/workspaces/${RD}`);
+  return service;
+};
+
+describe("US-AUD-04 AC-5: the admin console's workspace detail shows the recent activity too", () => {
+  it.each(["ACTIVE", "ARCHIVED"] as const)(
+    "张伟 sees the five newest records of a %s rd-agent-platform and opens one",
+    async (status) => {
+      const { logRequests } = await zhangWeiOpensTheDetail(status);
+
+      const recent = await recentActivity();
+      await waitFor(() => expect(tableOf(recent).rows).toHaveLength(5));
+      expect(tableOf(recent).headers).toEqual(SIX_COLUMNS);
+      expect(tableOf(recent).rows.map((cells) => cells[3])).toEqual(
+        RD_LOG.slice(0, 5).map(({ action }) => action.zh),
+      );
+      expect(logRequests.map((url) => url.searchParams.get("limit"))).toContain(
+        "5",
+      );
+
+      fireEvent.click(
+        within(recent).getByText("驳回服务账号申请").closest("tr")!,
+      );
+      expect((await fieldsOf())["详情"]).toBe(REJECTION_REASON);
+    },
+  );
+});
+
+describe("US-AUD-04: the activity log in English", () => {
+  it("the tab, callout, columns, overview section, link and empty state read in English", async () => {
+    switchTo("en");
+    managementService(LI_NA, "Manage");
+    await openInBrowser(`/${RD}/overview`);
+
+    const recent = (
+      await screen.findByRole("heading", { name: "Recent activity" })
+    ).closest("section") as HTMLElement;
+    await waitFor(() => expect(tableOf(recent).rows).toHaveLength(5));
+    expect(tableOf(recent).headers).toEqual([
+      "Time",
+      "Actor",
+      "Category",
+      "Action",
+      "Target",
+      "Result",
+    ]);
+    expect(tableOf(recent).rows[1][3]).toBe("Rejected service account request");
+
+    fireEvent.click(
+      within(recent).getByRole("link", { name: "All activity →" }),
+    );
+
+    expect(
+      await screen.findByRole("tab", { name: "Activity log" }),
+    ).toHaveAttribute("aria-selected", "true");
+    expect(
+      await screen.findByText(
+        "Member, role and service account changes and sensitive data operations in this workspace. Click a row for details.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("an empty log says so in English", async () => {
+    switchTo("en");
+    managementService(LI_NA, "Manage", []);
+    await openInBrowser(`/${RD}/access?tab=audit`);
+
+    expect(await screen.findByText("No matching records")).toBeInTheDocument();
+  });
+});

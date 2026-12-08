@@ -257,7 +257,6 @@ describe("US-WS-03 AC-1: what the detail page shows", () => {
         expect(within(serviceAccounts).getByText(name)).toBeInTheDocument(),
     );
     const main = screen.getByRole("main");
-    expect(within(main).queryByText("最近操作")).not.toBeInTheDocument();
     expect(
       within(main).queryByRole("button", { name: "进入工作区" }),
     ).not.toBeInTheDocument();
