@@ -11,6 +11,7 @@ import com.opik.enterprise.audit.south.AuditRecordMapper;
 import com.opik.enterprise.audit.south.AuditSettingMapper;
 import com.opik.enterprise.shared.Operator;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -19,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The audit trail (design §3.4): records are only ever appended. There is no way to change or delete one (rules.md
- * §7), so this service has neither.
+ * §7), so this service has neither; only the daily purge clears records older than the retention (US-AUD-03).
  */
 @Service
 public class AuditAppService {
@@ -79,6 +80,15 @@ public class AuditAppService {
                 AuditAction.PLATFORM_SETTINGS_CHANGED, RETENTION_SETTING, null, retention.days() + " 天", sourceIp,
                 AuditResult.SUCCESS));
         return retention;
+    }
+
+    /**
+     * {@code purgeExpiredRecords}: clears every record older than the retention counted back from now; a record
+     * exactly that old stays. Records are otherwise never deleted (rules.md §7).
+     */
+    @Transactional
+    public void purgeExpiredRecords() {
+        records.deleteOccurredBefore(clock.instant().minus(Duration.ofDays(getRetention().days())));
     }
 
     private static AuditRetention retentionOf(Integer days) {

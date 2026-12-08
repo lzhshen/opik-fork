@@ -13,6 +13,7 @@ import com.opik.enterprise.audit.south.AuditRecordMapper;
 import com.opik.enterprise.identity.north.local.IdentityAppService;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
@@ -35,7 +36,8 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 /**
  * US-AUD-01 AC-7: nothing can change or delete an audit record. The management service maps no PUT, PATCH or DELETE
  * under any audit path (asked even of a platform admin, the records stay as they were), and neither the audit
- * service nor its table access offers a way to; US-AUD-02's log only reads.
+ * service nor its table access offers a way to; US-AUD-02's log only reads. US-AUD-03's daily purge is the only
+ * delete, and it clears by age alone.
  */
 @SpringBootTest(properties = {"enterprise.identity.initial-platform-admins=zhang.wei",
         "enterprise.identity.directory=stub"})
@@ -101,12 +103,16 @@ class AuditRecordsImmutableTest {
     }
 
     @Test
-    void ac7TheAuditTrailOnlyAppendsAndReads() {
+    void ac7TheAuditTrailOnlyAppendsAndReadsAndClearsByAgeAlone() {
         assertThat(publicMethodsOf(AuditAppService.class)).containsExactlyInAnyOrder("append", "listRecords", "search",
-                "getRetention", "changeRetention");
+                "getRetention", "changeRetention", "purgeExpiredRecords");
         assertThat(Arrays.stream(AuditRecordMapper.class.getDeclaredMethods()))
-                .noneMatch(method -> method.isAnnotationPresent(Update.class)
-                        || method.isAnnotationPresent(Delete.class));
+                .noneMatch(method -> method.isAnnotationPresent(Update.class));
+        // US-AUD-03: the retention purge is the one delete, and it takes nothing but a cutoff time.
+        assertThat(Arrays.stream(AuditRecordMapper.class.getDeclaredMethods())
+                .filter(method -> method.isAnnotationPresent(Delete.class)))
+                .singleElement()
+                .satisfies(method -> assertThat(method.getParameterTypes()).containsExactly(Instant.class));
     }
 
     private static Stream<String> publicMethodsOf(Class<?> type) {

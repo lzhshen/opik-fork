@@ -7,3 +7,6 @@ enterprise:
   usage:
     # Tests run collectDailySpans themselves; no timed run in the middle of a test.
     collect-cron: "-"
+  audit:
+    # Tests run the purge themselves.
+    purge-cron: "-"
