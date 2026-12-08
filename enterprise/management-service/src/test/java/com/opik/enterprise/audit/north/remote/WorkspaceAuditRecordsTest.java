@@ -8,6 +8,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.hamcrest.Matchers.everyItem;
+import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -24,6 +25,8 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -31,6 +34,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 /**
  * US-AUD-04 through {@code GET /enterprise-api/workspaces/{workspaceName}/audit-records}: a workspace's own records,
@@ -126,6 +130,38 @@ class WorkspaceAuditRecordsTest {
     }
 
     @Test
+    void ac4TheOverviewAsksForTheFiveNewestRecords() throws Exception {
+        for (int day = 3; day <= 7; day++) {
+            record("2026-12-0" + day + "T01:00:00Z", "li.na", "李娜", AuditAction.MEMBER_ROLE_CHANGED,
+                    "成员" + day, RD, null, "10.20.3.24");
+        }
+
+        records(liNa, get(RECORDS, RD).param("limit", "5"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.records[*].target").value(contains("成员7", "成员6", "成员5", "成员4", "成员3")));
+        records(liNa, RD).andExpect(jsonPath("$.records", hasSize(7)));
+    }
+
+    @ParameterizedTest(name = "limit={0}")
+    @ValueSource(strings = {"0", "-1", "five"})
+    void ac4ALimitThatIsNotAPositiveNumberIsRefusedWith400(String limit) throws Exception {
+        records(liNa, get(RECORDS, RD).param("limit", limit))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string(not(containsString("AUD-"))));
+    }
+
+    @Test
+    void ac5ZhangWeiStillSeesTheRecentActivityOfAnArchivedWorkspaceWhileItsManagerNoLongerDoes() throws Exception {
+        scenario.fixtures.setStatus(RD, "ARCHIVED");
+
+        records(zhangWei, get(RECORDS, RD).param("limit", "5"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.records[*].action.zh").value(contains("申请服务账号", "API Key 请求被拒绝")))
+                .andExpect(jsonPath("$.records[0].sourceIp").doesNotExist());
+        records(liNa, RD).andExpect(status().isForbidden());
+    }
+
+    @Test
     void ac6WangLeiWhoOnlyWritesInRdAgentPlatformIsRefusedWith403AndSeesNoRecord() throws Exception {
         List<Map<String, Object>> before = auditTable();
 
@@ -182,6 +218,10 @@ class WorkspaceAuditRecordsTest {
     }
 
     ResultActions records(String session, String workspace) throws Exception {
-        return mockMvc.perform(get(RECORDS, workspace).cookie(new Cookie("sessionToken", session)));
+        return records(session, get(RECORDS, workspace));
+    }
+
+    ResultActions records(String session, MockHttpServletRequestBuilder request) throws Exception {
+        return mockMvc.perform(request.cookie(new Cookie("sessionToken", session)));
     }
 }
