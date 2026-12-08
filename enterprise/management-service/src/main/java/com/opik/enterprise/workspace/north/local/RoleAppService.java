@@ -1,6 +1,7 @@
 package com.opik.enterprise.workspace.north.local;
 
 import com.opik.enterprise.workspace.domain.role.Permission;
+import com.opik.enterprise.workspace.domain.role.PermissionNotAdjustableException;
 import com.opik.enterprise.workspace.domain.role.Role;
 import com.opik.enterprise.workspace.domain.role.UnknownRoleException;
 import com.opik.enterprise.workspace.pl.CustomRoleCreated;
@@ -52,6 +53,10 @@ public class RoleAppService {
      * A platform admin creates a custom role ({@code createCustomRole}); copying a role arrives the same way.
      * {@link CustomRoleCreated} is published in the same transaction.
      *
+     * @throws com.opik.enterprise.workspace.domain.role.InvalidBaseRoleException unless the base role is Write,
+     *         Annotate or Read
+     * @throws PermissionNotAdjustableException for a "workspace management" name, one not enabled or one outside the
+     *         catalog
      * @throws RoleNameTakenException when another role already has the name
      */
     @Transactional
@@ -94,7 +99,9 @@ public class RoleAppService {
     }
 
     private static List<Permission> permissions(List<String> names) {
-        return names.stream().map(name -> Permission.named(name).orElseThrow()).toList();
+        return names.stream()
+                .map(name -> Permission.named(name).orElseThrow(() -> new PermissionNotAdjustableException(name)))
+                .toList();
     }
 
     private static RoleSummary summary(Role role, RoleUsage usage) {

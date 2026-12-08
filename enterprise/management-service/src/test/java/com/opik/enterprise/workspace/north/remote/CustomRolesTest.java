@@ -15,6 +15,10 @@ import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import java.util.List;
+import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -104,6 +108,60 @@ class CustomRolesTest {
             assertThat(event.operatorAccount()).isEqualTo("zhang.wei");
             assertThat(event.occurredAt()).isNotNull();
         });
+    }
+
+    @ParameterizedTest(name = "AC-3: adding {0} directly through the API is refused and nothing is stored")
+    @ValueSource(strings = {"workspace_settings_configure", "ai_provider_update", "member_manage",
+            "service_account_manage", "original_data_view", "annotation_queue_results_export", "no_such_permission"})
+    void ac3AWorkspaceManagementNotEnabledOrUnknownNameIsRefusedAndNothingIsStored(String permission)
+            throws Exception {
+        String admin = fixtures.signIn("zhang.wei");
+        List<Map<String, Object>> before = storedRoles();
+
+        create(admin, "{\"name\":\"越权\",\"baseRole\":\"write\",\"added\":[\"" + permission + "\"]}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("PERMISSION_NOT_ADJUSTABLE"));
+        create(admin, "{\"name\":\"越权\",\"baseRole\":\"write\",\"removed\":[\"" + permission + "\"]}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("PERMISSION_NOT_ADJUSTABLE"));
+
+        assertThat(storedRoles()).isEqualTo(before);
+        assertThat(events.stream(CustomRoleCreated.class)).isEmpty();
+    }
+
+    @Test
+    void ac3AllFourWorkspaceManagementNamesTogetherAreRefused() throws Exception {
+        String admin = fixtures.signIn("zhang.wei");
+        List<Map<String, Object>> before = storedRoles();
+
+        create(admin, """
+                {"name":"越权","baseRole":"write","added":["workspace_settings_configure","ai_provider_update",
+                 "member_manage","service_account_manage"]}""")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("PERMISSION_NOT_ADJUSTABLE"));
+
+        assertThat(storedRoles()).isEqualTo(before);
+    }
+
+    @ParameterizedTest(name = "AC-3: base role \"{0}\" is refused and nothing is stored")
+    @ValueSource(strings = {"manage", "no-such-role", ""})
+    void ac3OnlyWriteAnnotateOrReadCanBeTheBaseRole(String baseRole) throws Exception {
+        String admin = fixtures.signIn("zhang.wei");
+        List<Map<String, Object>> before = storedRoles();
+
+        create(admin, "{\"name\":\"超管\",\"baseRole\":\"" + baseRole + "\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_BASE_ROLE"));
+        create(admin, "{\"name\":\"超管\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_BASE_ROLE"));
+
+        assertThat(storedRoles()).isEqualTo(before);
+    }
+
+    private List<Map<String, Object>> storedRoles() {
+        return jdbc.queryForList("SELECT r.id, r.name, r.kind, a.permission, a.adjustment FROM workspace_role r"
+                + " LEFT JOIN workspace_role_adjustment a ON a.role_id = r.id ORDER BY r.id, a.permission");
     }
 
     private ResultActions create(String sessionToken, String body) throws Exception {

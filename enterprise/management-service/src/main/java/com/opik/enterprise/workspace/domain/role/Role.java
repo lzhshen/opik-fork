@@ -31,6 +31,9 @@ public final class Role {
             }),
             builtIn(READ_ID, "Read", permission -> permission.enabled() && permission.isView()));
 
+    /** A custom role starts from one of these, never from Manage (rules.md §6). */
+    private static final Set<String> BASES = Set.of(WRITE_ID, ANNOTATE_ID, READ_ID);
+
     private final String id;
     private final String name;
     private final Kind kind;
@@ -64,10 +67,16 @@ public final class Role {
     /**
      * A custom role (rules.md §6): the base role's names plus {@code added} minus {@code removed}. An adjustment that
      * only restates the base role (adding a name it already holds, removing one it lacks) is dropped.
+     *
+     * @throws InvalidBaseRoleException unless the base role is Write, Annotate or Read
+     * @throws PermissionNotAdjustableException for a "workspace management" name or one not enabled
      */
     public static Role defineCustom(String id, String name, String description, String baseRoleId,
             Collection<Permission> added, Collection<Permission> removed) {
-        Role base = builtIn(baseRoleId).orElseThrow();
+        Role base = baseRoleId != null && BASES.contains(baseRoleId) ? builtIn(baseRoleId).orElseThrow()
+                : refuse(new InvalidBaseRoleException(baseRoleId));
+        refuseUnadjustable(added);
+        refuseUnadjustable(removed);
         Set<Permission> kept = only(added, permission -> !base.permissions.contains(permission));
         Set<Permission> dropped = only(removed, base.permissions::contains);
         return new Role(id, name, Kind.CUSTOM, base.id, description == null ? "" : description.trim(), kept, dropped,
@@ -133,6 +142,19 @@ public final class Role {
         if (kind == Kind.BUILT_IN) {
             throw new BuiltInRoleImmutableException(id);
         }
+    }
+
+    private static void refuseUnadjustable(Collection<Permission> permissions) {
+        permissions.stream()
+                .filter(permission -> !permission.enabled() || permission.managementOnly())
+                .findFirst()
+                .ifPresent(permission -> {
+                    throw new PermissionNotAdjustableException(permission.permissionName());
+                });
+    }
+
+    private static <T> T refuse(RuntimeException refusal) {
+        throw refusal;
     }
 
     private static Set<Permission> only(Collection<Permission> permissions, Predicate<Permission> keep) {

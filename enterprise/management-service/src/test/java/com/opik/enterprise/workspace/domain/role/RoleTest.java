@@ -135,4 +135,24 @@ class RoleTest {
         assertThat(role.removed()).isEmpty();
         assertThat(role.description()).isEmpty();
     }
+
+    @ParameterizedTest(name = "AC-3: a custom role cannot add {0}")
+    @ValueSource(strings = {"WORKSPACE_SETTINGS_CONFIGURE", "AI_PROVIDER_UPDATE", "MEMBER_MANAGE",
+            "SERVICE_ACCOUNT_MANAGE", "ORIGINAL_DATA_VIEW", "ANNOTATION_QUEUE_RESULTS_EXPORT"})
+    void usRole02Ac3ACustomRoleRefusesWorkspaceManagementAndNotEnabledNames(Permission locked) {
+        assertThatThrownBy(() -> Role.defineCustom("r-3", "越权", null, Role.WRITE_ID, Set.of(locked), Set.of()))
+                .isInstanceOf(PermissionNotAdjustableException.class)
+                .hasMessageContaining(locked.permissionName());
+        assertThatThrownBy(() -> Role.defineCustom("r-3", "越权", null, Role.WRITE_ID, Set.of(), Set.of(locked)))
+                .isInstanceOf(PermissionNotAdjustableException.class);
+    }
+
+    @ParameterizedTest(name = "AC-3: {0} cannot be a base role")
+    @ValueSource(strings = {"manage", "no-such-role", ""})
+    void usRole02Ac3OnlyWriteAnnotateOrReadCanBeTheBaseRole(String baseRoleId) {
+        assertThatThrownBy(() -> Role.defineCustom("r-4", "超管", null, baseRoleId, Set.of(), Set.of()))
+                .isInstanceOf(InvalidBaseRoleException.class);
+        assertThatThrownBy(() -> Role.defineCustom("r-4", "超管", null, null, Set.of(), Set.of()))
+                .isInstanceOf(InvalidBaseRoleException.class);
+    }
 }

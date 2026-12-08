@@ -3,6 +3,8 @@ package com.opik.enterprise.workspace.north.remote;
 import com.opik.enterprise.shared.Operator;
 import com.opik.enterprise.shared.PlatformAdminOnly;
 import com.opik.enterprise.workspace.domain.role.BuiltInRoleImmutableException;
+import com.opik.enterprise.workspace.domain.role.InvalidBaseRoleException;
+import com.opik.enterprise.workspace.domain.role.PermissionNotAdjustableException;
 import com.opik.enterprise.workspace.domain.role.UnknownRoleException;
 import com.opik.enterprise.workspace.north.local.RoleAppService;
 import com.opik.enterprise.workspace.pl.NewCustomRole;
@@ -64,6 +66,17 @@ class RolesController {
     @ExceptionHandler(BuiltInRoleImmutableException.class)
     ResponseEntity<ErrorResponse> builtInRoleImmutable() {
         return refuse(HttpStatus.CONFLICT, "BUILT_IN_ROLE_IMMUTABLE", "Default roles cannot be changed or deleted");
+    }
+
+    @ExceptionHandler(InvalidBaseRoleException.class)
+    ResponseEntity<ErrorResponse> invalidBaseRole() {
+        return refuse(HttpStatus.BAD_REQUEST, "INVALID_BASE_ROLE", "A custom role starts from Write, Annotate or Read");
+    }
+
+    @ExceptionHandler(PermissionNotAdjustableException.class)
+    ResponseEntity<ErrorResponse> permissionNotAdjustable() {
+        return refuse(HttpStatus.BAD_REQUEST, "PERMISSION_NOT_ADJUSTABLE",
+                "Workspace management permissions belong to Manage only and cannot be added to a custom role");
     }
 
     @ExceptionHandler(RoleNameTakenException.class)
