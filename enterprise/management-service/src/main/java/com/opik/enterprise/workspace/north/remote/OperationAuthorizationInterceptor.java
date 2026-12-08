@@ -6,7 +6,6 @@ import com.opik.enterprise.shared.PlatformAdminOnly;
 import com.opik.enterprise.shared.WorkspaceManagerOnly;
 import com.opik.enterprise.shared.WorkspaceMemberOnly;
 import com.opik.enterprise.workspace.domain.Requirement;
-import com.opik.enterprise.workspace.domain.role.Permission;
 import com.opik.enterprise.workspace.north.local.AccessAppService;
 import com.opik.enterprise.workspace.pl.CallbackAuthorization;
 import com.opik.enterprise.workspace.pl.OperationAuthorization;
@@ -16,7 +15,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.Map;
-import java.util.Set;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.method.HandlerMethod;
@@ -31,7 +29,6 @@ import org.springframework.web.servlet.HandlerMapping;
 class OperationAuthorizationInterceptor implements HandlerInterceptor {
 
     private static final String SESSION_COOKIE = "sessionToken";
-    private static final Requirement MANAGE_MEMBERS = Requirement.permissions(Set.of(Permission.MEMBER_MANAGE));
 
     private final AccessAppService access;
     private final ObjectMapper json;
@@ -72,21 +69,15 @@ class OperationAuthorizationInterceptor implements HandlerInterceptor {
         };
     }
 
-    /** A platform admin first, as they read any workspace's records, archived or not; then the workspace's managers. */
     private boolean authorizeWorkspaceManager(HttpServletRequest request, HttpServletResponse response,
             String pathVariable) throws IOException {
-        OperationAuthorization admin = access.authorizeOperation(sessionToken(request), Requirement.platformAdmin());
-        return switch (admin.outcome()) {
+        OperationAuthorization authorization = access.authorizeOperation(sessionToken(request),
+                workspaceName(request, pathVariable), Requirement.workspaceManager());
+        return switch (authorization.outcome()) {
             case ALLOWED -> true;
             case UNAUTHENTICATED -> refuse(response, HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "Not authenticated");
-            case FORBIDDEN -> switch (access.authorizeSession(sessionToken(request),
-                    workspaceName(request, pathVariable), MANAGE_MEMBERS).outcome()) {
-                case ALLOWED -> true;
-                case UNAUTHENTICATED -> refuse(response, HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED",
-                        "Not authenticated");
-                case FORBIDDEN -> refuse(response, HttpStatus.FORBIDDEN, "WORKSPACE_MANAGER_ONLY",
-                        "Only managers of this workspace can do this");
-            };
+            case FORBIDDEN -> refuse(response, HttpStatus.FORBIDDEN, "WORKSPACE_MANAGER_ONLY",
+                    "Only managers of this workspace can do this");
         };
     }
 

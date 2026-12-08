@@ -21,6 +21,10 @@ public sealed interface Requirement {
         return PlatformAdmin.INSTANCE;
     }
 
+    static Requirement workspaceManager() {
+        return WorkspaceManager.INSTANCE;
+    }
+
     static Requirement unrecognized() {
         return Unrecognized.INSTANCE;
     }
@@ -36,6 +40,14 @@ public sealed interface Requirement {
 
     /** Being a member of the workspace is enough (Opik's reads that declare no name). */
     enum Member implements Requirement {
+        INSTANCE
+    }
+
+    /**
+     * Managing the workspace: its members who may manage members while it is open, or a platform admin whatever its
+     * state, archived included (a workspace's activity log, US-AUD-04).
+     */
+    enum WorkspaceManager implements Requirement {
         INSTANCE
     }
 

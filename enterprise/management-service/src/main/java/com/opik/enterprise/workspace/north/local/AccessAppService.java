@@ -120,7 +120,24 @@ public class AccessAppService {
     @Transactional(readOnly = true)
     public OperationAuthorization authorizeOperation(String sessionToken, Requirement requirement) {
         Subject subject = sessions.resolve(sessionToken);
-        Decision decision = accessDecision.decide(subject, requirement, Optional.empty());
+        return toOperationAuthorization(subject, accessDecision.decide(subject, requirement, Optional.empty()));
+    }
+
+    /**
+     * {@code authorizeOperation} for an entry point about one workspace: may the holder of this session call it, in
+     * this workspace. The session is resolved and the workspace read once, in one transaction.
+     */
+    @Transactional(readOnly = true)
+    public OperationAuthorization authorizeOperation(String sessionToken, String workspaceName,
+            Requirement requirement) {
+        Subject subject = sessions.resolve(sessionToken);
+        Optional<Workspace> workspace = subject.isAuthenticated() && workspaceName != null
+                ? workspaces.findByName(workspaceName)
+                : Optional.empty();
+        return toOperationAuthorization(subject, accessDecision.decide(subject, requirement, workspace));
+    }
+
+    private static OperationAuthorization toOperationAuthorization(Subject subject, Decision decision) {
         return switch (decision.outcome()) {
             case ALLOWED -> new OperationAuthorization(OperationAuthorization.Outcome.ALLOWED, subject.account(),
                     subject.countsAsManager());
