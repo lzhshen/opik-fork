@@ -8,6 +8,7 @@ import com.opik.enterprise.workspace.domain.role.UnknownRoleException;
 import com.opik.enterprise.workspace.domain.workspace.Candidate;
 import com.opik.enterprise.workspace.domain.workspace.Membership;
 import com.opik.enterprise.workspace.domain.workspace.Workspace;
+import com.opik.enterprise.workspace.pl.AssignableRole;
 import com.opik.enterprise.workspace.pl.MemberRemoved;
 import com.opik.enterprise.workspace.pl.MemberRoleChanged;
 import com.opik.enterprise.workspace.pl.MembersAdded;
@@ -34,7 +35,8 @@ import org.springframework.transaction.annotation.Transactional;
  * {@code listMembers} and {@code getMyPermissions} (US-MEM-01): who can reach a workspace, and what I may do there;
  * {@code addMembers} (US-MEM-02): putting people from the employee directory into it; {@code getWorkspaceSummary}
  * (US-OVW-01): what any member sees about it on the overview; {@code changeMemberRole} and {@code removeMember}
- * (US-MEM-03): changing what a member may do here, or taking them out.
+ * (US-MEM-03): changing what a member may do here, or taking them out; {@code listAssignableRoles} (US-ROLE-04): the
+ * roles, custom ones included, a member may be given here.
  */
 @Service
 public class WorkspaceMembersAppService {
@@ -71,6 +73,19 @@ public class WorkspaceMembersAppService {
         return gate.inWorkspace(sessionToken, workspaceName, MANAGE_MEMBERS, (subject, workspace) -> {
             return listings.members(workspace.members());
         });
+    }
+
+    /**
+     * The roles a member may be given here: Manage, Write, Annotate, Read, then every custom role (they are shared by
+     * all workspaces); only for whoever holds {@code member_manage} there.
+     */
+    @Transactional(readOnly = true)
+    public Guarded<List<AssignableRole>> listAssignableRoles(String sessionToken, String workspaceName) {
+        return gate.inWorkspace(sessionToken, workspaceName, MANAGE_MEMBERS, (subject, workspace) ->
+                roles.findAll().stream()
+                        .map(role -> new AssignableRole(role.id(), role.name(), role.kind().name(),
+                                role.kind() == Role.Kind.CUSTOM ? role.description() : null))
+                        .toList());
     }
 
     /**
