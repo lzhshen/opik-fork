@@ -1,6 +1,12 @@
 import { vi } from "vitest";
 
-type Reply = { status: number; body?: unknown };
+/** A JSON `body`, or a `text` file (such as a CSV download) sent with its own headers. */
+type Reply = {
+  status: number;
+  body?: unknown;
+  text?: string;
+  headers?: Record<string, string>;
+};
 type Route = (init: RequestInit | undefined, url: URL) => Reply;
 
 /**
@@ -16,6 +22,12 @@ export const fakeEnterpriseApi = (routes: Record<string, Reply | Route>) => {
         typeof route === "function"
           ? route(init, url)
           : (route ?? { status: 404 });
+      if (reply.text !== undefined) {
+        return new Response(reply.text, {
+          status: reply.status,
+          headers: reply.headers,
+        });
+      }
       return new Response(
         reply.body === undefined ? null : JSON.stringify(reply.body),
         {
