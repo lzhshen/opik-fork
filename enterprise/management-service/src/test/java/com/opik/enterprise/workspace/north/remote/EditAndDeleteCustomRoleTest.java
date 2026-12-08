@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -13,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.opik.enterprise.MySqlTestcontainer;
 import com.opik.enterprise.identity.north.local.IdentityAppService;
+import com.opik.enterprise.workspace.pl.CustomRoleDeleted;
 import com.opik.enterprise.workspace.pl.CustomRoleRevised;
 import jakarta.servlet.http.Cookie;
 import java.util.List;
@@ -134,6 +136,21 @@ class EditAndDeleteCustomRoleTest {
         callback(linYue, "/v1/private/datasets", "dataset_view").andExpect(status().isOk())
                 .andExpect(jsonPath("$.user").value("lin.yue"));
         assertThat(snapshot()).isEqualTo(before);
+    }
+
+    @Test
+    void ac3EvaluatorCannotBeDeletedWhileLinYueHoldsItAndNothingChanges() throws Exception {
+        Map<String, Object> before = snapshot();
+
+        mockMvc.perform(as(zhangWei, delete(ROLES + "/{roleId}", evaluatorId)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ROLE_IN_USE"))
+                .andExpect(jsonPath("$.memberCount").value(1));
+
+        assertThat(snapshot()).isEqualTo(before);
+        assertThat(events.stream(CustomRoleDeleted.class)).isEmpty();
+        mockMvc.perform(as(zhangWei, get(ROLES)))
+                .andExpect(jsonPath("$.roles[*].name").value(hasItem("评测员")));
     }
 
     private ResultActions revise(String session, String roleId, String body) throws Exception {

@@ -6,6 +6,7 @@ import com.opik.enterprise.workspace.domain.role.BuiltInRoleImmutableException;
 import com.opik.enterprise.workspace.domain.role.InvalidBaseRoleException;
 import com.opik.enterprise.workspace.domain.role.InvalidRoleNameException;
 import com.opik.enterprise.workspace.domain.role.PermissionNotAdjustableException;
+import com.opik.enterprise.workspace.domain.role.RoleInUseException;
 import com.opik.enterprise.workspace.domain.role.UnknownRoleException;
 import com.opik.enterprise.workspace.north.local.RoleAppService;
 import com.opik.enterprise.workspace.pl.NewCustomRole;
@@ -27,8 +28,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * The admin console's roles and permission matrix (US-ROLE-01) and creating custom roles (US-ROLE-02). Changing or
- * deleting a role is answered here so that a direct request against a built-in role is refused by the service, not
- * only hidden on the page; changing custom roles arrives with US-ROLE-03. Platform admins only.
+ * deleting a role (US-ROLE-03) is answered here too, so a direct request against a built-in role is refused by the
+ * service, not only hidden on the page. Platform admins only.
  */
 @RestController
 @PlatformAdminOnly
@@ -92,6 +93,12 @@ class RolesController {
         return refuse(HttpStatus.CONFLICT, "ROLE_NAME_TAKEN", "A role with this name already exists");
     }
 
+    @ExceptionHandler(RoleInUseException.class)
+    ResponseEntity<RoleInUseResponse> roleInUse(RoleInUseException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new RoleInUseResponse("ROLE_IN_USE",
+                "Members use this role. Reassign them first", e.membersUsing()));
+    }
+
     @ExceptionHandler(UnknownRoleException.class)
     ResponseEntity<ErrorResponse> roleNotFound() {
         return refuse(HttpStatus.NOT_FOUND, "ROLE_NOT_FOUND", "There is no role with this id");
@@ -103,5 +110,9 @@ class RolesController {
 
     /** {@code code} tells the page which message to show in the person's language. */
     record ErrorResponse(String code, String message) {
+    }
+
+    /** {@code memberCount} memberships still hold the role, for the page's "reassign them first" message. */
+    record RoleInUseResponse(String code, String message, long memberCount) {
     }
 }
