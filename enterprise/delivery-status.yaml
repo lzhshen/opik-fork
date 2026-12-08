@@ -278,5 +278,5 @@ stories:
     title: "数据操作审计"
     wave: 16
     priority: P3
-    status: pending
-    pr: ""
+    status: done
+    pr: "#44"
