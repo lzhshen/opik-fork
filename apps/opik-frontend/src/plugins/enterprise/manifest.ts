@@ -6,6 +6,7 @@ import LoginPage from "./login/LoginPage";
 import EnterpriseSidebar from "./navigation/EnterpriseSidebar";
 import AccessManagementPage from "./pages/AccessManagementPage";
 import AccountDisabledPage from "./pages/AccountDisabledPage";
+import AdminAuditPage from "./pages/AdminAuditPage";
 import AdminOverviewPage from "./pages/AdminOverviewPage";
 import AdminRolesPage from "./pages/AdminRolesPage";
 import AdminServiceAccountsPage from "./pages/AdminServiceAccountsPage";
@@ -34,6 +35,11 @@ export default definePlugin({
       path: "/account-disabled",
       getParentRoute: () => workspaceGuard,
       component: AccountDisabledPage,
+    }),
+    createRoute({
+      path: "/admin/audit",
+      getParentRoute: () => workspaceGuard,
+      component: AdminAuditPage,
     }),
     createRoute({
       path: "/admin/overview",

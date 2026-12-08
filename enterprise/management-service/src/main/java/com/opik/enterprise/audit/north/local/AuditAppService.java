@@ -2,10 +2,15 @@ package com.opik.enterprise.audit.north.local;
 
 import com.opik.enterprise.audit.pl.AuditAction;
 import com.opik.enterprise.audit.pl.AuditCategory;
+import com.opik.enterprise.audit.pl.AuditLog;
 import com.opik.enterprise.audit.pl.AuditRecordView;
 import com.opik.enterprise.audit.pl.AuditResult;
+import com.opik.enterprise.audit.pl.AuditSearch;
 import com.opik.enterprise.audit.south.AuditRecordMapper;
+import java.time.Clock;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,11 +22,15 @@ import org.springframework.transaction.annotation.Transactional;
 public class AuditAppService {
 
     private static final String RECORD_CODE_PREFIX = "AUD-";
+    /** rules.md §7's default; changing it is US-AUD-03's. */
+    private static final int RETENTION_DAYS = 180;
 
     private final AuditRecordMapper records;
+    private final Clock clock;
 
-    AuditAppService(AuditRecordMapper records) {
+    AuditAppService(AuditRecordMapper records, Clock clock) {
         this.records = records;
+        this.clock = clock;
     }
 
     /**
@@ -40,6 +49,39 @@ public class AuditAppService {
     @Transactional(readOnly = true)
     public List<AuditRecordView> listRecords() {
         return records.findAll().stream().map(AuditAppService::viewOf).toList();
+    }
+
+    /** The records the platform admin is looking for, newest first, with how long records are kept. */
+    @Transactional(readOnly = true)
+    public AuditLog search(AuditSearch search) {
+        return new AuditLog(records.search(criteriaOf(search)).stream().map(AuditAppService::viewOf).toList(),
+                RETENTION_DAYS);
+    }
+
+    private AuditRecordMapper.Criteria criteriaOf(AuditSearch search) {
+        String keyword = blankToNull(search.keyword());
+        return new AuditRecordMapper.Criteria(
+                search.category() == null ? null : search.category().name(),
+                blankToNull(search.workspaceName()),
+                search.result() == null ? null : search.result() == AuditResult.SUCCESS,
+                search.range() == null ? null
+                        : search.range().since(search.zone() == null ? clock : clock.withZone(search.zone())),
+                keyword == null ? null : "%" + escapeLike(keyword.strip()) + "%",
+                keyword == null ? List.of() : actionsNamed(keyword.strip()));
+    }
+
+    /** The actions whose Chinese or English name contains the keyword, ignoring case. */
+    private static List<String> actionsNamed(String keyword) {
+        String needle = keyword.toLowerCase(Locale.ROOT);
+        return Arrays.stream(AuditAction.values())
+                .filter(action -> action.zh().toLowerCase(Locale.ROOT).contains(needle)
+                        || action.en().toLowerCase(Locale.ROOT).contains(needle))
+                .map(AuditAction::name)
+                .toList();
+    }
+
+    private static String escapeLike(String keyword) {
+        return keyword.replace("!", "!!").replace("%", "!%").replace("_", "!_");
     }
 
     private static AuditRecordView viewOf(AuditRecordMapper.AuditRecordRow row) {

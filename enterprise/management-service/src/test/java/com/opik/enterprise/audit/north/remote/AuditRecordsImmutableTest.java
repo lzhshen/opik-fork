@@ -35,7 +35,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 /**
  * US-AUD-01 AC-7: nothing can change or delete an audit record. The management service maps no PUT, PATCH or DELETE
  * under any audit path (asked even of a platform admin, the records stay as they were), and neither the audit
- * service nor its table access offers a way to. US-AUD-02's page is not built yet, so there is no page to look at.
+ * service nor its table access offers a way to; US-AUD-02's log only reads.
  */
 @SpringBootTest(properties = {"enterprise.identity.initial-platform-admins=zhang.wei",
         "enterprise.identity.directory=stub"})
@@ -100,7 +100,7 @@ class AuditRecordsImmutableTest {
 
     @Test
     void ac7TheAuditTrailOnlyAppendsAndReads() {
-        assertThat(publicMethodsOf(AuditAppService.class)).containsExactlyInAnyOrder("append", "listRecords");
+        assertThat(publicMethodsOf(AuditAppService.class)).containsExactlyInAnyOrder("append", "listRecords", "search");
         assertThat(Arrays.stream(AuditRecordMapper.class.getDeclaredMethods()))
                 .noneMatch(method -> method.isAnnotationPresent(Update.class)
                         || method.isAnnotationPresent(Delete.class));

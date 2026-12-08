@@ -5,7 +5,9 @@ public enum AuditCategory {
     AUTH("登录认证", "Sign-in"),
     MEMBER("成员与角色", "Members & roles"),
     SERVICE_ACCOUNT("服务账号与 Key", "Service accounts & keys"),
-    WORKSPACE("工作区", "Workspaces");
+    WORKSPACE("工作区", "Workspaces"),
+    SETTINGS("平台设置", "Platform settings"),
+    DATA("数据操作", "Data operations");
 
     private final String zh;
     private final String en;

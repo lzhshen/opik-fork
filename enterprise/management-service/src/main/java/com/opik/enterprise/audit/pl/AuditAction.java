@@ -1,8 +1,9 @@
 package com.opik.enterprise.audit.pl;
 
 /**
- * Every event rules.md §7 records except platform settings (US-AUD-03) and data operations (US-AUD-05), each under
- * its category, with its Chinese and English name (as in the prototype's {@code audit()} calls).
+ * Every event rules.md §7 records except data operations (US-AUD-05), each under its category, with its Chinese and
+ * English name (as in the prototype's {@code audit()} calls). Platform settings changes are listed so the log can show
+ * and filter them; recording them is US-AUD-03's.
  */
 public enum AuditAction {
     SIGNED_IN(AuditCategory.AUTH, "登录成功", "Signed in"),
@@ -33,7 +34,9 @@ public enum AuditAction {
 
     WORKSPACE_CREATED(AuditCategory.WORKSPACE, "创建工作区", "Created workspace"),
     WORKSPACE_ARCHIVED(AuditCategory.WORKSPACE, "归档工作区", "Archived workspace"),
-    WORKSPACE_RESTORED(AuditCategory.WORKSPACE, "恢复工作区", "Restored workspace");
+    WORKSPACE_RESTORED(AuditCategory.WORKSPACE, "恢复工作区", "Restored workspace"),
+
+    PLATFORM_SETTINGS_CHANGED(AuditCategory.SETTINGS, "修改平台设置", "Changed platform settings");
 
     private final AuditCategory category;
     private final String zh;
