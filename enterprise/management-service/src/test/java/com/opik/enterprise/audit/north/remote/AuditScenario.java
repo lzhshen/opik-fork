@@ -1,26 +1,30 @@
 package com.opik.enterprise.audit.north.remote;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opik.enterprise.audit.north.local.AuditAppService;
 import com.opik.enterprise.audit.pl.AuditRecordView;
 import com.opik.enterprise.identity.north.local.IdentityAppService;
 import com.opik.enterprise.workspace.north.remote.AccessFixtures;
 import jakarta.servlet.http.Cookie;
+import java.net.URI;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 /**
- * fixtures.md in the real MySQL, people signed in, and the management endpoints called the way the admin console
- * and access management call them; the audit trail is read back through {@link AuditAppService}.
+ * fixtures.md in the real MySQL, people signed in, and the management endpoints called the way the login page, the
+ * admin console and access management call them; the audit trail is read back through {@link AuditAppService}.
  */
 final class AuditScenario {
 
@@ -61,33 +65,89 @@ final class AuditScenario {
         jdbc.update("DELETE FROM audit_record");
     }
 
+    /** Every record, newest first. */
     List<AuditRecordView> records() {
         return audit.listRecords();
+    }
+
+    /** "Sign in with company account" in the browser, through the stub identity source; the callback's response. */
+    MvcResult signInThroughIdentitySource(String account) throws Exception {
+        MockHttpServletResponse start = mockMvc.perform(get("/enterprise-api/auth/sign-in").param("account", account))
+                .andReturn().getResponse();
+        URI callback = URI.create(start.getRedirectedUrl());
+        return mockMvc.perform(get(callback.getRawPath() + "?" + Optional.ofNullable(callback.getRawQuery()).orElse(""))
+                .cookie(start.getCookies())).andReturn();
+    }
+
+    MvcResult signOut(String session) throws Exception {
+        return call(session, post("/enterprise-api/auth/sign-out"));
     }
 
     MvcResult call(String session, MockHttpServletRequestBuilder request) throws Exception {
         return mockMvc.perform(request.cookie(new Cookie("sessionToken", session))).andReturn();
     }
 
-    MvcResult send(String session, MockHttpServletRequestBuilder request, String body) throws Exception {
-        return call(session, request.contentType(MediaType.APPLICATION_JSON).content(body));
-    }
-
-    MvcResult changeMemberRole(String session, String workspace, String account, String roleId) throws Exception {
-        return send(session, put("/enterprise-api/workspaces/{w}/members/{a}/role", workspace, account),
-                "{\"roleId\":\"" + roleId + "\"}");
+    MvcResult send(String session, MockHttpServletRequestBuilder request, Object body) throws Exception {
+        return call(session, request.contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body)));
     }
 
     MvcResult addMembers(String session, String workspace, String roleId, String... accounts) throws Exception {
         return send(session, post("/enterprise-api/workspaces/{w}/members", workspace),
-                json.writeValueAsString(new java.util.LinkedHashMap<>(java.util.Map.of("accounts", List.of(accounts),
-                        "roleId", roleId))));
+                Map.of("accounts", List.of(accounts), "roleId", roleId));
     }
 
+    MvcResult changeMemberRole(String session, String workspace, String account, String roleId) throws Exception {
+        return send(session, put("/enterprise-api/workspaces/{w}/members/{a}/role", workspace, account),
+                Map.of("roleId", roleId));
+    }
+
+    MvcResult removeMember(String session, String workspace, String account) throws Exception {
+        return call(session, delete("/enterprise-api/workspaces/{w}/members/{a}", workspace, account));
+    }
+
+    MvcResult assignManager(String session, String workspace, String account) throws Exception {
+        return send(session, post("/enterprise-api/workspaces/{w}/managers", workspace), Map.of("account", account));
+    }
+
+    MvcResult revokeManager(String session, String workspace, String account) throws Exception {
+        return call(session, delete("/enterprise-api/workspaces/{w}/managers/{a}", workspace, account));
+    }
+
+    MvcResult createCustomRole(String session, String name, String baseRole) throws Exception {
+        return send(session, post("/enterprise-api/roles"), customRole(name, baseRole));
+    }
+
+    MvcResult reviseCustomRole(String session, String roleId, String name, String baseRole) throws Exception {
+        return send(session, put("/enterprise-api/roles/{id}", roleId), customRole(name, baseRole));
+    }
+
+    MvcResult deleteCustomRole(String session, String roleId) throws Exception {
+        return call(session, delete("/enterprise-api/roles/{id}", roleId));
+    }
+
+    private static Map<String, Object> customRole(String name, String baseRole) {
+        return Map.of("name", name, "description", "", "baseRole", baseRole, "added", List.of(), "removed",
+                List.of());
+    }
+
+    MvcResult changePlatformRole(String session, String account, String platformRole) throws Exception {
+        return send(session, put("/enterprise-api/users/{a}/platform-role", account),
+                Map.of("platformRole", platformRole));
+    }
+
+    MvcResult deactivate(String session, String account) throws Exception {
+        return call(session, post("/enterprise-api/users/{a}/deactivate", account));
+    }
+
+    MvcResult reactivate(String session, String account) throws Exception {
+        return call(session, post("/enterprise-api/users/{a}/reactivate", account));
+    }
+
+    /** A workspace manager's application, or a platform admin's creation; {@code name} may be blank. */
     MvcResult applyServiceAccount(String session, String workspace, String name, String role, String purpose)
             throws Exception {
         return send(session, post("/enterprise-api/workspaces/{w}/service-accounts", workspace),
-                json.writeValueAsString(java.util.Map.of("name", name, "role", role, "purpose", purpose)));
+                Map.of("name", name, "role", role, "purpose", purpose));
     }
 
     /** Applies (or, for a platform admin, creates) and answers the new service account's id. */
@@ -96,26 +156,50 @@ final class AuditScenario {
         return field(applyServiceAccount(session, workspace, name, role, purpose), "id");
     }
 
+    MvcResult approve(String session, String serviceAccountId, String comment) throws Exception {
+        return send(session, post("/enterprise-api/service-accounts/{id}/approve", serviceAccountId),
+                Map.of("comment", comment));
+    }
+
     MvcResult reject(String session, String serviceAccountId, String comment) throws Exception {
         return send(session, post("/enterprise-api/service-accounts/{id}/reject", serviceAccountId),
-                json.writeValueAsString(java.util.Map.of("comment", comment)));
+                Map.of("comment", comment));
+    }
+
+    MvcResult withdraw(String session, String workspace, String serviceAccountId) throws Exception {
+        return call(session, delete("/enterprise-api/workspaces/{w}/service-accounts/{id}", workspace,
+                serviceAccountId));
+    }
+
+    MvcResult deleteServiceAccount(String session, String workspace, String serviceAccountId) throws Exception {
+        return call(session, post("/enterprise-api/workspaces/{w}/service-accounts/{id}/delete", workspace,
+                serviceAccountId));
+    }
+
+    MvcResult issueKey(String session, String workspace, String serviceAccountId) throws Exception {
+        return call(session, post("/enterprise-api/workspaces/{w}/service-accounts/{id}/keys", workspace,
+                serviceAccountId));
+    }
+
+    MvcResult revokeKey(String session, String workspace, String serviceAccountId, String keyId) throws Exception {
+        return call(session, delete("/enterprise-api/workspaces/{w}/service-accounts/{id}/keys/{k}", workspace,
+                serviceAccountId, keyId));
+    }
+
+    MvcResult createWorkspace(String session, String name, String firstManagerAccount) throws Exception {
+        return send(session, post("/enterprise-api/workspaces"),
+                Map.of("name", name, "firstManagerAccount", firstManagerAccount));
     }
 
     MvcResult archive(String session, String workspace) throws Exception {
         return call(session, post("/enterprise-api/workspaces/{w}/archive", workspace));
     }
 
-    MvcResult createCustomRole(String session, String name, String baseRole) throws Exception {
-        return send(session, post("/enterprise-api/roles"), json.writeValueAsString(java.util.Map.of("name", name,
-                "description", "", "baseRole", baseRole, "added", List.of(), "removed", List.of())));
+    MvcResult restore(String session, String workspace) throws Exception {
+        return call(session, post("/enterprise-api/workspaces/{w}/restore", workspace));
     }
 
     String field(MvcResult result, String name) throws Exception {
-        JsonNode node = json.readTree(result.getResponse().getContentAsString());
-        return node.path(name).asText();
-    }
-
-    static MockHttpServletRequestBuilder deleteRequest(String path, Object... variables) {
-        return delete(path, variables);
+        return json.readTree(result.getResponse().getContentAsString()).path(name).asText();
     }
 }
