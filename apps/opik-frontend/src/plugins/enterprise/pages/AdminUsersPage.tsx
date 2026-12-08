@@ -33,7 +33,7 @@ export const USERS_QUERY_KEY = ["enterprise", "admin-users"];
 const NOT_AVAILABLE = "—";
 
 /** `YYYY-MM-DD HH:mm:ss` in the browser's time zone. */
-const formatDateTime = (iso: string) => {
+export const formatDateTime = (iso: string) => {
   const date = new Date(iso);
   const pad = (n: number) => String(n).padStart(2, "0");
   return (

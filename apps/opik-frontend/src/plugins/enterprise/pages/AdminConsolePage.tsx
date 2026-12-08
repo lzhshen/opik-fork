@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 
 import { useMessages } from "../i18n";
 import {
+  ADMIN_AUDIT_PATH,
   ADMIN_OVERVIEW_PATH,
   ADMIN_ROLES_PATH,
   ADMIN_SERVICE_ACCOUNTS_PATH,
@@ -26,6 +27,7 @@ const AdminConsolePage: React.FC<{ children: React.ReactNode }> = ({
     { path: ADMIN_USERS_PATH, label: adminConsole.users },
     { path: ADMIN_ROLES_PATH, label: adminConsole.roles },
     { path: ADMIN_SERVICE_ACCOUNTS_PATH, label: adminConsole.serviceAccounts },
+    { path: ADMIN_AUDIT_PATH, label: adminConsole.audit },
     { path: ADMIN_SETTINGS_PATH, label: adminConsole.settings },
   ];
 

@@ -1009,3 +1009,62 @@ export const fetchOneWorkspaceUsage = async (
   );
   return response.ok ? ((await response.json()) as OneWorkspaceUsage) : null;
 };
+
+export type AuditCategory =
+  | "AUTH"
+  | "MEMBER"
+  | "SERVICE_ACCOUNT"
+  | "WORKSPACE"
+  | "SETTINGS"
+  | "DATA";
+
+export type AuditResult = "SUCCESS" | "FAILURE";
+
+export type AuditTimeRange = "today" | "7d" | "30d";
+
+/** One audit record (rules.md §7); target, workspace, details and source IP are null when there is none. */
+export type AuditRecord = {
+  recordCode: string;
+  occurredAt: string;
+  actor: string;
+  /** The actor's company account; null for a service account or a key nobody holds. */
+  actorAccount: string | null;
+  category: AuditCategory;
+  /** The action with its Chinese and English name. */
+  action: { code: string; zh: string; en: string };
+  target: string | null;
+  workspaceName: string | null;
+  detail: string | null;
+  sourceIp: string | null;
+  result: AuditResult;
+};
+
+/** What the audit log is narrowed to; an empty value means any. */
+export type AuditSearch = {
+  category: AuditCategory | "";
+  workspace: string;
+  result: AuditResult | "";
+  keyword: string;
+  range: AuditTimeRange;
+};
+
+export type AuditLog = { records: AuditRecord[]; retentionDays: number };
+
+/**
+ * The whole platform's audit records for the search, newest first, with how long records are kept (US-AUD-02,
+ * platform admins only); the range's days are counted in the browser's time zone. Null when they cannot be had.
+ */
+export const fetchAuditRecords = async (
+  search: AuditSearch,
+): Promise<AuditLog | null> => {
+  const query = new URLSearchParams({
+    range: search.range,
+    zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  });
+  if (search.category) query.set("category", search.category);
+  if (search.workspace) query.set("workspace", search.workspace);
+  if (search.result) query.set("result", search.result);
+  if (search.keyword.trim()) query.set("q", search.keyword.trim());
+  const response = await send(`/enterprise-api/audit-records?${query}`);
+  return response.ok ? ((await response.json()) as AuditLog) : null;
+};

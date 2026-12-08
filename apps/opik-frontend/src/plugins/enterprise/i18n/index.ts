@@ -5,6 +5,7 @@ import enAccountDisabled from "./en/accountDisabled";
 import enApiKeys from "./en/apiKeys";
 import enCustomRoles from "./en/customRoles";
 import enAddMembers from "./en/addMembers";
+import enAdminAudit from "./en/adminAudit";
 import enAdminConsole from "./en/adminConsole";
 import enAdminOverview from "./en/adminOverview";
 import enAdminRoles from "./en/adminRoles";
@@ -32,6 +33,7 @@ import zhAccountDisabled from "./zh/accountDisabled";
 import zhApiKeys from "./zh/apiKeys";
 import zhCustomRoles from "./zh/customRoles";
 import zhAddMembers from "./zh/addMembers";
+import zhAdminAudit from "./zh/adminAudit";
 import zhAdminConsole from "./zh/adminConsole";
 import zhAdminOverview from "./zh/adminOverview";
 import zhAdminRoles from "./zh/adminRoles";
@@ -61,6 +63,7 @@ const messages = {
     accountDisabled: zhAccountDisabled,
     addMembers: zhAddMembers,
     apiKeys: zhApiKeys,
+    adminAudit: zhAdminAudit,
     adminConsole: zhAdminConsole,
     adminOverview: zhAdminOverview,
     adminRoles: zhAdminRoles,
@@ -90,6 +93,7 @@ const messages = {
     accountDisabled: enAccountDisabled,
     addMembers: enAddMembers,
     apiKeys: enApiKeys,
+    adminAudit: enAdminAudit,
     adminConsole: enAdminConsole,
     adminOverview: enAdminOverview,
     adminRoles: enAdminRoles,
