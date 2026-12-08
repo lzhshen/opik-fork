@@ -2,12 +2,26 @@ package com.opik.enterprise.audit.north.remote;
 
 import static com.opik.enterprise.workspace.north.remote.AccessFixtures.RD;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.everyItem;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.opik.enterprise.MySqlTestcontainer;
 import com.opik.enterprise.audit.north.local.AuditAppService;
 import com.opik.enterprise.audit.pl.AuditCategory;
 import com.opik.enterprise.audit.pl.AuditResult;
 import com.opik.enterprise.identity.north.local.IdentityAppService;
+import jakarta.servlet.http.Cookie;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,6 +30,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 /**
  * US-AUD-05 (Seam 1) through Opik's callbacks {@code POST /opik/auth-session} and {@code POST /opik/auth}: a request
@@ -30,6 +46,7 @@ class DataOperationAuditTest {
 
     private static final String OPIK_BACKEND = "172.18.0.7";
     private static final String DELETE_TRACES = "/v1/private/traces/delete";
+    private static final String RECORDS = "/enterprise-api/audit-records";
 
     @Autowired
     MockMvc mockMvc;
@@ -44,6 +61,7 @@ class DataOperationAuditTest {
     AuditAppService audit;
 
     AuditScenario scenario;
+    String zhangWei;
     String wangLei;
     String liNa;
     String liuYang;
@@ -53,7 +71,7 @@ class DataOperationAuditTest {
     void seed() throws Exception {
         scenario = new AuditScenario(mockMvc, jdbc, identity, audit);
         scenario.reset();
-        String zhangWei = scenario.signIn("zhang.wei", "张伟", "AI 平台部");
+        zhangWei = scenario.signIn("zhang.wei", "张伟", "AI 平台部");
         wangLei = scenario.signIn("wang.lei", "王磊", "研发 · Agent 组");
         liNa = scenario.signIn("li.na", "李娜", "研发 · Agent 组");
         liuYang = scenario.signIn("liu.yang", "刘洋", "研发 · Agent 组");
@@ -198,5 +216,60 @@ class DataOperationAuditTest {
         assertThat(wangLeiStatus).isEqualTo(200);
         assertThat(liuYangStatus).isEqualTo(403);
         assertThat(keyStatus).isEqualTo(200);
+    }
+
+    @Test
+    void ac6ZhangWeiSettingTheCategoryToDataOperationsSeesOnlyDataOperations() throws Exception {
+        scenario.appendSamples();
+        scenario.opikSessionCallback(wangLei, RD, DELETE_TRACES, OPIK_BACKEND, "trace_delete");
+        scenario.opikSessionCallback(liNa, RD, "/v1/private/projects/0193a1c2", OPIK_BACKEND, "project_delete");
+        scenario.awaitRecords(9);
+
+        records(zhangWei, get(RECORDS).param("category", "DATA"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.records", hasSize(2)))
+                .andExpect(jsonPath("$.records[*].category", everyItem(is("DATA"))))
+                .andExpect(jsonPath("$.records[*].action.zh", containsInAnyOrder(
+                        "删除 trace", "删除项目")))
+                .andExpect(jsonPath("$.records[*].action.en", containsInAnyOrder(
+                        "Deleted traces", "Deleted project")))
+                .andExpect(jsonPath("$.records[*].detail", hasItem(
+                        "路径：" + DELETE_TRACES)));
+    }
+
+    @Test
+    void ac6LiNaAskingForDataOperationsDirectlyIsRefusedWith403AndNothingChanges() throws Exception {
+        scenario.opikSessionCallback(wangLei, RD, DELETE_TRACES, OPIK_BACKEND, "trace_delete");
+        scenario.awaitRecords(1);
+        List<Map<String, Object>> before = auditTable();
+
+        records(liNa, get(RECORDS).param("category", "DATA"))
+                .andExpect(status().isForbidden())
+                .andExpect(content().string(not(containsString("AUD-"))))
+                .andExpect(content().string(not(containsString(DELETE_TRACES))));
+
+        assertThat(auditTable()).isEqualTo(before);
+    }
+
+    @Test
+    void ac6WithoutALiveSessionDataOperationsAnswer401AndNothingChanges() throws Exception {
+        scenario.opikSessionCallback(wangLei, RD, DELETE_TRACES, OPIK_BACKEND, "trace_delete");
+        scenario.awaitRecords(1);
+        List<Map<String, Object>> before = auditTable();
+
+        mockMvc.perform(get(RECORDS).param("category", "DATA")).andExpect(status().isUnauthorized())
+                .andExpect(content().string(not(containsString("AUD-"))));
+        records("not-a-session", get(RECORDS).param("category", "DATA"))
+                .andExpect(status().isUnauthorized());
+
+        assertThat(auditTable()).isEqualTo(before);
+    }
+
+    private ResultActions records(String session, MockHttpServletRequestBuilder request) throws Exception {
+        return mockMvc.perform(request.cookie(new Cookie("sessionToken", session)));
+    }
+
+    private List<Map<String, Object>> auditTable() {
+        return jdbc.queryForList("SELECT * FROM audit_record ORDER BY seq");
     }
 }
