@@ -9,5 +9,5 @@ import java.time.Instant;
  */
 public record ServiceAccountApproved(String serviceAccountId, String serviceAccountName, String workspaceId,
         String workspaceName, String roleName, String requestedBy, String comment, String operatorAccount,
-        Instant occurredAt) {
+        String operatorName, Instant occurredAt) {
 }

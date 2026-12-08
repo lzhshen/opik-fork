@@ -7,5 +7,5 @@ import java.time.Instant;
  * of them is good for the next call. What it wrote into Opik stays.
  */
 public record ServiceAccountDeleted(String serviceAccountId, String serviceAccountName, String workspaceId,
-        String workspaceName, String operatorAccount, Instant occurredAt) {
+        String workspaceName, String operatorAccount, String operatorName, Instant occurredAt) {
 }

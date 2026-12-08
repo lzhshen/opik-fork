@@ -1,0 +1,121 @@
+package com.opik.enterprise.audit.north.remote;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.opik.enterprise.audit.north.local.AuditAppService;
+import com.opik.enterprise.audit.pl.AuditRecordView;
+import com.opik.enterprise.identity.north.local.IdentityAppService;
+import com.opik.enterprise.workspace.north.remote.AccessFixtures;
+import jakarta.servlet.http.Cookie;
+import java.util.List;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+/**
+ * fixtures.md in the real MySQL, people signed in, and the management endpoints called the way the admin console
+ * and access management call them; the audit trail is read back through {@link AuditAppService}.
+ */
+final class AuditScenario {
+
+    static final String RAG_SEARCH_PURPOSE = "搜索服务运行时从提示词库读取提示词";
+
+    private final MockMvc mockMvc;
+    private final JdbcTemplate jdbc;
+    private final AuditAppService audit;
+    private final ObjectMapper json = new ObjectMapper();
+    final AccessFixtures fixtures;
+
+    AuditScenario(MockMvc mockMvc, JdbcTemplate jdbc, IdentityAppService identity, AuditAppService audit) {
+        this.mockMvc = mockMvc;
+        this.jdbc = jdbc;
+        this.audit = audit;
+        this.fixtures = new AccessFixtures(jdbc, identity);
+    }
+
+    /** Empties every table a scenario writes, then seeds fixtures.md's workspaces and memberships. */
+    void reset() {
+        jdbc.update("DELETE FROM audit_record");
+        jdbc.update("DELETE FROM service_account_api_key");
+        jdbc.update("DELETE FROM service_account");
+        jdbc.update("DELETE FROM workspace_member");
+        jdbc.update("DELETE FROM workspace");
+        jdbc.update("DELETE FROM workspace_role WHERE kind = 'CUSTOM'");
+        jdbc.update("DELETE FROM identity_session");
+        jdbc.update("DELETE FROM identity_user");
+        fixtures.seedWorkspaces();
+    }
+
+    String signIn(String account, String name, String department) {
+        return fixtures.signIn(account, name, department);
+    }
+
+    /** Forgets every record so far, so a scenario sees only what its When step leaves. */
+    void forgetRecords() {
+        jdbc.update("DELETE FROM audit_record");
+    }
+
+    List<AuditRecordView> records() {
+        return audit.listRecords();
+    }
+
+    MvcResult call(String session, MockHttpServletRequestBuilder request) throws Exception {
+        return mockMvc.perform(request.cookie(new Cookie("sessionToken", session))).andReturn();
+    }
+
+    MvcResult send(String session, MockHttpServletRequestBuilder request, String body) throws Exception {
+        return call(session, request.contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    MvcResult changeMemberRole(String session, String workspace, String account, String roleId) throws Exception {
+        return send(session, put("/enterprise-api/workspaces/{w}/members/{a}/role", workspace, account),
+                "{\"roleId\":\"" + roleId + "\"}");
+    }
+
+    MvcResult addMembers(String session, String workspace, String roleId, String... accounts) throws Exception {
+        return send(session, post("/enterprise-api/workspaces/{w}/members", workspace),
+                json.writeValueAsString(new java.util.LinkedHashMap<>(java.util.Map.of("accounts", List.of(accounts),
+                        "roleId", roleId))));
+    }
+
+    MvcResult applyServiceAccount(String session, String workspace, String name, String role, String purpose)
+            throws Exception {
+        return send(session, post("/enterprise-api/workspaces/{w}/service-accounts", workspace),
+                json.writeValueAsString(java.util.Map.of("name", name, "role", role, "purpose", purpose)));
+    }
+
+    /** Applies (or, for a platform admin, creates) and answers the new service account's id. */
+    String serviceAccount(String session, String workspace, String name, String role, String purpose)
+            throws Exception {
+        return field(applyServiceAccount(session, workspace, name, role, purpose), "id");
+    }
+
+    MvcResult reject(String session, String serviceAccountId, String comment) throws Exception {
+        return send(session, post("/enterprise-api/service-accounts/{id}/reject", serviceAccountId),
+                json.writeValueAsString(java.util.Map.of("comment", comment)));
+    }
+
+    MvcResult archive(String session, String workspace) throws Exception {
+        return call(session, post("/enterprise-api/workspaces/{w}/archive", workspace));
+    }
+
+    MvcResult createCustomRole(String session, String name, String baseRole) throws Exception {
+        return send(session, post("/enterprise-api/roles"), json.writeValueAsString(java.util.Map.of("name", name,
+                "description", "", "baseRole", baseRole, "added", List.of(), "removed", List.of())));
+    }
+
+    String field(MvcResult result, String name) throws Exception {
+        JsonNode node = json.readTree(result.getResponse().getContentAsString());
+        return node.path(name).asText();
+    }
+
+    static MockHttpServletRequestBuilder deleteRequest(String path, Object... variables) {
+        return delete(path, variables);
+    }
+}

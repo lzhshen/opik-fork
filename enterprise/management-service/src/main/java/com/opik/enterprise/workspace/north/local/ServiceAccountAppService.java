@@ -52,15 +52,18 @@ public class ServiceAccountAppService {
     private final WorkspaceListings listings;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final DisplayNames names;
 
     ServiceAccountAppService(WorkspaceGate gate, ServiceAccountRepository serviceAccounts,
-            WorkspaceRepository workspaces, WorkspaceListings listings, ApplicationEventPublisher events, Clock clock) {
+            WorkspaceRepository workspaces, WorkspaceListings listings, ApplicationEventPublisher events, Clock clock,
+            DisplayNames names) {
         this.gate = gate;
         this.serviceAccounts = serviceAccounts;
         this.workspaces = workspaces;
         this.listings = listings;
         this.events = events;
         this.clock = clock;
+        this.names = names;
     }
 
     /** {@code listServiceAccounts}: the workspace's service accounts, oldest first. */
@@ -95,17 +98,19 @@ public class ServiceAccountAppService {
                 store(applied);
                 events.publishEvent(new ServiceAccountRequested(applied.id(), applied.name(), workspace.id(),
                         workspace.name().value(), applied.role().roleName(), applied.purpose(), subject.account(),
-                        now));
+                        names.ofPerson(subject.account()), now));
                 return new NewServiceAccount(itemOf(applied, workspace), null);
             }
             IssuedKey created = ServiceAccount.createActive(id, workspace.id(), workspace.isUsable(), name, asked,
                     purpose, subject.account(), now, UUID.randomUUID().toString());
             ServiceAccount account = created.serviceAccount();
             store(account);
+            String operatorName = names.ofPerson(subject.account());
             events.publishEvent(new ServiceAccountCreated(account.id(), account.name(), workspace.id(),
-                    workspace.name().value(), account.role().roleName(), account.purpose(), subject.account(), now));
+                    workspace.name().value(), account.role().roleName(), account.purpose(), subject.account(),
+                    operatorName, now));
             events.publishEvent(new ApiKeyIssued(created.key().id(), created.key().prefix(), account.id(),
-                    account.name(), workspace.id(), workspace.name().value(), subject.account(), now));
+                    account.name(), workspace.id(), workspace.name().value(), subject.account(), operatorName, now));
             return new NewServiceAccount(itemOf(account, workspace), new IssuedApiKey(created.key().id(),
                     created.key().prefix(), created.secret(), created.key().createdAt()));
         });
@@ -139,7 +144,8 @@ public class ServiceAccountAppService {
             application.withdraw();
             serviceAccounts.remove(application);
             events.publishEvent(new ServiceAccountWithdrawn(application.id(), application.name(), workspace.id(),
-                    workspace.name().value(), subject.account(), clock.instant()));
+                    workspace.name().value(), subject.account(), names.ofPerson(subject.account()),
+                    clock.instant()));
             return null;
         });
     }
@@ -182,7 +188,7 @@ public class ServiceAccountAppService {
         serviceAccount.delete();
         serviceAccounts.remove(serviceAccount);
         events.publishEvent(new ServiceAccountDeleted(serviceAccount.id(), serviceAccount.name(), workspace.id(),
-                workspace.name().value(), operatorAccount, clock.instant()));
+                workspace.name().value(), operatorAccount, names.ofPerson(operatorAccount), clock.instant()));
     }
 
     /** {@code listApiKeys}: the service account's keys, oldest first, by prefix only. */
@@ -214,7 +220,7 @@ public class ServiceAccountAppService {
             serviceAccounts.addKey(issued.serviceAccount(), issued.key());
             events.publishEvent(new ApiKeyIssued(issued.key().id(), issued.key().prefix(), serviceAccount.id(),
                     serviceAccount.name(), workspace.id(), workspace.name().value(), subject.account(),
-                    issued.key().createdAt()));
+                    names.ofPerson(subject.account()), issued.key().createdAt()));
             return new IssuedApiKey(issued.key().id(), issued.key().prefix(), issued.secret(),
                     issued.key().createdAt());
         });
@@ -238,7 +244,7 @@ public class ServiceAccountAppService {
             serviceAccounts.removeKey(revoked.serviceAccount(), revoked.key());
             events.publishEvent(new ApiKeyRevoked(revoked.key().id(), revoked.key().prefix(), serviceAccount.id(),
                     serviceAccount.name(), workspace.id(), workspace.name().value(), subject.account(),
-                    clock.instant()));
+                    names.ofPerson(subject.account()), clock.instant()));
             return null;
         });
     }
@@ -261,7 +267,7 @@ public class ServiceAccountAppService {
         serviceAccounts.saveStatus(approved);
         events.publishEvent(new ServiceAccountApproved(approved.id(), approved.name(), workspace.id(),
                 workspace.name().value(), approved.role().roleName(), approved.requestedBy(), comment,
-                operatorAccount, clock.instant()));
+                operatorAccount, names.ofPerson(operatorAccount), clock.instant()));
         return itemsOf(List.of(approved), Map.of(workspace.id(), workspace)).get(0);
     }
 
@@ -283,7 +289,7 @@ public class ServiceAccountAppService {
         serviceAccounts.remove(application);
         events.publishEvent(new ServiceAccountRejected(application.id(), application.name(), workspace.id(),
                 workspace.name().value(), application.role().roleName(), application.requestedBy(), comment,
-                operatorAccount, clock.instant()));
+                operatorAccount, names.ofPerson(operatorAccount), clock.instant()));
     }
 
     private Workspace workspaceOf(ServiceAccount serviceAccount) {
