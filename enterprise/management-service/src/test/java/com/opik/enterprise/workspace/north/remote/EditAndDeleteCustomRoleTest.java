@@ -23,6 +23,8 @@ import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -180,6 +182,33 @@ class EditAndDeleteCustomRoleTest {
             assertThat(event.operatorAccount()).isEqualTo("zhang.wei");
             assertThat(event.occurredAt()).isNotNull();
         });
+    }
+
+    @ParameterizedTest(name = "AC-5: renaming 评测员 to \"{0}\" is refused and the name stays")
+    @ValueSource(strings = {"只读", "Read", "read", "复核员"})
+    void ac5RenamingEvaluatorToATakenNameIsRefusedAndNothingChanges(String taken) throws Exception {
+        mockMvc.perform(as(zhangWei, post(ROLES)).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"复核员\",\"baseRole\":\"read\"}"))
+                .andExpect(status().isCreated());
+        events.clear();
+        Map<String, Object> before = snapshot();
+
+        revise(zhangWei, evaluatorId, EVALUATOR_WITHOUT_PROMPTS.replace("\"评测员\"", "\"" + taken + "\""))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ROLE_NAME_TAKEN"));
+
+        assertThat(snapshot()).isEqualTo(before);
+        assertThat(jdbc.queryForObject("SELECT name FROM workspace_role WHERE id = ?", String.class, evaluatorId))
+                .isEqualTo("评测员");
+        assertThat(events.stream(CustomRoleRevised.class)).isEmpty();
+    }
+
+    @Test
+    void ac5KeepingItsOwnNameWhileChangingTheDescriptionIsAllowed() throws Exception {
+        revise(zhangWei, evaluatorId, EVALUATOR.replace("可查看数据集、实验和提示词。", "可查看数据集与实验。"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("评测员"))
+                .andExpect(jsonPath("$.description").value("在标注的基础上，可查看数据集与实验。"));
     }
 
     private ResultActions revise(String session, String roleId, String body) throws Exception {
