@@ -260,6 +260,41 @@ class AccessDecisionTest {
                 .as("li.na is Manage again").isEqualTo(Decision.Outcome.ALLOWED);
     }
 
+    @ParameterizedTest(name = "US-AUD-04 AC-5/AC-6: {0} reading the activity log of a {1} {2} -> {3}")
+    @CsvSource({
+            "nobody,      ACTIVE,   rd-agent-platform, UNAUTHENTICATED",
+            "li.na,       ACTIVE,   rd-agent-platform, ALLOWED",
+            "wang.lei,    ACTIVE,   rd-agent-platform, FORBIDDEN",
+            "li.na,       ACTIVE,   cs-chatbot,        FORBIDDEN",
+            "zhao.min,    ACTIVE,   risk-llm-eval,     FORBIDDEN",
+            "zhang.wei,   ACTIVE,   risk-llm-eval,     ALLOWED",
+            "li.na,       ARCHIVED, rd-agent-platform, FORBIDDEN",
+            "zhang.wei,   ARCHIVED, rd-agent-platform, ALLOWED",
+            "support-key, ACTIVE,   rd-agent-platform, FORBIDDEN"
+    })
+    void usAud04OnlyTheWorkspacesManagersAndPlatformAdminsReadItsActivityLogAndAdminsStillDoOnceArchived(
+            String who, WorkspaceStatus status, String workspaceName, Decision.Outcome expected) {
+        Subject subject = switch (who) {
+            case "nobody" -> Subject.unauthenticated();
+            case "zhang.wei" -> Subject.platformAdmin(who);
+            case "support-key" -> Subject.serviceAccount(SUPPORT_AGENT_PROD);
+            default -> Subject.employee(who);
+        };
+        Workspace target = WORKSPACES.get(workspaceName);
+        Workspace workspace = status == WorkspaceStatus.ARCHIVED
+                ? target.archive(2, Instant.parse("2026-12-02T10:00:00Z"))
+                : target;
+
+        assertThat(accessDecision.decide(subject, Requirement.workspaceManager(), Optional.of(workspace)).outcome())
+                .isEqualTo(expected);
+    }
+
+    @Test
+    void usAud04TheActivityLogOfAWorkspaceThatDoesNotExistIsRefusedEvenToAPlatformAdmin() {
+        assertThat(accessDecision.decide(Subject.platformAdmin("zhang.wei"), Requirement.workspaceManager(),
+                Optional.empty()).outcome()).isEqualTo(Decision.Outcome.FORBIDDEN);
+    }
+
     @Test
     void serviceAccountActsUnderItsOwnName() {
         assertThat(Subject.serviceAccount(CI_REGRESSION_EVAL).account()).isEqualTo("ci-regression-eval");

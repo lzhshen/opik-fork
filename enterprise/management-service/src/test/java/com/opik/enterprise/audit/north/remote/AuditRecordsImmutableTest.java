@@ -105,7 +105,7 @@ class AuditRecordsImmutableTest {
     @Test
     void ac7TheAuditTrailOnlyAppendsAndReadsAndClearsByAgeAlone() {
         assertThat(publicMethodsOf(AuditAppService.class)).containsExactlyInAnyOrder("append", "listRecords", "search",
-                "getRetention", "changeRetention", "purgeExpiredRecords");
+                "listWorkspaceRecords", "getRetention", "changeRetention", "purgeExpiredRecords");
         assertThat(Arrays.stream(AuditRecordMapper.class.getDeclaredMethods()))
                 .noneMatch(method -> method.isAnnotationPresent(Update.class));
         // US-AUD-03: the retention purge is the one delete, and it takes nothing but a cutoff time.

@@ -1,11 +1,13 @@
 package com.opik.enterprise.workspace.domain;
 
+import com.opik.enterprise.workspace.domain.role.Permission;
 import com.opik.enterprise.workspace.domain.role.PermissionSet;
 import com.opik.enterprise.workspace.domain.role.Role;
 import com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccount;
 import com.opik.enterprise.workspace.domain.workspace.Workspace;
 import com.opik.enterprise.workspace.south.port.RoleRepository;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * The one place that answers "may this subject do this here" (rules.md §1). Every Opik callback is decided here, so
@@ -29,6 +31,11 @@ public final class AccessDecision {
         if (requirement instanceof Requirement.PlatformAdmin) {
             return subject.countsAsManager() ? Decision.allowed() : Decision.forbidden("Platform admins only");
         }
+        if (requirement instanceof Requirement.WorkspaceManager) {
+            return managesWorkspace(subject, workspace)
+                    ? Decision.allowed()
+                    : Decision.forbidden("Only managers of this workspace");
+        }
         Optional<PermissionSet> granted = workspace.flatMap(target -> permissionsOf(subject, target));
         if (granted.isEmpty()) {
             return Decision.forbidden("No access to this workspace");
@@ -40,6 +47,16 @@ public final class AccessDecision {
         return granted.get().covers(needed.permissions())
                 ? Decision.allowed()
                 : Decision.forbidden("Missing permission");
+    }
+
+    /** A platform admin manages every existing workspace, archived or not; others need to manage its members. */
+    private boolean managesWorkspace(Subject subject, Optional<Workspace> workspace) {
+        if (subject.countsAsManager()) {
+            return workspace.isPresent();
+        }
+        return workspace.flatMap(target -> permissionsOf(subject, target))
+                .filter(granted -> granted.covers(Set.of(Permission.MEMBER_MANAGE)))
+                .isPresent();
     }
 
     /**

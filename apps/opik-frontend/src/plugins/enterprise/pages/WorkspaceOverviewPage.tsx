@@ -29,6 +29,7 @@ import { Locale, formatRoleLabel, useLocale, useMessages } from "../i18n";
 import { formatCount } from "../i18n/formatCount";
 import { useWorkspaceAccess } from "../navigation/WorkspaceAccessGate";
 import RecentSpans from "./RecentSpans";
+import RecentActivity from "./RecentActivity";
 import ServiceAccountsTable from "./ServiceAccountsTable";
 
 const NOT_AVAILABLE = "—";
@@ -230,7 +231,7 @@ const membersByRole = (members: WorkspaceMember[]): [string, number][] => {
 };
 
 /** The tabs of access management the overview links to. */
-type AccessTab = "members" | "serviceAccounts";
+type AccessTab = "members" | "serviceAccounts" | "audit";
 
 /** A link to this workspace's access management, opened on the given tab. */
 const AccessLink: React.FC<{
@@ -421,12 +422,13 @@ const NumberCard: React.FC<{ label: string; value: React.ReactNode }> = ({
 /**
  * A workspace's overview as any member sees it (US-OVW-01): its numbers, its first projects and the person's role with
  * whom to contact for more. Managers (US-OVW-02) see instead of their role how many members hold each role, and in
- * addition the number of active service accounts and a read-only list of them; nobody else asks for either. Members,
+ * addition the number of active service accounts, a read-only list of them and the five most recent records of the
+ * workspace (US-AUD-04); nobody else asks for any of them. Members,
  * managers and service accounts come from the management service, projects from Opik.
  */
 const WorkspaceOverviewPage: React.FC = () => {
   const workspaceName = useActiveWorkspaceName();
-  const { overview, usage } = useMessages();
+  const { overview, usage, workspaceAudit } = useMessages();
   const { permissions } = useWorkspaceAccess();
   const manager =
     permissions.includes("member_manage") &&
@@ -512,6 +514,17 @@ const WorkspaceOverviewPage: React.FC = () => {
           workspaceName={workspaceName}
           serviceAccounts={serviceAccounts ?? undefined}
           isPending={serviceAccountsPending}
+        />
+      )}
+
+      {manager && (
+        <RecentActivity
+          workspaceName={workspaceName}
+          link={
+            <AccessLink workspaceName={workspaceName} tab="audit">
+              {workspaceAudit.allActivity}
+            </AccessLink>
+          }
         />
       )}
     </div>

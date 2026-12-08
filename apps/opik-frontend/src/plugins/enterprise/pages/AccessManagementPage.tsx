@@ -10,16 +10,20 @@ import { Tag } from "@/ui/tag";
 import {
   WorkspaceMember,
   fetchServiceAccounts,
+  fetchWorkspaceAuditRecords,
   fetchWorkspaceMembers,
 } from "../api";
 import { formatRoleLabel, useLocale, useMessages } from "../i18n";
 import { usePrincipal } from "../principal";
 import AddMembersDialog from "./AddMembersDialog";
+import AuditRecordsTable from "./AuditRecordsTable";
 import MemberRoleSelect from "./MemberRoleSelect";
 import RemoveMemberDialog from "./RemoveMemberDialog";
 import ServiceAccountsTab from "./ServiceAccountsTab";
 
-type Tab = "members" | "serviceAccounts";
+type Tab = "members" | "serviceAccounts" | "audit";
+
+const TABS: Tab[] = ["members", "serviceAccounts", "audit"];
 
 const formatDate = (value: string | null) =>
   value ? dayjs(value).format("YYYY-MM-DD") : "—";
@@ -35,7 +39,9 @@ const matches = (member: WorkspaceMember, roleLabel: string, query: string) =>
  * Access management (US-MEM-01, US-MEM-02, US-SA-01): who can reach this workspace's data and with which role, and the
  * service accounts applications use. Platform admins are not listed. Adding members opens a dialog; each row's role
  * can be changed in place and the member removed after confirming (US-MEM-03), except on the person's own row.
- * `?tab=serviceAccounts` opens it on the service accounts tab (the overview's links, US-OVW-02); members otherwise.
+ * The activity log tab (US-AUD-04) lists this workspace's own records, without the workspace and source IP columns.
+ * `?tab=serviceAccounts` or `?tab=audit` opens it on that tab (the overview's links, US-OVW-02, US-AUD-04); members
+ * otherwise.
  */
 const AccessManagementPage: React.FC = () => {
   const workspaceName = useActiveWorkspaceName();
@@ -46,13 +52,14 @@ const AccessManagementPage: React.FC = () => {
     addMembers,
     memberChanges,
     serviceAccounts: serviceAccountMessages,
+    workspaceAudit,
   } = useMessages();
   const [query, setQuery] = useState("");
   const { tab: requestedTab } = useSearch({ strict: false }) as {
     tab?: unknown;
   };
   const [tab, setTab] = useState<Tab>(
-    requestedTab === "serviceAccounts" ? "serviceAccounts" : "members",
+    TABS.includes(requestedTab as Tab) ? (requestedTab as Tab) : "members",
   );
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<WorkspaceMember | null>(null);
@@ -72,6 +79,12 @@ const AccessManagementPage: React.FC = () => {
       enabled: Boolean(workspaceName),
     },
   );
+
+  const { data: auditRecords } = useQuery({
+    queryKey: ["enterprise", "workspace-audit", workspaceName],
+    queryFn: () => fetchWorkspaceAuditRecords(workspaceName),
+    enabled: tab === "audit" && Boolean(workspaceName),
+  });
 
   const rows = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -109,6 +122,7 @@ const AccessManagementPage: React.FC = () => {
                     String(serviceAccounts?.length ?? 0),
                   ),
                 ],
+                ["audit", workspaceAudit.tab],
               ] as [Tab, string][]
             ).map(([id, label]) => (
               <button
@@ -128,7 +142,19 @@ const AccessManagementPage: React.FC = () => {
             ))}
           </div>
 
-          {tab === "serviceAccounts" ? (
+          {tab === "audit" ? (
+            <div role="tabpanel">
+              <div
+                role="note"
+                className="comet-body-s my-4 rounded-md bg-muted px-4 py-3 text-muted-slate"
+              >
+                {workspaceAudit.callout}
+              </div>
+              {auditRecords && (
+                <AuditRecordsTable records={auditRecords} full={false} />
+              )}
+            </div>
+          ) : tab === "serviceAccounts" ? (
             <ServiceAccountsTab
               workspaceName={workspaceName}
               listQueryKey={serviceAccountsKey}

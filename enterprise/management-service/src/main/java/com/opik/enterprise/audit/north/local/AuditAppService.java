@@ -95,6 +95,15 @@ public class AuditAppService {
         return days == null ? AuditRetention.DEFAULT : AuditRetention.ofDays(days);
     }
 
+    /**
+     * {@code listWorkspaceRecords}: the workspace's own records, newest first, the {@code limit} newest when given
+     * (platform-wide records carry no workspace, so they never show here).
+     */
+    @Transactional(readOnly = true)
+    public List<AuditRecordView> listWorkspaceRecords(String workspaceName, Integer limit) {
+        return records.findByWorkspace(workspaceName, limit).stream().map(AuditAppService::viewOf).toList();
+    }
+
     private AuditRecordMapper.Criteria criteriaOf(AuditSearch search) {
         String keyword = blankToNull(search.keyword());
         return new AuditRecordMapper.Criteria(

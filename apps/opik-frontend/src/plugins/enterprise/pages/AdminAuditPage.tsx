@@ -5,16 +5,7 @@ import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
 import { useToast } from "@/ui/use-toast";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/ui/table";
-import {
   AuditCategory,
-  AuditRecord,
   AuditResult,
   AuditSearch,
   AuditTimeRange,
@@ -25,12 +16,9 @@ import {
 } from "../api";
 import { useLocale, useMessages } from "../i18n";
 import AdminConsolePage from "./AdminConsolePage";
-import AuditRecordDialog from "./AuditRecordDialog";
-import { formatDateTime } from "./AdminUsersPage";
+import AuditRecordsTable from "./AuditRecordsTable";
 
 export const AUDIT_QUERY_KEY = ["enterprise", "admin-audit"];
-
-const NOT_AVAILABLE = "—";
 
 const EVERYTHING_LAST_30_DAYS: AuditSearch = {
   category: "",
@@ -101,52 +89,6 @@ const ExportButton: React.FC<{ search: AuditSearch }> = ({ search }) => {
     </Button>
   );
 };
-
-const AuditRow: React.FC<{ record: AuditRecord; onOpen: () => void }> = ({
-  record,
-  onOpen,
-}) => {
-  const { adminAudit: messages } = useMessages();
-  const { locale } = useLocale();
-  return (
-    <TableRow
-      className="cursor-pointer"
-      tabIndex={0}
-      onClick={onOpen}
-      onKeyDown={(event) => {
-        if (event.key === "Enter") onOpen();
-      }}
-    >
-      <TableCell className="whitespace-nowrap text-muted-slate">
-        {formatDateTime(record.occurredAt)}
-      </TableCell>
-      <TableCell className="whitespace-nowrap">{record.actor}</TableCell>
-      <TableCell>
-        <span className="comet-body-xs rounded bg-muted px-1.5 py-0.5">
-          {messages[record.category]}
-        </span>
-      </TableCell>
-      <TableCell>{record.action[locale]}</TableCell>
-      <TableCell>{record.target ?? NOT_AVAILABLE}</TableCell>
-      <TableCell>{record.workspaceName ?? NOT_AVAILABLE}</TableCell>
-      <TableCell className="font-mono text-muted-slate">
-        {record.sourceIp ?? NOT_AVAILABLE}
-      </TableCell>
-      <TableCell>
-        {record.result === "SUCCESS" ? (
-          <span className="comet-body-xs rounded bg-green-100 px-1.5 py-0.5 text-green-800">
-            {messages.success}
-          </span>
-        ) : (
-          <span className="comet-body-xs rounded bg-destructive/10 px-1.5 py-0.5 text-destructive">
-            {messages.failure}
-          </span>
-        )}
-      </TableCell>
-    </TableRow>
-  );
-};
-
 /**
  * The admin console's audit log (prototype `aAudit()` / `auditTable()`, US-AUD-02): every record of the platform,
  * newest first, read-only; a row opens its details, and 导出 CSV downloads what the filters show (US-AUD-03). Platform admins only: anyone else opening it is sent back by the WorkspacePreloader before
@@ -168,7 +110,6 @@ const AdminAuditPage: React.FC = () => {
     queryFn: fetchWorkspaces,
   });
   const records = log?.records ?? [];
-  const [opened, setOpened] = useState<AuditRecord | null>(null);
 
   return (
     <AdminConsolePage>
@@ -245,43 +186,7 @@ const AdminAuditPage: React.FC = () => {
           {messages.unavailable}
         </p>
       )}
-      {!isPending && log && (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{messages.time}</TableHead>
-              <TableHead>{messages.actor}</TableHead>
-              <TableHead>{messages.category}</TableHead>
-              <TableHead>{messages.action}</TableHead>
-              <TableHead>{messages.target}</TableHead>
-              <TableHead>{messages.workspace}</TableHead>
-              <TableHead>{messages.sourceIp}</TableHead>
-              <TableHead>{messages.result}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {records.length === 0 ? (
-              <TableRow>
-                <TableCell
-                  colSpan={8}
-                  className="py-6 text-center text-muted-slate"
-                >
-                  {messages.noRecords}
-                </TableCell>
-              </TableRow>
-            ) : (
-              records.map((record) => (
-                <AuditRow
-                  key={record.recordCode}
-                  record={record}
-                  onOpen={() => setOpened(record)}
-                />
-              ))
-            )}
-          </TableBody>
-        </Table>
-      )}
-      <AuditRecordDialog record={opened} onClose={() => setOpened(null)} />
+      {!isPending && log && <AuditRecordsTable records={records} full />}
     </AdminConsolePage>
   );
 };

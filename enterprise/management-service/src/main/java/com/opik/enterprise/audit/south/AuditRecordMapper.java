@@ -5,6 +5,7 @@ import java.util.List;
 import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
 /** The {@code audit_record} table: insert and read; the only delete is the retention purge's, by age. */
@@ -23,6 +24,12 @@ public interface AuditRecordMapper {
     @Select("SELECT seq, occurred_at, actor_account, actor_name, category, action, target, workspace_name, detail,"
             + " source_ip, succeeded FROM audit_record ORDER BY seq DESC")
     List<AuditRecordRow> findAll();
+
+    /** The workspace's records, newest first; at most {@code limit} of them when it is not null. */
+    @Select("<script>SELECT seq, occurred_at, actor_account, actor_name, category, action, target, workspace_name,"
+            + " detail, source_ip, succeeded FROM audit_record WHERE workspace_name = #{workspaceName}"
+            + " ORDER BY occurred_at DESC, seq DESC<if test='limit != null'> LIMIT #{limit}</if></script>")
+    List<AuditRecordRow> findByWorkspace(@Param("workspaceName") String workspaceName, @Param("limit") Integer limit);
 
     @Select("<script>SELECT seq, occurred_at, actor_account, actor_name, category, action, target, workspace_name,"
             + " detail, source_ip, succeeded FROM audit_record <where>"
