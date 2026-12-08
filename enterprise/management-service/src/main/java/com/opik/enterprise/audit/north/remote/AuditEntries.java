@@ -14,6 +14,8 @@ import com.opik.enterprise.workspace.pl.ApiKeyRevoked;
 import com.opik.enterprise.workspace.pl.CustomRoleCreated;
 import com.opik.enterprise.workspace.pl.CustomRoleDeleted;
 import com.opik.enterprise.workspace.pl.CustomRoleRevised;
+import com.opik.enterprise.workspace.pl.DataOperationJudged;
+import com.opik.enterprise.workspace.pl.DataOperationKind;
 import com.opik.enterprise.workspace.pl.KeyAccessDenied;
 import com.opik.enterprise.workspace.pl.ManagerAssigned;
 import com.opik.enterprise.workspace.pl.ManagerRevoked;
@@ -84,6 +86,26 @@ public final class AuditEntries {
                 orUnknown(event.serviceAccountName(), null),
                 AuditAction.API_KEY_REJECTED, null, event.workspaceName(), reason(KEY_REFUSALS, event.reason()),
                 event.sourceIp(), AuditResult.FAILURE);
+    }
+
+    /** A deletion Opik asked about: who, in which workspace, at which path; never how many items (Q4). */
+    public static AuditEntry of(DataOperationJudged event) {
+        return new AuditEntry(event.occurredAt(), event.actorAccount(), event.actorName(), action(event.operation()),
+                null, event.workspaceName(), "路径：" + event.path(), event.sourceIp(),
+                event.allowed() ? AuditResult.SUCCESS : AuditResult.FAILURE);
+    }
+
+    private static AuditAction action(DataOperationKind operation) {
+        return switch (operation) {
+            case TRACES -> AuditAction.TRACES_DELETED;
+            case PROJECT -> AuditAction.PROJECT_DELETED;
+            case DASHBOARD -> AuditAction.DASHBOARD_DELETED;
+            case GENERATIVE_UI -> AuditAction.GENERATIVE_UI_DELETED;
+            case PROMPT -> AuditAction.PROMPT_DELETED;
+            case OPTIMIZATION_RUN -> AuditAction.OPTIMIZATION_RUN_DELETED;
+            case DATASET -> AuditAction.DATASET_DELETED;
+            case ANNOTATION_QUEUE -> AuditAction.ANNOTATION_QUEUE_DELETED;
+        };
     }
 
     public static AuditEntry of(SignedOut event) {

@@ -1,8 +1,8 @@
 package com.opik.enterprise.audit.pl;
 
 /**
- * Every event rules.md §7 records except data operations (US-AUD-05), each under its category, with its Chinese and
- * English name (as in the prototype's {@code audit()} calls). Platform settings changes are listed so the log can show
+ * Every event rules.md §7 records, each under its category, with its Chinese and English name (as in the prototype's
+ * {@code audit()} calls). Data operations are the deletions Opik's callbacks ask about, one per delete permission. Platform settings changes are listed so the log can show
  * and filter them; recording them is US-AUD-03's.
  */
 public enum AuditAction {
@@ -36,7 +36,16 @@ public enum AuditAction {
     WORKSPACE_ARCHIVED(AuditCategory.WORKSPACE, "归档工作区", "Archived workspace"),
     WORKSPACE_RESTORED(AuditCategory.WORKSPACE, "恢复工作区", "Restored workspace"),
 
-    PLATFORM_SETTINGS_CHANGED(AuditCategory.SETTINGS, "修改平台设置", "Changed platform settings");
+    PLATFORM_SETTINGS_CHANGED(AuditCategory.SETTINGS, "修改平台设置", "Changed platform settings"),
+
+    TRACES_DELETED(AuditCategory.DATA, "删除 trace", "Deleted traces"),
+    PROJECT_DELETED(AuditCategory.DATA, "删除项目", "Deleted project"),
+    DASHBOARD_DELETED(AuditCategory.DATA, "删除仪表盘", "Deleted dashboard"),
+    GENERATIVE_UI_DELETED(AuditCategory.DATA, "删除生成式界面", "Deleted generative UI"),
+    PROMPT_DELETED(AuditCategory.DATA, "删除提示词", "Deleted prompt"),
+    OPTIMIZATION_RUN_DELETED(AuditCategory.DATA, "删除优化任务", "Deleted optimization run"),
+    DATASET_DELETED(AuditCategory.DATA, "删除数据集", "Deleted dataset"),
+    ANNOTATION_QUEUE_DELETED(AuditCategory.DATA, "删除标注队列", "Deleted annotation queue");
 
     private final AuditCategory category;
     private final String zh;

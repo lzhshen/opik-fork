@@ -50,7 +50,7 @@ class InitialPlatformAdminTest {
     void listedPersonIsPlatformAdminFromTheFirstSignIn() throws Exception {
         String token = identity.signIn(new VerifiedEmployee("zhang.wei", "张伟", "AI 平台部")).token();
 
-        assertThat(identity.resolveSession(token)).contains(new SessionPrincipal("zhang.wei", true));
+        assertThat(identity.resolveSession(token)).contains(new SessionPrincipal("zhang.wei", "张伟", true));
         configureWorkspace(token)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.user").value("zhang.wei"))
@@ -61,7 +61,7 @@ class InitialPlatformAdminTest {
     void unlistedNewEmployeeIsAnOrdinaryMember() throws Exception {
         String token = identity.signIn(new VerifiedEmployee("zhao.min", "赵敏", "研发 · 搜索组")).token();
 
-        assertThat(identity.resolveSession(token)).contains(new SessionPrincipal("zhao.min", false));
+        assertThat(identity.resolveSession(token)).contains(new SessionPrincipal("zhao.min", "赵敏", false));
         configureWorkspace(token).andExpect(status().isForbidden());
     }
 
@@ -72,7 +72,7 @@ class InitialPlatformAdminTest {
 
         String token = identity.signIn(new VerifiedEmployee("zhang.wei", "张伟", "AI 平台部")).token();
 
-        assertThat(identity.resolveSession(token)).contains(new SessionPrincipal("zhang.wei", false));
+        assertThat(identity.resolveSession(token)).contains(new SessionPrincipal("zhang.wei", "张伟", false));
         configureWorkspace(token).andExpect(status().isForbidden());
     }
 

@@ -36,10 +36,11 @@ class OpikAuthCallbackController {
     @PostMapping("/opik/auth-session")
     ResponseEntity<?> authenticateSession(
             @CookieValue(name = "sessionToken", required = false) String sessionToken,
-            @RequestBody(required = false) OpikAuthRequest request) {
+            @RequestBody(required = false) OpikAuthRequest request, HttpServletRequest httpRequest) {
         OpikAuthRequest callback = request == null ? new OpikAuthRequest(null, null, null) : request;
-        return answer(access.authorizeSession(sessionToken, callback.workspaceName(),
-                translator.translate(callback.path(), callback.requiredPermissionsOrEmpty())));
+        return answer(access.authorizeSession(sessionToken, callback.workspaceName(), callback.path(),
+                translator.translate(callback.path(), callback.requiredPermissionsOrEmpty()),
+                SourceIp.of(httpRequest)));
     }
 
     /** Opik forwards the caller's {@code Authorization} header as is: the service account key. */
@@ -48,7 +49,7 @@ class OpikAuthCallbackController {
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String apiKey,
             @RequestBody(required = false) OpikAuthRequest request, HttpServletRequest httpRequest) {
         OpikAuthRequest callback = request == null ? new OpikAuthRequest(null, null, null) : request;
-        return answer(access.authorizeApiKey(apiKey, callback.workspaceName(),
+        return answer(access.authorizeApiKey(apiKey, callback.workspaceName(), callback.path(),
                 translator.translate(callback.path(), callback.requiredPermissionsOrEmpty()),
                 SourceIp.of(httpRequest)));
     }

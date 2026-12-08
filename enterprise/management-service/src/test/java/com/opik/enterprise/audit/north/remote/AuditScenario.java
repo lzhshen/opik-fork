@@ -242,8 +242,33 @@ final class AuditScenario {
     /** Opik's API-key callback for a request needing these permissions, as it comes from {@code sourceIp}. */
     MvcResult opikKeyCallback(String key, String workspace, String sourceIp, String... permissions)
             throws Exception {
+        return opikKeyCallback(key, workspace, "/v1/private/any", sourceIp, permissions);
+    }
+
+    /**
+     * Opik's session callback for a request to {@code path} needing these permissions (none: Opik declared no name),
+     * as it comes from {@code sourceIp} with the person's {@code sessionToken} cookie.
+     */
+    MvcResult opikSessionCallback(String session, String workspace, String path, String sourceIp,
+            String... permissions) throws Exception {
+        MockHttpServletRequestBuilder request = post("/opik/auth-session").contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("workspaceName", workspace, "path", path,
+                        "requiredPermissions", List.of(permissions))))
+                .with(peer -> {
+                    peer.setRemoteAddr(sourceIp);
+                    return peer;
+                });
+        if (session != null) {
+            request.cookie(new Cookie("sessionToken", session));
+        }
+        return mockMvc.perform(request).andReturn();
+    }
+
+    /** Opik's API-key callback for a request to {@code path} needing these permissions, from {@code sourceIp}. */
+    MvcResult opikKeyCallback(String key, String workspace, String path, String sourceIp, String[] permissions)
+            throws Exception {
         MockHttpServletRequestBuilder request = post("/opik/auth").contentType(MediaType.APPLICATION_JSON)
-                .content(json.writeValueAsString(Map.of("workspaceName", workspace, "path", "/v1/private/any",
+                .content(json.writeValueAsString(Map.of("workspaceName", workspace, "path", path,
                         "requiredPermissions", List.of(permissions))))
                 .with(peer -> {
                     peer.setRemoteAddr(sourceIp);
