@@ -222,7 +222,9 @@ const CustomRoleDialog: React.FC<CustomRoleDialogProps> = ({
                           ? `${permission.name} *`
                           : permission.name}
                       </span>{" "}
-                      {locked && <Tag variant="gray">{text.managementOnly}</Tag>}
+                      {locked && (
+                        <Tag variant="gray">{text.managementOnly}</Tag>
+                      )}
                       {differs && (
                         <Tag variant={allowed ? "green" : "red"}>
                           {allowed ? text.added : text.removed}

@@ -10,6 +10,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import useAppStore from "@/store/AppStore";
+import { toast } from "@/ui/use-toast";
 import usePluginsStore from "@/store/PluginsStore";
 import { useLocale } from "./i18n";
 import {
@@ -122,7 +123,10 @@ const ROLE_CATALOG = {
   })),
 };
 
-type CatalogRole = Omit<ReturnType<typeof role>, "name" | "kind" | "baseRole"> & {
+type CatalogRole = Omit<
+  ReturnType<typeof role>,
+  "name" | "kind" | "baseRole"
+> & {
   name: string;
   kind: string;
   baseRole: string | null;
@@ -135,6 +139,22 @@ type NewCustomRole = {
   baseRole: string;
   added?: string[];
   removed?: string[];
+};
+
+/** 评测员 (fixtures.md): 标注 plus 查看数据集, 查看实验 and 查看提示词, nobody holding it yet. */
+const EVALUATOR_ROLE: CatalogRole = {
+  id: "custom-evaluator",
+  name: "评测员",
+  kind: "CUSTOM",
+  baseRole: "annotate",
+  description: "在标注的基础上，可查看数据集、实验和提示词。",
+  memberCount: 0,
+  workspaceCount: 0,
+  permissions: CATALOG.map(([permission]) => permission).filter(
+    (permission) =>
+      ROLE_PERMISSIONS.Annotate.includes(permission) ||
+      ["dataset_view", "experiment_view", "prompt_view"].includes(permission),
+  ),
 };
 
 const BUILT_IN_NAMES = [
@@ -220,8 +240,13 @@ const switchTo = (target: "zh" | "en") => {
 const rolesTable = async (name = "角色") =>
   within(await screen.findByRole("table", { name }));
 
+/** The roles list row whose first cell names the role. */
 const rowOf = async (label: string, name?: string) =>
-  (await rolesTable(name)).getByText(label).closest("tr") as HTMLElement;
+  (await rolesTable(name))
+    .getAllByRole("row")
+    .find(
+      (row) => within(row).queryAllByRole("cell")[0]?.textContent === label,
+    ) as HTMLElement;
 
 const cellsOf = (row: HTMLElement) =>
   within(row)
@@ -237,6 +262,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  // Opik's toasts live in a module-wide store; close the last one so the next page starts without it.
+  toast({}).dismiss();
   cleanup();
   switchTo("zh");
   restoreOpik();
@@ -649,5 +676,388 @@ describe("US-ROLE-02 AC-1: creating a custom role", () => {
     expect(
       screen.getByText("浅紫色格子表示自定义角色与其基础角色不同的权限。"),
     ).toBeInTheDocument();
+  });
+});
+
+/** The 新增 / 移除 / 仅"管理"角色 marks of every permission row in the dialog, by permission name. */
+const marksOf = (dialog: ReturnType<typeof within>, marks = ["新增", "移除"]) =>
+  Object.fromEntries(
+    CATALOG.map(([permission]) => [
+      permission,
+      marks.filter(
+        (mark) =>
+          within(dialogRowOf(dialog, permission)).queryByText(mark) !== null,
+      ),
+    ]).filter(([, found]) => found.length),
+  );
+
+/** The permission names ticked in the dialog. */
+const tickedIn = (dialog: ReturnType<typeof within>) =>
+  CATALOG.map(([permission]) => permission).filter(
+    (permission) =>
+      (
+        within(dialogRowOf(dialog, permission)).getByRole(
+          "checkbox",
+        ) as HTMLInputElement
+      ).checked,
+  );
+
+const openCreateDialog = async () => {
+  fireEvent.click(
+    await screen.findByRole("button", { name: "创建自定义角色" }),
+  );
+  return roleDialog();
+};
+
+describe("US-ROLE-02 AC-2: the dialog marks what differs from the base role", () => {
+  it("based on 只读, ticking 打分和评论 shows 新增 and unticking 查看仪表盘 shows 移除; undoing them clears the marks", async () => {
+    managementService(ZHANG_WEI);
+    await openInBrowser("/admin/roles");
+    const dialog = await openCreateDialog();
+    fireEvent.change(dialog.getByLabelText("基础角色"), {
+      target: { value: "read" },
+    });
+    expect(marksOf(dialog)).toEqual({});
+
+    fireEvent.click(allow(dialog, "打分和评论"));
+    fireEvent.click(allow(dialog, "查看仪表盘"));
+
+    expect(marksOf(dialog)).toEqual({
+      trace_span_thread_annotate: ["新增"],
+      dashboard_view: ["移除"],
+    });
+    expect(allow(dialog, "打分和评论").checked).toBe(true);
+    expect(allow(dialog, "查看仪表盘").checked).toBe(false);
+
+    fireEvent.click(allow(dialog, "打分和评论"));
+    fireEvent.click(allow(dialog, "查看仪表盘"));
+    expect(marksOf(dialog)).toEqual({});
+  });
+});
+
+describe("US-ROLE-02 AC-3: workspace management permissions cannot be ticked", () => {
+  it.each([
+    ["配置工作区", "workspace_settings_configure"],
+    ["配置 AI 供应商", "ai_provider_update"],
+    ["管理成员与角色", "member_manage"],
+    ["管理服务账号", "service_account_manage"],
+  ])(
+    '%s is disabled, unticked and marked 仅"管理"角色 whatever the base role',
+    async (displayName, permission) => {
+      managementService(ZHANG_WEI);
+      await openInBrowser("/admin/roles");
+      const dialog = await openCreateDialog();
+
+      for (const base of ["read", "annotate", "write"]) {
+        fireEvent.change(dialog.getByLabelText("基础角色"), {
+          target: { value: base },
+        });
+        const checkbox = allow(dialog, displayName);
+        expect(checkbox).toBeDisabled();
+        expect(checkbox.checked).toBe(false);
+        expect(
+          within(dialogRowOf(dialog, permission)).getByText('仅"管理"角色'),
+        ).toBeInTheDocument();
+      }
+    },
+  );
+
+  it("only the four workspace management names are locked, and 基础角色 offers 读写, 标注 and 只读 only", async () => {
+    managementService(ZHANG_WEI);
+    await openInBrowser("/admin/roles");
+    const dialog = await openCreateDialog();
+
+    expect(Object.keys(marksOf(dialog, ['仅"管理"角色'])).sort()).toEqual(
+      [
+        "ai_provider_update",
+        "member_manage",
+        "service_account_manage",
+        "workspace_settings_configure",
+      ].sort(),
+    );
+    expect(
+      within(dialog.getByLabelText("基础角色"))
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["读写", "标注", "只读"]);
+  });
+});
+
+describe("US-ROLE-02 AC-4: a name that is empty or taken cannot be saved", () => {
+  it.each([
+    ["", "请输入角色名称"],
+    ["   ", "请输入角色名称"],
+    ["读写", "已存在同名角色"],
+    ["Write", "已存在同名角色"],
+  ])(
+    "saving with name 「%s」 says %s, sends nothing and lists nothing new",
+    async (name, notice) => {
+      const fetchSpy = managementService(ZHANG_WEI);
+      await openInBrowser("/admin/roles");
+      const dialog = await openCreateDialog();
+
+      fireEvent.change(dialog.getByLabelText("角色名称"), {
+        target: { value: name },
+      });
+      fireEvent.click(dialog.getByRole("button", { name: "保存" }));
+
+      expect(await dialog.findByRole("alert")).toHaveTextContent(notice);
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+      expect(screen.queryByText("角色已保存")).toBeNull();
+      expect(createRequests(fetchSpy)).toEqual([]);
+      fireEvent.click(dialog.getByRole("button", { name: "取消" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect((await rolesTable()).getAllByRole("row")).toHaveLength(5);
+    },
+  );
+
+  it("an existing custom role's name is taken too, and a 409 from the service says the same", async () => {
+    const fetchSpy = managementService(ZHANG_WEI, [EVALUATOR_ROLE]);
+    await openInBrowser("/admin/roles");
+    const dialog = await openCreateDialog();
+
+    fireEvent.change(dialog.getByLabelText("角色名称"), {
+      target: { value: "评测员" },
+    });
+    fireEvent.click(dialog.getByRole("button", { name: "保存" }));
+    expect(await dialog.findByRole("alert")).toHaveTextContent(
+      "已存在同名角色",
+    );
+    expect(createRequests(fetchSpy)).toEqual([]);
+
+    // Another admin took the name meanwhile: the service refuses it and the page says so.
+    fetchSpy.mockImplementationOnce(
+      async () =>
+        new Response(JSON.stringify({ code: "ROLE_NAME_TAKEN" }), {
+          status: 409,
+          headers: { "Content-Type": "application/json" },
+        }),
+    );
+    fireEvent.change(dialog.getByLabelText("角色名称"), {
+      target: { value: "复核员" },
+    });
+    fireEvent.click(dialog.getByRole("button", { name: "保存" }));
+    await waitFor(() =>
+      expect(dialog.getByRole("alert")).toHaveTextContent("已存在同名角色"),
+    );
+    expect(screen.queryByText("角色已保存")).toBeNull();
+    fireEvent.click(dialog.getByRole("button", { name: "取消" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect((await rolesTable()).getAllByRole("row")).toHaveLength(6);
+  });
+});
+
+describe("US-ROLE-02 AC-5: switching the base role clears the changes", () => {
+  it("based on 只读 with 打分和评论 ticked, switching to 标注 drops every mark and ticks exactly 标注's four names", async () => {
+    managementService(ZHANG_WEI);
+    await openInBrowser("/admin/roles");
+    const dialog = await openCreateDialog();
+    fireEvent.change(dialog.getByLabelText("基础角色"), {
+      target: { value: "read" },
+    });
+    fireEvent.click(allow(dialog, "打分和评论"));
+    fireEvent.click(allow(dialog, "查看仪表盘"));
+    fireEvent.click(allow(dialog, "创建项目"));
+    expect(marksOf(dialog)).toEqual({
+      project_create: ["新增"],
+      trace_span_thread_annotate: ["新增"],
+      dashboard_view: ["移除"],
+    });
+
+    fireEvent.change(dialog.getByLabelText("基础角色"), {
+      target: { value: "annotate" },
+    });
+
+    expect(marksOf(dialog)).toEqual({});
+    expect(tickedIn(dialog)).toEqual([
+      "project_data_view",
+      "trace_span_thread_annotate",
+      "annotation_queue_view",
+      "annotation_queue_annotate",
+    ]);
+  });
+});
+
+describe("US-ROLE-02 AC-6: duplicating a role", () => {
+  it.each([
+    ["只读 Read", "只读 副本", "只读", "Read", "read"],
+    ["管理 Manage", "管理 副本", "读写", "Write", "write"],
+    ["读写 Write", "读写 副本", "读写", "Write", "write"],
+    ["标注 Annotate", "标注 副本", "标注", "Annotate", "annotate"],
+  ] as const)(
+    "复制 on the %s row opens the dialog named 「%s」 based on %s, with its default names ticked",
+    async (row, name, baseLabel, baseRole, baseRoleId) => {
+      const fetchSpy = managementService(ZHANG_WEI);
+      await openInBrowser("/admin/roles");
+
+      fireEvent.click(
+        within(await rowOf(row)).getByRole("button", { name: "复制" }),
+      );
+      const dialog = await roleDialog();
+
+      expect(dialog.getByLabelText("角色名称")).toHaveValue(name);
+      const base = dialog.getByLabelText("基础角色") as HTMLSelectElement;
+      expect(base.value).toBe(baseRoleId);
+      expect(base.selectedOptions[0].textContent).toBe(baseLabel);
+      expect(marksOf(dialog)).toEqual({});
+      expect(tickedIn(dialog)).toEqual(
+        CATALOG.map(([permission]) => permission).filter((permission) =>
+          ROLE_PERMISSIONS[baseRole].includes(permission),
+        ),
+      );
+
+      fireEvent.click(dialog.getByRole("button", { name: "保存" }));
+      expect(await screen.findByText("角色已保存")).toBeInTheDocument();
+      expect(createRequests(fetchSpy)).toEqual([
+        expect.objectContaining({
+          name,
+          baseRole: baseRoleId,
+          added: [],
+          removed: [],
+        }),
+      ]);
+    },
+  );
+
+  it("复制 on a custom role keeps its base role, changes and description, and saving creates the copy", async () => {
+    const fetchSpy = managementService(ZHANG_WEI, [EVALUATOR_ROLE]);
+    await openInBrowser("/admin/roles");
+
+    fireEvent.click(
+      within(await rowOf("评测员")).getByRole("button", { name: "复制" }),
+    );
+    const dialog = await roleDialog();
+
+    expect(dialog.getByLabelText("角色名称")).toHaveValue("评测员 副本");
+    expect(
+      (dialog.getByLabelText("基础角色") as HTMLSelectElement)
+        .selectedOptions[0].textContent,
+    ).toBe("标注");
+    expect(dialog.getByLabelText("说明")).toHaveValue(
+      EVALUATOR_ROLE.description,
+    );
+    expect(marksOf(dialog)).toEqual({
+      prompt_view: ["新增"],
+      dataset_view: ["新增"],
+      experiment_view: ["新增"],
+    });
+
+    fireEvent.click(dialog.getByRole("button", { name: "保存" }));
+    expect(await screen.findByText("角色已保存")).toBeInTheDocument();
+    expect(createRequests(fetchSpy)).toEqual([
+      {
+        name: "评测员 副本",
+        description: EVALUATOR_ROLE.description,
+        baseRole: "annotate",
+        added: ["prompt_view", "dataset_view", "experiment_view"],
+        removed: [],
+      },
+    ]);
+  });
+});
+
+describe("US-ROLE-02: scope", () => {
+  it("a custom role's row offers only 复制: editing and deleting arrive with US-ROLE-03", async () => {
+    managementService(ZHANG_WEI, [EVALUATOR_ROLE]);
+    await openInBrowser("/admin/roles");
+
+    expect(
+      within(await rowOf("评测员"))
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["复制"]);
+  });
+});
+
+describe("US-ROLE-02: in English (rule 8)", () => {
+  it("shows the button, dialog, marks, notices, toast, legend and copy suffix in English, and the custom role's own words as typed", async () => {
+    const fetchSpy = managementService(ZHANG_WEI, [EVALUATOR_ROLE]);
+    switchTo("en");
+    await openInBrowser("/admin/roles");
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Create custom role" }),
+    );
+    let dialog = await roleDialog();
+    expect(
+      dialog.getByRole("heading", { name: "Create custom role" }),
+    ).toBeInTheDocument();
+    expect(dialog.getByLabelText("Role name")).toHaveAttribute(
+      "placeholder",
+      "e.g. Evaluator",
+    );
+    expect(dialog.getByLabelText("Description")).toBeInTheDocument();
+    expect(
+      within(dialog.getByLabelText("Base role"))
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["Write", "Annotate", "Read"]);
+    expect(
+      dialog.getAllByRole("columnheader").map((header) => header.textContent),
+    ).toEqual(["Permission", "Allow"]);
+    expect(Object.keys(marksOf(dialog, ["Manage role only"]))).toHaveLength(4);
+    fireEvent.change(dialog.getByLabelText("Base role"), {
+      target: { value: "read" },
+    });
+    fireEvent.click(allow(dialog, "Score and comment"));
+    fireEvent.click(allow(dialog, "View dashboards"));
+    expect(marksOf(dialog, ["Added", "Removed"])).toEqual({
+      trace_span_thread_annotate: ["Added"],
+      dashboard_view: ["Removed"],
+    });
+
+    fireEvent.click(dialog.getByRole("button", { name: "Save" }));
+    expect(await dialog.findByRole("alert")).toHaveTextContent(
+      "Enter a role name",
+    );
+    fireEvent.change(dialog.getByLabelText("Role name"), {
+      target: { value: "Read" },
+    });
+    fireEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(dialog.getByRole("alert")).toHaveTextContent(
+        "A role with this name already exists",
+      ),
+    );
+    fireEvent.change(dialog.getByLabelText("Role name"), {
+      target: { value: "Reviewer" },
+    });
+    fireEvent.click(dialog.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Role saved")).toBeInTheDocument();
+    expect(createRequests(fetchSpy)).toHaveLength(1);
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const evaluator = cellsOf(await rowOf("评测员", "Roles"));
+    expect(evaluator.slice(0, 4)).toEqual([
+      "评测员",
+      "Custom",
+      EVALUATOR_ROLE.description,
+      "Annotate",
+    ]);
+    expect(
+      screen.getByText(
+        "Shaded cells are where a custom role differs from its base role.",
+      ),
+    ).toBeInTheDocument();
+
+    for (const [row, name, base] of [
+      ["Read", "Read copy", "Read"],
+      ["Manage", "Manage copy", "Write"],
+      ["评测员", "评测员 copy", "Annotate"],
+    ]) {
+      fireEvent.click(
+        within(await rowOf(row, "Roles")).getByRole("button", {
+          name: "Duplicate",
+        }),
+      );
+      dialog = await roleDialog();
+      expect(dialog.getByLabelText("Role name")).toHaveValue(name);
+      expect(
+        (dialog.getByLabelText("Base role") as HTMLSelectElement)
+          .selectedOptions[0].textContent,
+      ).toBe(base);
+      fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    }
   });
 });

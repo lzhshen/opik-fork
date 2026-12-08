@@ -19,7 +19,8 @@ const customRoles: Record<keyof typeof zh, string> = {
   nameTooLong: "A role name is at most 64 characters",
   saveFailed: "The role could not be saved. Please try again later.",
   copySuffix: " copy",
-  shadedLegend: "Shaded cells are where a custom role differs from its base role.",
+  shadedLegend:
+    "Shaded cells are where a custom role differs from its base role.",
 };
 
 export default customRoles;
