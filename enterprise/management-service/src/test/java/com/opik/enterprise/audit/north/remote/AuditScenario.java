@@ -53,6 +53,7 @@ final class AuditScenario {
     /** Empties every table a scenario writes, then seeds fixtures.md's workspaces and memberships. */
     void reset() {
         jdbc.update("DELETE FROM audit_record");
+        jdbc.update("DELETE FROM audit_setting");
         jdbc.update("DELETE FROM service_account_api_key");
         jdbc.update("DELETE FROM service_account");
         jdbc.update("DELETE FROM workspace_member");

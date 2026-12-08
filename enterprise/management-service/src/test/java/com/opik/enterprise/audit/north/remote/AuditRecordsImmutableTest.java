@@ -91,8 +91,10 @@ class AuditRecordsImmutableTest {
 
     @Test
     void ac7NoEndpointOfTheServiceChangesOrDeletesAnythingUnderAudit() {
+        // The settings page's retention (/enterprise-api/settings/audit-retention, US-AUD-03) is a setting, not a record.
         assertThat(mappings.getHandlerMethods().keySet())
-                .filteredOn(info -> info.getPatternValues().stream().anyMatch(path -> path.contains("audit")))
+                .filteredOn(info -> info.getPatternValues().stream()
+                        .anyMatch(path -> path.startsWith("/enterprise-api/audit")))
                 .allSatisfy(info -> assertThat(info.getMethodsCondition().getMethods())
                         .doesNotContainAnyElementsOf(Set.of(RequestMethod.PUT, RequestMethod.PATCH,
                                 RequestMethod.DELETE)));
@@ -100,7 +102,8 @@ class AuditRecordsImmutableTest {
 
     @Test
     void ac7TheAuditTrailOnlyAppendsAndReads() {
-        assertThat(publicMethodsOf(AuditAppService.class)).containsExactlyInAnyOrder("append", "listRecords", "search");
+        assertThat(publicMethodsOf(AuditAppService.class)).containsExactlyInAnyOrder("append", "listRecords", "search",
+                "getRetention", "changeRetention");
         assertThat(Arrays.stream(AuditRecordMapper.class.getDeclaredMethods()))
                 .noneMatch(method -> method.isAnnotationPresent(Update.class)
                         || method.isAnnotationPresent(Delete.class));

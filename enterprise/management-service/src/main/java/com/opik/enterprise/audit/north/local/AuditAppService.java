@@ -5,8 +5,11 @@ import com.opik.enterprise.audit.pl.AuditCategory;
 import com.opik.enterprise.audit.pl.AuditLog;
 import com.opik.enterprise.audit.pl.AuditRecordView;
 import com.opik.enterprise.audit.pl.AuditResult;
+import com.opik.enterprise.audit.pl.AuditRetention;
 import com.opik.enterprise.audit.pl.AuditSearch;
 import com.opik.enterprise.audit.south.AuditRecordMapper;
+import com.opik.enterprise.audit.south.AuditSettingMapper;
+import com.opik.enterprise.shared.Operator;
 import java.time.Clock;
 import java.util.Arrays;
 import java.util.List;
@@ -22,14 +25,14 @@ import org.springframework.transaction.annotation.Transactional;
 public class AuditAppService {
 
     private static final String RECORD_CODE_PREFIX = "AUD-";
-    /** rules.md §7's default; changing it is US-AUD-03's. */
-    private static final int RETENTION_DAYS = 180;
 
     private final AuditRecordMapper records;
+    private final AuditSettingMapper settings;
     private final Clock clock;
 
-    AuditAppService(AuditRecordMapper records, Clock clock) {
+    AuditAppService(AuditRecordMapper records, AuditSettingMapper settings, Clock clock) {
         this.records = records;
+        this.settings = settings;
         this.clock = clock;
     }
 
@@ -55,7 +58,24 @@ public class AuditAppService {
     @Transactional(readOnly = true)
     public AuditLog search(AuditSearch search) {
         return new AuditLog(records.search(criteriaOf(search)).stream().map(AuditAppService::viewOf).toList(),
-                RETENTION_DAYS);
+                getRetention().days());
+    }
+
+    /** {@code getRetention}: how long records are kept. */
+    @Transactional(readOnly = true)
+    public AuditRetention getRetention() {
+        return retentionOf(settings.findRetentionDays());
+    }
+
+    /** {@code changeRetention}: keeps records this long from now on. */
+    @Transactional
+    public AuditRetention changeRetention(AuditRetention retention, Operator operator) {
+        settings.saveRetentionDays(retention.days());
+        return retention;
+    }
+
+    private static AuditRetention retentionOf(Integer days) {
+        return days == null ? AuditRetention.DEFAULT : AuditRetention.ofDays(days);
     }
 
     private AuditRecordMapper.Criteria criteriaOf(AuditSearch search) {
