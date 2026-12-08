@@ -20,6 +20,8 @@ import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -167,6 +169,82 @@ class AssignCustomRoleTest {
                     .andExpect(jsonPath("$.role").value("Manage"))
                     .andExpect(jsonPath("$.roleDescription").doesNotExist());
         }
+    }
+
+    @ParameterizedTest(name = "AC-3: 林悦 as 评测员 asking Opik for {1} at {0} is {2}")
+    @CsvSource({
+            // 读取数据集
+            "/v1/private/datasets,                                          dataset_view,               allowed",
+            // 读取提示词
+            "/v1/private/prompts,                                           prompt_view,                allowed",
+            // 给 trace 加标注
+            "/v1/private/traces/0190a1b2-0000-7000-8000-0000000000aa/feedback-scores, trace_span_thread_annotate, allowed",
+            // 创建数据集
+            "/v1/private/datasets,                                          dataset_create,             refused",
+            // 读取仪表盘
+            "/v1/private/dashboards,                                        dashboard_view,             refused"})
+    void ac3OpikAllowsOrRefusesWhatEvaluatorGrantsAndARefusalChangesNothing(String path, String permission,
+            String result) throws Exception {
+        fixtures.removeMember(RISK, "lin.yue");
+        fixtures.member(RISK, "lin.yue", evaluatorId);
+        String linYue = fixtures.signIn("lin.yue");
+        Map<String, Object> before = snapshot();
+
+        ResultActions answer = callback(linYue, path, permission);
+        if (result.equals("allowed")) {
+            answer.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.user").value("lin.yue"))
+                    .andExpect(jsonPath("$.workspaceName").value(RISK))
+                    .andExpect(jsonPath("$.workspaceId").value(fixtures.workspaceId(RISK)));
+        } else {
+            answer.andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.user").doesNotExist())
+                    .andExpect(jsonPath("$.workspaceId").doesNotExist());
+            callback(sunHao, path, permission).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.user").value("sun.hao"));
+        }
+        callback(null, path, permission).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.user").doesNotExist());
+
+        assertThat(snapshot()).isEqualTo(before);
+    }
+
+    @ParameterizedTest(name = "AC-5: a service account asking for \"{0}\" is refused and none is created")
+    @CsvSource({"evaluator-id", "评测员"})
+    void ac5AServiceAccountCannotHoldACustomRoleAndNoneIsCreated(String role) throws Exception {
+        String asked = role.equals("evaluator-id") ? evaluatorId : role;
+        Map<String, Object> before = snapshot();
+
+        applyServiceAccount(sunHao, "risk-eval-ci", asked)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("SERVICE_ACCOUNT_ROLE_NOT_ALLOWED"));
+
+        assertThat(snapshot()).isEqualTo(before);
+    }
+
+    @Test
+    void ac5ReadOrWriteIsAcceptedFromTheManagerButNotFromOthers() throws Exception {
+        applyServiceAccount(sunHao, "risk-eval-read", "Read").andExpect(status().isCreated());
+        applyServiceAccount(sunHao, "risk-eval-write", "Write").andExpect(status().isCreated());
+        Map<String, Object> before = snapshot();
+
+        applyServiceAccount(fixtures.signIn("lin.yue"), "risk-eval-other", "Read").andExpect(status().isForbidden());
+        applyServiceAccount(null, "risk-eval-other", "Read").andExpect(status().isUnauthorized());
+
+        assertThat(snapshot()).isEqualTo(before);
+    }
+
+    private ResultActions callback(String session, String path, String permission) throws Exception {
+        String body = "{\"workspaceName\":\"" + RISK + "\",\"path\":\"" + path
+                + "\",\"requiredPermissions\":[\"" + permission + "\"]}";
+        return mockMvc.perform(as(session, post("/opik/auth-session"))
+                .contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    private ResultActions applyServiceAccount(String session, String name, String role) throws Exception {
+        String body = "{\"name\":\"" + name + "\",\"role\":\"" + role + "\",\"purpose\":\"风控评测流水线\"}";
+        return mockMvc.perform(as(session, post("/enterprise-api/workspaces/{name}/service-accounts", RISK))
+                .contentType(MediaType.APPLICATION_JSON).content(body));
     }
 
     private ResultActions workspaceRoles(String session, String workspace) throws Exception {
