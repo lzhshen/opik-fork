@@ -45,12 +45,20 @@ class DataOperationAuditTest {
 
     AuditScenario scenario;
     String wangLei;
+    String liNa;
+    String liuYang;
+    String ciRegressionKey;
 
     @BeforeEach
-    void seed() {
+    void seed() throws Exception {
         scenario = new AuditScenario(mockMvc, jdbc, identity, audit);
         scenario.reset();
+        String zhangWei = scenario.signIn("zhang.wei", "张伟", "AI 平台部");
         wangLei = scenario.signIn("wang.lei", "王磊", "研发 · Agent 组");
+        liNa = scenario.signIn("li.na", "李娜", "研发 · Agent 组");
+        liuYang = scenario.signIn("liu.yang", "刘洋", "研发 · Agent 组");
+        ciRegressionKey = scenario.field(scenario.applyServiceAccount(zhangWei, RD, "ci-regression-eval", "write",
+                "CI 流水线跑回归评测，写入实验结果"), "initialKey", "secret");
         scenario.forgetRecords();
     }
 
@@ -73,5 +81,122 @@ class DataOperationAuditTest {
             assertThat(record.sourceIp()).isEqualTo(OPIK_BACKEND);
             assertThat(record.toString()).doesNotContain(wangLei);
         });
+    }
+
+    @Test
+    void ac2LiNaDeletingTheProjectCodeReviewBotIsRecordedAsADataOperation() throws Exception {
+        String deleteProject = "/v1/private/projects/0193a1c2-code-review-bot";
+
+        assertThat(scenario.opikSessionCallback(liNa, RD, deleteProject, OPIK_BACKEND, "project_delete")
+                .getResponse().getStatus()).isEqualTo(200);
+
+        assertThat(scenario.awaitRecords(1)).singleElement().satisfies(record -> {
+            assertThat(record.actor()).isEqualTo("李娜");
+            assertThat(record.category().zh()).isEqualTo("数据操作");
+            assertThat(record.action().zh()).isEqualTo("删除项目");
+            assertThat(record.action().en()).isEqualTo("Deleted project");
+            assertThat(record.workspaceName()).isEqualTo(RD);
+            assertThat(record.detail()).isEqualTo("路径：" + deleteProject);
+            assertThat(record.result()).isEqualTo(AuditResult.SUCCESS);
+        });
+    }
+
+    @Test
+    void ac3ADeletionWithTheKeyOfCiRegressionEvalIsRecordedUnderTheServiceAccount() throws Exception {
+        assertThat(scenario.opikKeyCallback(ciRegressionKey, RD, DELETE_TRACES, OPIK_BACKEND,
+                new String[] {"trace_delete"}).getResponse().getStatus()).isEqualTo(200);
+
+        assertThat(scenario.awaitRecords(1)).singleElement().satisfies(record -> {
+            assertThat(record.actor()).isEqualTo("ci-regression-eval");
+            assertThat(record.actorAccount()).isNull();
+            assertThat(record.category()).isEqualTo(AuditCategory.DATA);
+            assertThat(record.action().zh()).isEqualTo("删除 trace");
+            assertThat(record.workspaceName()).isEqualTo(RD);
+            assertThat(record.result()).isEqualTo(AuditResult.SUCCESS);
+            assertThat(record.sourceIp()).isEqualTo(OPIK_BACKEND);
+            assertThat(record.toString()).doesNotContain(ciRegressionKey)
+                    .doesNotContain(ciRegressionKey.substring(8)).doesNotContain(ciRegressionKey.substring(0, 12));
+        });
+    }
+
+    @Test
+    void ac4LiuYangDeletingATraceIsRefusedAndRecordedAsAFailure() throws Exception {
+        assertThat(scenario.opikSessionCallback(liuYang, RD, DELETE_TRACES, OPIK_BACKEND, "trace_delete")
+                .getResponse().getStatus())
+                .as("refused: Opik deletes nothing")
+                .isEqualTo(403);
+
+        assertThat(scenario.awaitRecords(1)).singleElement().satisfies(record -> {
+            assertThat(record.actor()).isEqualTo("刘洋");
+            assertThat(record.actorAccount()).isEqualTo("liu.yang");
+            assertThat(record.category()).isEqualTo(AuditCategory.DATA);
+            assertThat(record.action().zh()).isEqualTo("删除 trace");
+            assertThat(record.workspaceName()).isEqualTo(RD);
+            assertThat(record.result()).isEqualTo(AuditResult.FAILURE);
+        });
+    }
+
+    @Test
+    void ac4ADeletionWithoutAValidSessionIsRefusedAndNamesNobody() throws Exception {
+        assertThat(scenario.opikSessionCallback(null, RD, DELETE_TRACES, OPIK_BACKEND, "trace_delete")
+                .getResponse().getStatus()).isEqualTo(401);
+        assertThat(scenario.opikSessionCallback("no-such-session", RD, DELETE_TRACES, OPIK_BACKEND,
+                "trace_delete").getResponse().getStatus()).isEqualTo(401);
+        // a deletion afterwards: once its record is there, the refused ones would have been too
+        scenario.opikSessionCallback(wangLei, RD, DELETE_TRACES, OPIK_BACKEND, "trace_delete");
+
+        assertThat(scenario.awaitRecords(1)).singleElement()
+                .satisfies(record -> assertThat(record.actor()).isEqualTo("王磊"));
+    }
+
+    @Test
+    void ac5LiuYangViewingTheLogAndTracesLeavesNoDataOperationRecord() throws Exception {
+        assertThat(scenario.opikSessionCallback(liuYang, RD, "/v1/private/projects/support-agent", OPIK_BACKEND,
+                "project_data_view").getResponse().getStatus()).isEqualTo(200);
+        assertThat(scenario.opikSessionCallback(liuYang, RD, "/v1/private/traces", OPIK_BACKEND)
+                .getResponse().getStatus()).isEqualTo(200);
+        assertThat(scenario.opikSessionCallback(liuYang, RD, "/v1/private/traces/0193a1c2-trace", OPIK_BACKEND)
+                .getResponse().getStatus()).isEqualTo(200);
+        // a deletion afterwards: once its record is there, any record of viewing would have been too
+        scenario.opikSessionCallback(wangLei, RD, DELETE_TRACES, OPIK_BACKEND, "trace_delete");
+
+        assertThat(scenario.awaitRecords(1)).singleElement()
+                .satisfies(record -> assertThat(record.actor()).isEqualTo("王磊"));
+    }
+
+    @Test
+    void deletingAThreadWhichOpikNamesNoPermissionForIsRecordedAsDeletingTraces() throws Exception {
+        String deleteThreads = "/v1/private/traces/threads/delete";
+
+        assertThat(scenario.opikSessionCallback(wangLei, RD, deleteThreads, OPIK_BACKEND)
+                .getResponse().getStatus()).isEqualTo(200);
+
+        assertThat(scenario.awaitRecords(1)).singleElement().satisfies(record -> {
+            assertThat(record.action().zh()).isEqualTo("删除 trace");
+            assertThat(record.detail()).isEqualTo("路径：" + deleteThreads);
+        });
+    }
+
+    @Test
+    void whenTheRecordCannotBeWrittenOpikIsStillAnsweredAsUsual() throws Exception {
+        int wangLeiStatus;
+        int liuYangStatus;
+        int keyStatus;
+        jdbc.execute("RENAME TABLE audit_record TO audit_record_unavailable");
+        try {
+            wangLeiStatus = scenario.opikSessionCallback(wangLei, RD, DELETE_TRACES, OPIK_BACKEND, "trace_delete")
+                    .getResponse().getStatus();
+            liuYangStatus = scenario.opikSessionCallback(liuYang, RD, DELETE_TRACES, OPIK_BACKEND, "trace_delete")
+                    .getResponse().getStatus();
+            keyStatus = scenario.opikKeyCallback(ciRegressionKey, RD, DELETE_TRACES, OPIK_BACKEND,
+                    new String[] {"trace_delete"}).getResponse().getStatus();
+            Thread.sleep(300);
+        } finally {
+            jdbc.execute("RENAME TABLE audit_record_unavailable TO audit_record");
+        }
+
+        assertThat(wangLeiStatus).isEqualTo(200);
+        assertThat(liuYangStatus).isEqualTo(403);
+        assertThat(keyStatus).isEqualTo(200);
     }
 }
