@@ -13,6 +13,7 @@ const adminRoles: Record<keyof typeof zh, string> = {
   actions: "Actions",
   builtIn: "Default",
   custom: "Custom",
+  edit: "Edit",
   duplicate: "Duplicate",
   listUnavailable:
     "The roles cannot be loaded right now. Please try again later.",

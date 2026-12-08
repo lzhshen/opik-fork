@@ -25,7 +25,9 @@ import {
   CreateCustomRoleRefusal,
   NewCustomRole,
   RoleCatalog,
+  RoleSummary,
   createCustomRole,
+  reviseCustomRole,
 } from "../api";
 import { formatRoleLabel, messagesOf, useMessages } from "../i18n";
 
@@ -39,23 +41,28 @@ const BUILT_IN_NAMES = (["zh", "en"] as const).flatMap((locale) =>
 
 type CustomRoleDialogProps = {
   catalog: RoleCatalog;
-  /** What the dialog opens with: blank for 创建自定义角色, prefilled for 复制. */
+  /** What the dialog opens with: blank for 创建自定义角色, prefilled for 复制 and 编辑. */
   draft: NewCustomRole;
+  /** The custom role being edited and how many members hold it; absent when creating one. */
+  editing?: { roleId: string; memberCount: number };
   onClose: () => void;
   /** The list to refresh once the role is saved. */
   listQueryKey: readonly unknown[];
 };
 
 /**
- * 创建自定义角色 (prototype modal `role`, action `doSaveRole`, handlers `roleBase` and `perm`): a name, a base role
+ * 创建自定义角色 and 编辑自定义角色 (prototype modal `role`, action `doSaveRole`, handlers `roleBase` and `perm`): a name, a base role
  * of Write, Annotate or Read and a tick per permission name. A tick that differs from the base role is marked 新增 or
  * 移除; switching the base role clears them. The four "workspace management" names cannot be ticked (`LOCKED`).
+ * Editing a role members hold warns that their permissions change as soon as it is saved (US-ROLE-03); a role
+ * keeps its own name without it counting as taken.
  */
 const CustomRoleDialog: React.FC<CustomRoleDialogProps> = ({
   catalog,
   draft,
   onClose,
   listQueryKey,
+  editing,
 }) => {
   const {
     customRoles: text,
@@ -104,14 +111,22 @@ const CustomRoleDialog: React.FC<CustomRoleDialogProps> = ({
       .filter((permission) => overrides[permission] === allowed);
 
   const saving = useMutation({
-    mutationFn: () =>
-      createCustomRole({
+    mutationFn: (): Promise<
+      | { created: RoleSummary }
+      | { revised: RoleSummary }
+      | { refused: CreateCustomRoleRefusal }
+    > => {
+      const saved = {
         name: name.trim(),
         description: description.trim(),
         baseRole,
         added: changed(true),
         removed: changed(false),
-      }),
+      };
+      return editing
+        ? reviseCustomRole(editing.roleId, saved)
+        : createCustomRole(saved);
+    },
     onSuccess: async (outcome) => {
       if ("refused" in outcome) {
         setRefusal(outcome.refused);
@@ -132,7 +147,9 @@ const CustomRoleDialog: React.FC<CustomRoleDialogProps> = ({
     }
     if (
       BUILT_IN_NAMES.includes(trimmed) ||
-      catalog.roles.some((role) => role.name === trimmed)
+      catalog.roles.some(
+        (role) => role.name === trimmed && role.id !== editing?.roleId,
+      )
     ) {
       setRefusal("name-taken");
       return;
@@ -145,7 +162,7 @@ const CustomRoleDialog: React.FC<CustomRoleDialogProps> = ({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{text.create}</DialogTitle>
+          <DialogTitle>{editing ? text.edit : text.create}</DialogTitle>
         </DialogHeader>
         <div className="flex items-start gap-3">
           <div className="flex grow flex-col gap-1.5">
@@ -188,6 +205,11 @@ const CustomRoleDialog: React.FC<CustomRoleDialogProps> = ({
             onChange={(event) => setDescription(event.target.value)}
           />
         </div>
+        {editing && editing.memberCount > 0 && (
+          <p className="comet-body-s rounded bg-warning-box-bg px-4 py-3 text-warning-box-text">
+            {text.inUse.replace("{n}", String(editing.memberCount))}
+          </p>
+        )}
         <Table aria-label={text.permission}>
           <TableHeader>
             <TableRow>

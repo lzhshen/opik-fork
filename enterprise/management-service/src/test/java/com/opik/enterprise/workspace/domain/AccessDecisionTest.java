@@ -42,7 +42,22 @@ class AccessDecisionTest {
         }
 
         @Override
+        public boolean existsByNameExcluding(String name, String roleId) {
+            return existsByName(name);
+        }
+
+        @Override
         public void add(Role role) {
+            throw new UnsupportedOperationException("read-only roles store");
+        }
+
+        @Override
+        public void replace(Role role) {
+            throw new UnsupportedOperationException("read-only roles store");
+        }
+
+        @Override
+        public void remove(Role role) {
             throw new UnsupportedOperationException("read-only roles store");
         }
     };

@@ -649,7 +649,7 @@ describe("US-ROLE-02 AC-1: creating a custom role", () => {
         "标注",
         "0",
         "0",
-        "复制",
+        "编辑复制删除",
       ]),
     );
 
@@ -953,19 +953,6 @@ describe("US-ROLE-02 AC-6: duplicating a role", () => {
         removed: [],
       },
     ]);
-  });
-});
-
-describe("US-ROLE-02: scope", () => {
-  it("a custom role's row offers only 复制: editing and deleting arrive with US-ROLE-03", async () => {
-    managementService(ZHANG_WEI, [EVALUATOR_ROLE]);
-    await openInBrowser("/admin/roles");
-
-    expect(
-      within(await rowOf("评测员"))
-        .getAllByRole("button")
-        .map((button) => button.textContent),
-    ).toEqual(["复制"]);
   });
 });
 

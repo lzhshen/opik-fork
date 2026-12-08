@@ -19,6 +19,16 @@ const customRoles: Record<keyof typeof zh, string> = {
   nameTooLong: "A role name is at most 64 characters",
   saveFailed: "The role could not be saved. Please try again later.",
   copySuffix: " copy",
+  // Editing and deleting custom roles (US-ROLE-03, prototype modals `role` with an id and `delRole`).
+  edit: "Edit custom role",
+  inUse:
+    "{n} member(s) use this role. Their permissions change as soon as you save.",
+  deleteTitle: "Delete custom role",
+  deleteConfirm: "Delete the role {name}?",
+  delete: "Delete",
+  deleted: "Role deleted",
+  deleteInUse: "{n} member(s) use this role. Reassign them first",
+  deleteFailed: "The role could not be deleted. Please try again later.",
   shadedLegend:
     "Shaded cells are where a custom role differs from its base role.",
 };

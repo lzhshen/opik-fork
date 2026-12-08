@@ -88,8 +88,9 @@ class RoleTest {
         Role role = Role.builtIn(id).orElseThrow();
 
         assertThat(role.kind()).isEqualTo(Role.Kind.BUILT_IN);
-        assertThatThrownBy(role::revise).isInstanceOf(BuiltInRoleImmutableException.class);
-        assertThatThrownBy(role::retire).isInstanceOf(BuiltInRoleImmutableException.class);
+        assertThatThrownBy(() -> role.revise("Renamed", null, Role.READ_ID, Set.of(), Set.of()))
+                .isInstanceOf(BuiltInRoleImmutableException.class);
+        assertThatThrownBy(() -> role.retire(0)).isInstanceOf(BuiltInRoleImmutableException.class);
     }
 
     @Test
@@ -219,5 +220,79 @@ class RoleTest {
         assertThat(copy.removed()).isEqualTo(evaluator.removed());
         assertThat(copy.description()).isEqualTo(evaluator.description());
         assertThat(copy.permissions().permissions()).isEqualTo(evaluator.permissions().permissions());
+    }
+
+    private static Role evaluator() {
+        return Role.defineCustom("r-1", "评测员", "在标注的基础上，可查看数据集、实验和提示词。", Role.ANNOTATE_ID,
+                Set.of(Permission.DATASET_VIEW, Permission.EXPERIMENT_VIEW, Permission.PROMPT_VIEW), Set.of());
+    }
+
+    @Test
+    void usRole03Ac2RevisingEvaluatorWithoutPromptViewTakesItAwayAndKeepsTheRest() {
+        Role revised = evaluator().revise("评测员", "可查看数据集和实验。", Role.ANNOTATE_ID,
+                Set.of(Permission.DATASET_VIEW, Permission.EXPERIMENT_VIEW), Set.of());
+
+        assertThat(revised.id()).isEqualTo("r-1");
+        assertThat(revised.kind()).isEqualTo(Role.Kind.CUSTOM);
+        assertThat(revised.name()).isEqualTo("评测员");
+        assertThat(revised.description()).isEqualTo("可查看数据集和实验。");
+        assertThat(revised.added()).containsExactlyInAnyOrder(Permission.DATASET_VIEW, Permission.EXPERIMENT_VIEW);
+        assertThat(revised.permissions().permissions()).containsExactlyInAnyOrder(Permission.PROJECT_DATA_VIEW,
+                Permission.TRACE_SPAN_THREAD_ANNOTATE, Permission.ANNOTATION_QUEUE_VIEW,
+                Permission.ANNOTATION_QUEUE_ANNOTATE, Permission.DATASET_VIEW, Permission.EXPERIMENT_VIEW);
+    }
+
+    @Test
+    void usRole03Ac2SwitchingTheBaseRoleRecomputesAndDropsAdjustmentsTheNewBaseAlreadyStates() {
+        Role revised = evaluator().revise("评测员", null, Role.READ_ID,
+                Set.of(Permission.DATASET_VIEW, Permission.TRACE_SPAN_THREAD_ANNOTATE),
+                Set.of(Permission.DASHBOARD_VIEW, Permission.ANNOTATION_QUEUE_ANNOTATE));
+
+        assertThat(revised.baseRoleId()).contains(Role.READ_ID);
+        assertThat(revised.added()).containsExactly(Permission.TRACE_SPAN_THREAD_ANNOTATE);
+        assertThat(revised.removed()).containsExactly(Permission.DASHBOARD_VIEW);
+        assertThat(revised.permissions().permissions()).contains(Permission.TRACE_SPAN_THREAD_ANNOTATE,
+                Permission.DATASET_VIEW).doesNotContain(Permission.DASHBOARD_VIEW, Permission.ANNOTATION_QUEUE_ANNOTATE);
+    }
+
+    @ParameterizedTest(name = "AC-2: revising cannot take base role {0}")
+    @ValueSource(strings = {"manage", "no-such-role"})
+    void usRole03Ac2ARevisedRoleStillStartsFromWriteAnnotateOrRead(String baseRoleId) {
+        assertThatThrownBy(() -> evaluator().revise("评测员", null, baseRoleId, Set.of(), Set.of()))
+                .isInstanceOf(InvalidBaseRoleException.class);
+    }
+
+    @ParameterizedTest(name = "AC-2: revising cannot add {0}")
+    @ValueSource(strings = {"MEMBER_MANAGE", "ORIGINAL_DATA_VIEW"})
+    void usRole03Ac2ARevisedRoleStillRefusesWorkspaceManagementAndNotEnabledNames(Permission locked) {
+        assertThatThrownBy(() -> evaluator().revise("评测员", null, Role.WRITE_ID, Set.of(locked), Set.of()))
+                .isInstanceOf(PermissionNotAdjustableException.class);
+    }
+
+    @Test
+    void usRole03Ac2ARevisedNameIsStillRequiredAndAtMost64Characters() {
+        assertThatThrownBy(() -> evaluator().revise("  ", null, Role.ANNOTATE_ID, Set.of(), Set.of()))
+                .isInstanceOf(InvalidRoleNameException.class);
+        assertThatThrownBy(() -> evaluator().revise("评".repeat(65), null, Role.ANNOTATE_ID, Set.of(), Set.of()))
+                .isInstanceOf(InvalidRoleNameException.class);
+    }
+
+    @Test
+    void usRole03Ac3ARoleSomeoneUsesCannotBeRetired() {
+        assertThatThrownBy(() -> evaluator().retire(1))
+                .isInstanceOf(RoleInUseException.class)
+                .extracting("membersUsing").isEqualTo(1L);
+    }
+
+    @Test
+    void usRole03Ac4ARoleNobodyUsesCanBeRetired() {
+        evaluator().retire(0);
+    }
+
+    @ParameterizedTest(name = "AC-5: renaming to \"{0}\" is refused")
+    @ValueSource(strings = {"只读", "Read", "read", " 管理 "})
+    void usRole03Ac5ARenameCannotTakeADefaultRolesName(String name) {
+        assertThatThrownBy(() -> evaluator().revise(name, null, Role.ANNOTATE_ID, Set.of(), Set.of()))
+                .isInstanceOf(RoleNameTakenException.class);
     }
 }

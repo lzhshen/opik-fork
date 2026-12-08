@@ -877,7 +877,7 @@ export const fetchRoles = async (): Promise<RoleCatalog | null> => {
 };
 
 /**
- * A custom role to create (`createCustomRole`): `baseRole` is `write`, `annotate` or `read`; `added` and `removed`
+ * A custom role to create (`createCustomRole`) or save (`reviseCustomRole`): `baseRole` is `write`, `annotate` or `read`; `added` and `removed`
  * are the permission names that differ from it. A copy of another role is sent the same way.
  */
 export type NewCustomRole = {
@@ -916,6 +916,52 @@ export const createCustomRole = async (
     code?: string;
   } | null;
   return { refused: CUSTOM_ROLE_REFUSALS[error?.code ?? ""] ?? "failed" };
+};
+
+/** Saves changes to a custom role (platform admins only); whoever holds it gets the new permissions at once. */
+export const reviseCustomRole = async (
+  roleId: string,
+  draft: NewCustomRole,
+): Promise<{ revised: RoleSummary } | { refused: CreateCustomRoleRefusal }> => {
+  const response = await send(
+    `/enterprise-api/roles/${encodeURIComponent(roleId)}`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(draft),
+    },
+  );
+  if (response.ok) {
+    return { revised: (await response.json()) as RoleSummary };
+  }
+  const error = (await response.json().catch(() => null)) as {
+    code?: string;
+  } | null;
+  return { refused: CUSTOM_ROLE_REFUSALS[error?.code ?? ""] ?? "failed" };
+};
+
+/** Deleting a custom role: done, refused because `memberCount` members still hold it, or failed. */
+export type DeleteCustomRoleOutcome =
+  | { deleted: true }
+  | { inUse: number }
+  | { failed: true };
+
+/** Deletes a custom role nobody holds (platform admins only). */
+export const deleteCustomRole = async (
+  roleId: string,
+): Promise<DeleteCustomRoleOutcome> => {
+  const response = await send(
+    `/enterprise-api/roles/${encodeURIComponent(roleId)}`,
+    { method: "DELETE" },
+  );
+  if (response.ok) return { deleted: true };
+  const error = (await response.json().catch(() => null)) as {
+    code?: string;
+    memberCount?: number;
+  } | null;
+  return error?.code === "ROLE_IN_USE"
+    ? { inUse: error.memberCount ?? 1 }
+    : { failed: true };
 };
 
 /** The platform's spans per day up to yesterday, oldest first (`getDailySpans`); `available` false shows "no data". */

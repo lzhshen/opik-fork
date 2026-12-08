@@ -4,6 +4,7 @@ import com.opik.enterprise.workspace.domain.role.Permission;
 import com.opik.enterprise.workspace.domain.role.Role;
 import com.opik.enterprise.workspace.south.adapter.RoleMapper.AdjustmentRow;
 import com.opik.enterprise.workspace.south.adapter.RoleMapper.CustomRoleRow;
+import com.opik.enterprise.workspace.domain.role.RoleInUseException;
 import com.opik.enterprise.workspace.domain.role.RoleNameTakenException;
 import com.opik.enterprise.workspace.south.port.RoleRepository;
 import java.util.List;
@@ -11,6 +12,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Repository;
 
@@ -58,13 +60,47 @@ class MyBatisRoleRepository implements RoleRepository {
     }
 
     @Override
+    public boolean existsByNameExcluding(String name, String roleId) {
+        return mapper.existsByNameExcluding(name, roleId);
+    }
+
+    @Override
     public void add(Role role) {
         try {
-            mapper.insertCustom(new CustomRoleRow(role.id(), role.name(), role.baseRoleId().orElseThrow(),
-                    role.description()));
+            mapper.insertCustom(row(role));
         } catch (DuplicateKeyException e) {
             throw new RoleNameTakenException(role.name(), e);
         }
+        insertAdjustments(role);
+    }
+
+    @Override
+    public void replace(Role role) {
+        try {
+            mapper.updateCustom(row(role));
+        } catch (DuplicateKeyException e) {
+            throw new RoleNameTakenException(role.name(), e);
+        }
+        mapper.deleteAdjustmentsOf(role.id());
+        insertAdjustments(role);
+    }
+
+    @Override
+    public void remove(Role role) {
+        try {
+            // The adjustments go with the row (ON DELETE CASCADE).
+            mapper.deleteCustom(role.id());
+        } catch (DataIntegrityViolationException e) {
+            // fk_workspace_member_role: someone was given the role after it was counted unused; at least one holds it.
+            throw new RoleInUseException(1, e);
+        }
+    }
+
+    private static CustomRoleRow row(Role role) {
+        return new CustomRoleRow(role.id(), role.name(), role.baseRoleId().orElseThrow(), role.description());
+    }
+
+    private void insertAdjustments(Role role) {
         role.added().forEach(permission ->
                 mapper.insertAdjustment(new AdjustmentRow(role.id(), permission.permissionName(), ADDED)));
         role.removed().forEach(permission ->

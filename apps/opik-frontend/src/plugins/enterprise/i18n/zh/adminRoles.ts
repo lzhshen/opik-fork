@@ -12,6 +12,7 @@ const adminRoles = {
   actions: "操作",
   builtIn: "默认",
   custom: "自定义",
+  edit: "编辑",
   duplicate: "复制",
   listUnavailable: "角色列表暂时无法加载，请稍后再试。",
   // Descriptions of the built-in roles, keyed by their English names.
