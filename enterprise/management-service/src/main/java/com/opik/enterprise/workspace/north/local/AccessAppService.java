@@ -5,11 +5,14 @@ import com.opik.enterprise.workspace.domain.Decision;
 import com.opik.enterprise.workspace.domain.KeyRefusal;
 import com.opik.enterprise.workspace.domain.Requirement;
 import com.opik.enterprise.workspace.domain.Subject;
+import com.opik.enterprise.workspace.domain.role.Permission;
 import com.opik.enterprise.workspace.domain.serviceaccount.ApiKey;
 import com.opik.enterprise.workspace.domain.serviceaccount.ServiceAccount;
 import com.opik.enterprise.workspace.domain.workspace.Workspace;
 import com.opik.enterprise.workspace.pl.OperationAuthorization;
 import com.opik.enterprise.workspace.pl.CallbackAuthorization;
+import com.opik.enterprise.workspace.pl.DataOperationJudged;
+import com.opik.enterprise.workspace.pl.DataOperationKind;
 import com.opik.enterprise.workspace.pl.KeyAccessDenied;
 import com.opik.enterprise.workspace.south.port.RoleRepository;
 import com.opik.enterprise.workspace.south.port.ServiceAccountRepository;
@@ -50,20 +53,35 @@ public class AccessAppService {
         this.clock = clock;
     }
 
-    /** Opik's session callback: may the holder of this session make a request needing this, in this workspace. */
+    /** May the holder of this session make a request needing this, in this workspace. */
     @Transactional(readOnly = true)
     public CallbackAuthorization authorizeSession(String sessionToken, String workspaceName, Requirement requirement) {
         return authorize(sessions.resolve(sessionToken), workspaceName, requirement);
     }
 
     /**
+     * Opik's session callback: may the holder of this session make the request to {@code path} needing this, in this
+     * workspace. A request deleting data publishes {@link DataOperationJudged}, allowed or not, which audit records
+     * without holding up the answer (ADR-0004); {@code sourceIp} is where the callback came from.
+     */
+    @Transactional(readOnly = true)
+    public CallbackAuthorization authorizeSession(String sessionToken, String workspaceName, String path,
+            Requirement requirement, String sourceIp) {
+        Subject subject = sessions.resolve(sessionToken);
+        CallbackAuthorization authorization = authorize(subject, workspaceName, requirement);
+        judged(subject, workspaceName, path, requirement, authorization, sourceIp);
+        return authorization;
+    }
+
+    /**
      * Opik's API-key callback: may the holder of this key make a request needing this, in this workspace. Only a key
      * of a service account in effect counts; it acts under the service account's name. Never leaves this context.
-     * A refusal publishes {@link KeyAccessDenied} for the audit trail, which records it without holding up the
-     * answer (ADR-0004); {@code sourceIp} is where the callback came from.
+     * A refusal publishes {@link KeyAccessDenied} and a request deleting data {@link DataOperationJudged} for the
+     * audit trail, which records them without holding up the answer (ADR-0004); {@code sourceIp} is where the
+     * callback came from.
      */
-    public CallbackAuthorization authorizeApiKey(String secret, String workspaceName, Requirement requirement,
-            String sourceIp) {
+    public CallbackAuthorization authorizeApiKey(String secret, String workspaceName, String path,
+            Requirement requirement, String sourceIp) {
         String digest = secret == null || secret.isBlank() ? null : ApiKey.digestOf(secret);
         Optional<ServiceAccount> holder = digest == null ? Optional.empty() : serviceAccounts.findByKeyDigest(digest);
         Optional<ApiKey> key = holder.flatMap(serviceAccount -> serviceAccount.keyFor(secret));
@@ -74,7 +92,35 @@ public class AccessAppService {
         } else {
             refused(key.isPresent() ? holder : Optional.empty(), digest, workspaceName, sourceIp);
         }
+        judged(subject, workspaceName, path, requirement, authorization, sourceIp);
         return authorization;
+    }
+
+    /**
+     * Only for the audit trail: a request deleting data by someone known, allowed or not, is published; failing to
+     * publish is logged and never changes the answer (ADR-0004). Viewing and exporting are not recorded (Q4).
+     */
+    private void judged(Subject subject, String workspaceName, String path, Requirement requirement,
+            CallbackAuthorization authorization, String sourceIp) {
+        if (!subject.isAuthenticated()) {
+            return;
+        }
+        try {
+            dataOperation(requirement).ifPresent(operation -> events.publishEvent(new DataOperationJudged(
+                    subject.isServiceAccount() ? null : subject.account(), subject.name(), operation,
+                    workspaceName, path, authorization.outcome() == CallbackAuthorization.Outcome.ALLOWED,
+                    sourceIp, clock.instant())));
+        } catch (RuntimeException e) {
+            log.error("Could not publish a data operation in workspace {}", workspaceName, e);
+        }
+    }
+
+    private static Optional<DataOperationKind> dataOperation(Requirement requirement) {
+        if (!(requirement instanceof Requirement.Permissions needed)) {
+            return Optional.empty();
+        }
+        return needed.permissions().stream().sorted().map(Permission::permissionName)
+                .map(DataOperationKind::needing).flatMap(Optional::stream).findFirst();
     }
 
     private void refused(Optional<ServiceAccount> holder, String digest, String workspaceName, String sourceIp) {

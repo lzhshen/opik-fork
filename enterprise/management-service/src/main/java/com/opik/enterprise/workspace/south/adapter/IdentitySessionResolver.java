@@ -18,8 +18,8 @@ class IdentitySessionResolver implements SessionResolver {
     public Subject resolve(String sessionToken) {
         return identity.resolveSession(sessionToken)
                 .map(principal -> principal.platformAdmin()
-                        ? Subject.platformAdmin(principal.account())
-                        : Subject.employee(principal.account()))
+                        ? Subject.platformAdmin(principal.account(), principal.name())
+                        : Subject.employee(principal.account(), principal.name()))
                 .orElse(Subject.unauthenticated());
     }
 }

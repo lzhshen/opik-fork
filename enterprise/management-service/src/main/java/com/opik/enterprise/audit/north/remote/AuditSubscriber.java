@@ -13,6 +13,7 @@ import com.opik.enterprise.workspace.pl.ApiKeyRevoked;
 import com.opik.enterprise.workspace.pl.CustomRoleCreated;
 import com.opik.enterprise.workspace.pl.CustomRoleDeleted;
 import com.opik.enterprise.workspace.pl.CustomRoleRevised;
+import com.opik.enterprise.workspace.pl.DataOperationJudged;
 import com.opik.enterprise.workspace.pl.KeyAccessDenied;
 import com.opik.enterprise.workspace.pl.ManagerAssigned;
 import com.opik.enterprise.workspace.pl.ManagerRevoked;
@@ -38,7 +39,8 @@ import org.springframework.stereotype.Component;
 /**
  * Records management operations and sign-in events (design §3.4). Each arrives on the emitter's thread inside its
  * transaction, so a record that cannot be written rolls the operation back (ADR-0004); the source address is read
- * from the request being served. Refused Opik callbacks are the exception: recorded afterwards, on their own thread.
+ * from the request being served. What Opik's callbacks judged (refused keys, deletions) is the exception: recorded
+ * afterwards, on its own thread.
  */
 @Component
 class AuditSubscriber {
@@ -187,6 +189,17 @@ class AuditSubscriber {
             audit.append(AuditEntries.of(event));
         } catch (RuntimeException e) {
             LOG.error("Could not record a refused API key call in workspace {}", event.workspaceName(), e);
+        }
+    }
+
+    /** A deletion Opik asked about, allowed or not, recorded like a refused key: afterwards, never retried. */
+    @Async(AuditAsyncConfiguration.EXECUTOR)
+    @EventListener
+    void on(DataOperationJudged event) {
+        try {
+            audit.append(AuditEntries.of(event));
+        } catch (RuntimeException e) {
+            LOG.error("Could not record a data operation in workspace {}", event.workspaceName(), e);
         }
     }
 

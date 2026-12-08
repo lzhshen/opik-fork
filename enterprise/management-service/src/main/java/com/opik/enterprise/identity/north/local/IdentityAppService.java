@@ -194,7 +194,8 @@ public class IdentityAppService {
     @Transactional(readOnly = true)
     public Optional<SessionPrincipal> resolveSession(String sessionToken) {
         return whoAmI(sessionToken)
-                .map(principal -> new SessionPrincipal(principal.account(), principal.platformAdmin()));
+                .map(principal -> new SessionPrincipal(principal.account(), principal.name(),
+                        principal.platformAdmin()));
     }
 
     /**
