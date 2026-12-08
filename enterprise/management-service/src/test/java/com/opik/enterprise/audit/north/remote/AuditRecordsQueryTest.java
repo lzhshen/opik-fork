@@ -21,6 +21,8 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -117,6 +119,32 @@ class AuditRecordsQueryTest {
                 .andExpect(jsonPath("$.records[0].result").value("SUCCESS"))
                 .andExpect(jsonPath("$.records[6].category").value("SETTINGS"))
                 .andExpect(jsonPath("$.records", hasSize(7)));
+    }
+
+    @ParameterizedTest(name = "{0}={1}")
+    @CsvSource(delimiter = '|', textBlock = """
+            category  | WORKSPACE  | 创建工作区
+            workspace | cs-chatbot | 修改成员角色
+            result    | FAILURE    | 登录失败;API Key 请求被拒绝
+            q         | 评测员      | 创建自定义角色
+            """)
+    void ac2OneConditionLeavesOnlyTheRecordsMatchingIt(String parameter, String value, String expected)
+            throws Exception {
+        records(zhangWei, get(RECORDS).param(parameter, value))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.records[*].action.zh").value(contains(expected.split(";"))));
+    }
+
+    @Test
+    void ac2TheKeywordAlsoFindsTheActorsAccountTheTargetTheEnglishActionAndTheDetail() throws Exception {
+        for (String[] keywordAndAction : new String[][] {{"ZHOU.TING", CHEN_JING_ROLE_CHANGED},
+                {"rag-search", RAG_SEARCH_REQUESTED}, {"sign-in FAILED", WU_QIANG_SIGN_IN_FAILED},
+                {"已删除的 Key", CI_KEY_REJECTED}, {"吴强", WU_QIANG_SIGN_IN_FAILED}}) {
+            records(zhangWei, get(RECORDS).param("q", keywordAndAction[0]))
+                    .andExpect(jsonPath("$.records[*].action.zh").value(contains(keywordAndAction[1])));
+        }
+        records(zhangWei, get(RECORDS).param("q", "1_0 天"))
+                .andExpect(jsonPath("$.records", hasSize(0)));
     }
 
     void record(String beijingTime, String account, String name, AuditAction action, String target,

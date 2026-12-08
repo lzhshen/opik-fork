@@ -7,7 +7,9 @@ import com.opik.enterprise.audit.pl.AuditRecordView;
 import com.opik.enterprise.audit.pl.AuditResult;
 import com.opik.enterprise.audit.pl.AuditSearch;
 import com.opik.enterprise.audit.south.AuditRecordMapper;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -49,7 +51,32 @@ public class AuditAppService {
     /** The records the platform admin is looking for, newest first, with how long records are kept. */
     @Transactional(readOnly = true)
     public AuditLog search(AuditSearch search) {
-        return new AuditLog(records.search().stream().map(AuditAppService::viewOf).toList(), RETENTION_DAYS);
+        return new AuditLog(records.search(criteriaOf(search)).stream().map(AuditAppService::viewOf).toList(),
+                RETENTION_DAYS);
+    }
+
+    private static AuditRecordMapper.Criteria criteriaOf(AuditSearch search) {
+        String keyword = blankToNull(search.keyword());
+        return new AuditRecordMapper.Criteria(
+                search.category() == null ? null : search.category().name(),
+                blankToNull(search.workspaceName()),
+                search.result() == null ? null : search.result() == AuditResult.SUCCESS,
+                keyword == null ? null : "%" + escapeLike(keyword.strip()) + "%",
+                keyword == null ? List.of() : actionsNamed(keyword.strip()));
+    }
+
+    /** The actions whose Chinese or English name contains the keyword, ignoring case. */
+    private static List<String> actionsNamed(String keyword) {
+        String needle = keyword.toLowerCase(Locale.ROOT);
+        return Arrays.stream(AuditAction.values())
+                .filter(action -> action.zh().toLowerCase(Locale.ROOT).contains(needle)
+                        || action.en().toLowerCase(Locale.ROOT).contains(needle))
+                .map(AuditAction::name)
+                .toList();
+    }
+
+    private static String escapeLike(String keyword) {
+        return keyword.replace("!", "!!").replace("%", "!%").replace("_", "!_");
     }
 
     private static AuditRecordView viewOf(AuditRecordMapper.AuditRecordRow row) {

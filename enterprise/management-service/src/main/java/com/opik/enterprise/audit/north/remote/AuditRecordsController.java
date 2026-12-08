@@ -11,6 +11,7 @@ import com.opik.enterprise.shared.PlatformAdminOnly;
 import java.time.Instant;
 import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** The admin console's audit log (US-AUD-02): every record of the platform, for platform admins only. */
@@ -25,8 +26,10 @@ class AuditRecordsController {
 
     @GetMapping("/enterprise-api/audit-records")
     @PlatformAdminOnly
-    AuditLogJson search() {
-        return AuditLogJson.of(audit.search(AuditSearch.EVERYTHING));
+    AuditLogJson search(@RequestParam(required = false) AuditCategory category,
+            @RequestParam(required = false) String workspace, @RequestParam(required = false) AuditResult result,
+            @RequestParam(required = false) String q) {
+        return AuditLogJson.of(audit.search(new AuditSearch(category, workspace, result, q)));
     }
 
     record AuditLogJson(List<RecordJson> records, int retentionDays) {
