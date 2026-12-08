@@ -265,14 +265,14 @@ stories:
     title: "审计日志导出与保留期"
     wave: 15
     priority: P2
-    status: pending
-    pr: ""
+    status: done
+    pr: "#42"
   US-AUD-04:
     title: "工作区操作记录"
     wave: 15
     priority: P2
-    status: pending
-    pr: ""
+    status: done
+    pr: "#43"
   # --- Wave 16（可并行 · 优先级闭环里程碑）---
   US-AUD-05:
     title: "数据操作审计"

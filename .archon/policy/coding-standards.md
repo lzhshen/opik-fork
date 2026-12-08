@@ -48,6 +48,8 @@
 - **测试质量（`tdd`）**：只测公开接缝（HTTP 接口、鉴权回调防腐层、南向适配器契约、插件 UI 行为），不测私有方法，不 mock 内部协作者，不写重算实现逻辑的同义反复断言。
 - **鉴权回调热路径故障隔离（ADR-0004）**：在 `/opik/auth`、`/opik/auth-session` 回调中，凡仅为审计/统计目的追加的额外查询或事件发布，要么整体放入异步线程执行，要么在回调线程包裹 `try/catch` 降级并仅记日志，严禁因审计辅助逻辑异常改变鉴权回调本身的 `200`/`401`/`403` 响应。
 - **跨模块 `pl` 事件类型化**：事件中属于有限集合的语义字段（拒绝原因、角色/操作类型、结果状态等）优先在发出方 `pl` 包暴露强类型枚举；若兼容既有 `String` 码值，消费方映射必须使用 `getOrDefault` 或 fail-fast 校验，禁止无兜底的 `Map.get()`。
+- **入口鉴权单次裁决与归档语义显式化**：`OperationAuthorizationInterceptor` 仅负责提取注解/Cookie/路径参数并将 `AccessAppService` 单次裁决结果转换为 `401`/`403`，严禁在拦截器中串联或回落多次 `AccessAppService` 调用拼装权限规则；任何新入口权限语义（含已归档工作区对平台管理员的放行/拒绝差异）必须建模为 `workspace/domain/Requirement` 变体并在 `AccessDecision.decide` 内统一裁决、补齐 `AccessDecisionTest` 单测；`shared/` 工作区级鉴权注解需显式标明归档放行策略，避免只读注解被写接口误用。
+- **已有页面追加只读区块须联动缓存失效**：向已有前端页面新增基于 TanStack Query 的只读展示区块（如最近操作、统计卡片）时，必须核对同页既有 mutation 的 `invalidateQueries` / `refresh` 回调，确保操作后新增区块能同页即时刷新。
 
 ## 5. Fowler 代码坏味道基线（判断建议，非硬阻塞）
 
