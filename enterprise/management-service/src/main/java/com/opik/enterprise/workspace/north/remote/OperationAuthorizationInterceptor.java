@@ -7,6 +7,7 @@ import com.opik.enterprise.shared.WorkspaceManagerOnly;
 import com.opik.enterprise.shared.WorkspaceMemberOnly;
 import com.opik.enterprise.workspace.domain.Requirement;
 import com.opik.enterprise.workspace.north.local.AccessAppService;
+import com.opik.enterprise.workspace.north.local.DisplayNames;
 import com.opik.enterprise.workspace.pl.CallbackAuthorization;
 import com.opik.enterprise.workspace.pl.OperationAuthorization;
 import jakarta.servlet.http.Cookie;
@@ -31,10 +32,12 @@ class OperationAuthorizationInterceptor implements HandlerInterceptor {
     private static final String SESSION_COOKIE = "sessionToken";
 
     private final AccessAppService access;
+    private final DisplayNames names;
     private final ObjectMapper json;
 
-    OperationAuthorizationInterceptor(AccessAppService access, ObjectMapper json) {
+    OperationAuthorizationInterceptor(AccessAppService access, DisplayNames names, ObjectMapper json) {
         this.access = access;
+        this.names = names;
         this.json = json;
     }
 
@@ -60,7 +63,8 @@ class OperationAuthorizationInterceptor implements HandlerInterceptor {
         return switch (authorization.outcome()) {
             case ALLOWED -> {
                 request.setAttribute(Operator.REQUEST_ATTRIBUTE,
-                        new Operator(authorization.account(), authorization.platformAdmin()));
+                        new Operator(authorization.account(), names.ofPerson(authorization.account()),
+                                authorization.platformAdmin()));
                 yield true;
             }
             case UNAUTHENTICATED -> refuse(response, HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "Not authenticated");

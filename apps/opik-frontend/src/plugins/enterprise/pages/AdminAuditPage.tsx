@@ -1,16 +1,20 @@
 import React, { useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
+import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
+import { useToast } from "@/ui/use-toast";
 import {
   AuditCategory,
   AuditResult,
   AuditSearch,
   AuditTimeRange,
+  exportAuditRecords,
   fetchAuditRecords,
   fetchWorkspaces,
+  saveFile,
 } from "../api";
-import { useMessages } from "../i18n";
+import { useLocale, useMessages } from "../i18n";
 import AdminConsolePage from "./AdminConsolePage";
 import AuditRecordsTable from "./AuditRecordsTable";
 
@@ -54,9 +58,40 @@ const Filter: React.FC<{
   </select>
 );
 
+/** 导出 CSV (prototype `aAudit()`, US-AUD-03): downloads the records of the current filters. */
+const ExportButton: React.FC<{ search: AuditSearch }> = ({ search }) => {
+  const { adminAudit: messages } = useMessages();
+  const { locale } = useLocale();
+  const { toast } = useToast();
+  const [exporting, setExporting] = useState(false);
+  const exportRecords = async () => {
+    setExporting(true);
+    try {
+      const file = await exportAuditRecords(search, locale);
+      if (file) {
+        saveFile(file);
+        toast({ description: messages.exported });
+      } else {
+        toast({ description: messages.exportFailed, variant: "destructive" });
+      }
+    } finally {
+      setExporting(false);
+    }
+  };
+  return (
+    <Button
+      variant="outline"
+      className="ml-auto"
+      disabled={exporting}
+      onClick={exportRecords}
+    >
+      {messages.export}
+    </Button>
+  );
+};
 /**
  * The admin console's audit log (prototype `aAudit()` / `auditTable()`, US-AUD-02): every record of the platform,
- * newest first, read-only; a row opens its details. Platform admins only: anyone else opening it is sent back by the WorkspacePreloader before
+ * newest first, read-only; a row opens its details, and 导出 CSV downloads what the filters show (US-AUD-03). Platform admins only: anyone else opening it is sent back by the WorkspacePreloader before
  * it is rendered, and the service refuses them the records as well.
  */
 const AdminAuditPage: React.FC = () => {
@@ -78,7 +113,10 @@ const AdminAuditPage: React.FC = () => {
 
   return (
     <AdminConsolePage>
-      <h1 className="comet-title-l">{adminConsole.audit}</h1>
+      <div className="flex items-center">
+        <h1 className="comet-title-l">{adminConsole.audit}</h1>
+        <ExportButton search={query} />
+      </div>
       {log && (
         <p className="comet-body-s rounded border bg-muted px-4 py-3 text-muted-slate">
           {messages.intro.replace("{days}", String(log.retentionDays))}

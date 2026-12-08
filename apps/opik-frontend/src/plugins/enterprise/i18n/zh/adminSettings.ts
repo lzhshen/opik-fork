@@ -1,5 +1,10 @@
 // The admin console's settings page (US-SET-01, prototype `aSettings()`).
 const adminSettings = {
+  auditLog: "审计日志",
+  retention: "保留期",
+  retentionDays: "{days} 天",
+  retentionUnavailable: "暂时无法读取审计日志保留期，请稍后再试。",
+  retentionChangeFailed: "保留期修改失败，请稍后再试。",
   interfaceLanguage: "界面语言",
   defaultLanguage: "默认语言",
   defaultLanguageValue: "中文",

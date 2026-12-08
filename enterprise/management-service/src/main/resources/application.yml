@@ -53,6 +53,10 @@ enterprise:
     # When collectDailySpans runs, UTC; "-" turns the daily run off (it still runs once at startup).
     collect-cron: ${ENTERPRISE_USAGE_COLLECT_CRON:0 30 0 * * *}
 
+  audit:
+    # When purgeExpiredRecords clears records older than the retention, UTC; "-" turns it off.
+    purge-cron: ${ENTERPRISE_AUDIT_PURGE_CRON:0 0 1 * * *}
+
 mybatis:
   configuration:
     map-underscore-to-camel-case: true

@@ -2,12 +2,13 @@ package com.opik.enterprise.audit.south;
 
 import java.time.Instant;
 import java.util.List;
+import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
-/** The {@code audit_record} table: insert and read only. */
+/** The {@code audit_record} table: insert and read; the only delete is the retention purge's, by age. */
 @Mapper
 public interface AuditRecordMapper {
 
@@ -15,6 +16,10 @@ public interface AuditRecordMapper {
             + " workspace_name, detail, source_ip, succeeded) VALUES (#{occurredAt}, #{actorAccount}, #{actorName},"
             + " #{category}, #{action}, #{target}, #{workspaceName}, #{detail}, #{sourceIp}, #{succeeded})")
     void insert(AuditRecordRow row);
+
+    /** Clears the records that happened before {@code cutoff}; there is no way to delete one record by its id. */
+    @Delete("DELETE FROM audit_record WHERE occurred_at < #{cutoff}")
+    int deleteOccurredBefore(Instant cutoff);
 
     @Select("SELECT seq, occurred_at, actor_account, actor_name, category, action, target, workspace_name, detail,"
             + " source_ip, succeeded FROM audit_record ORDER BY seq DESC")
