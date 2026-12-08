@@ -232,8 +232,8 @@ stories:
     title: "创建与复制自定义角色"
     wave: 12
     priority: P2
-    status: pending
-    pr: ""
+    status: done
+    pr: "#36"
   # --- Wave 13（串行链 →）---
   US-ROLE-04:
     title: "分配自定义角色"
