@@ -815,6 +815,8 @@ export type RoleSummary = {
   kind: RoleKind;
   /** The role a custom role starts from; null for the built-in ones. */
   baseRole: string | null;
+  /** What a custom role is for, as typed (not translated, rule 8); null for the built-in ones. */
+  description: string | null;
   memberCount: number;
   workspaceCount: number;
   /** The permission names the role grants. */
@@ -847,6 +849,48 @@ export type RoleCatalog = {
 export const fetchRoles = async (): Promise<RoleCatalog | null> => {
   const response = await send("/enterprise-api/roles");
   return response.ok ? ((await response.json()) as RoleCatalog) : null;
+};
+
+/**
+ * A custom role to create (`createCustomRole`): `baseRole` is `write`, `annotate` or `read`; `added` and `removed`
+ * are the permission names that differ from it. A copy of another role is sent the same way.
+ */
+export type NewCustomRole = {
+  name: string;
+  description: string;
+  baseRole: string;
+  added: string[];
+  removed: string[];
+};
+
+export type CreateCustomRoleRefusal =
+  | "name-required"
+  | "name-taken"
+  | "name-too-long"
+  | "failed";
+
+const CUSTOM_ROLE_REFUSALS: Record<string, CreateCustomRoleRefusal> = {
+  ROLE_NAME_REQUIRED: "name-required",
+  ROLE_NAME_TAKEN: "name-taken",
+  ROLE_NAME_TOO_LONG: "name-too-long",
+};
+
+/** Creates a custom role (platform admins only); the service checks the name and permissions again. */
+export const createCustomRole = async (
+  draft: NewCustomRole,
+): Promise<{ created: RoleSummary } | { refused: CreateCustomRoleRefusal }> => {
+  const response = await send("/enterprise-api/roles", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(draft),
+  });
+  if (response.ok) {
+    return { created: (await response.json()) as RoleSummary };
+  }
+  const error = (await response.json().catch(() => null)) as {
+    code?: string;
+  } | null;
+  return { refused: CUSTOM_ROLE_REFUSALS[error?.code ?? ""] ?? "failed" };
 };
 
 /** The platform's spans per day up to yesterday, oldest first (`getDailySpans`); `available` false shows "no data". */

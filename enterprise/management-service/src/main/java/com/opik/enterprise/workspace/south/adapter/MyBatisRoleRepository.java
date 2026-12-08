@@ -1,31 +1,86 @@
 package com.opik.enterprise.workspace.south.adapter;
 
+import com.opik.enterprise.workspace.domain.role.Permission;
 import com.opik.enterprise.workspace.domain.role.Role;
+import com.opik.enterprise.workspace.south.adapter.RoleMapper.AdjustmentRow;
+import com.opik.enterprise.workspace.south.adapter.RoleMapper.CustomRoleRow;
+import com.opik.enterprise.workspace.domain.role.RoleNameTakenException;
 import com.opik.enterprise.workspace.south.port.RoleRepository;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Repository;
 
 /**
- * Roles stored in {@code workspace_role}. Only the four built-in roles exist so far (custom roles arrive with
- * US-ROLE-02); their rows anchor the membership foreign key and their permissions are defined by {@link Role}.
+ * Roles stored in {@code workspace_role}. The four built-in rows anchor the membership foreign key and their
+ * permissions are defined by {@link Role}; a custom row keeps its base role and the names it adds or removes in
+ * {@code workspace_role_adjustment}.
  */
 @Repository
 class MyBatisRoleRepository implements RoleRepository {
 
-    private final WorkspaceMapper mapper;
+    private static final String ADDED = "ADDED";
+    private static final String REMOVED = "REMOVED";
 
-    MyBatisRoleRepository(WorkspaceMapper mapper) {
+    private final WorkspaceMapper workspaceMapper;
+    private final RoleMapper mapper;
+
+    MyBatisRoleRepository(WorkspaceMapper workspaceMapper, RoleMapper mapper) {
+        this.workspaceMapper = workspaceMapper;
         this.mapper = mapper;
     }
 
     @Override
     public Optional<Role> findById(String roleId) {
-        return mapper.findRoleId(roleId).flatMap(Role::builtIn);
+        Optional<Role> builtIn = workspaceMapper.findRoleId(roleId).flatMap(Role::builtIn);
+        if (builtIn.isPresent()) {
+            return builtIn;
+        }
+        return mapper.findCustomById(roleId).stream().findFirst()
+                .map(row -> rebuild(row, mapper.findAdjustmentsOf(roleId)));
     }
 
     @Override
     public List<Role> findAll() {
-        return Role.builtIns();
+        Map<String, List<AdjustmentRow>> adjustments = mapper.findAdjustments().stream()
+                .collect(Collectors.groupingBy(AdjustmentRow::roleId));
+        return Stream.concat(Role.builtIns().stream(), mapper.findCustom().stream()
+                        .map(row -> rebuild(row, adjustments.getOrDefault(row.id(), List.of()))))
+                .toList();
+    }
+
+    @Override
+    public boolean existsByName(String name) {
+        return mapper.existsByName(name);
+    }
+
+    @Override
+    public void add(Role role) {
+        try {
+            mapper.insertCustom(new CustomRoleRow(role.id(), role.name(), role.baseRoleId().orElseThrow(),
+                    role.description()));
+        } catch (DuplicateKeyException e) {
+            throw new RoleNameTakenException(role.name(), e);
+        }
+        role.added().forEach(permission ->
+                mapper.insertAdjustment(new AdjustmentRow(role.id(), permission.permissionName(), ADDED)));
+        role.removed().forEach(permission ->
+                mapper.insertAdjustment(new AdjustmentRow(role.id(), permission.permissionName(), REMOVED)));
+    }
+
+    private static Role rebuild(CustomRoleRow row, List<AdjustmentRow> adjustments) {
+        return Role.defineCustom(row.id(), row.name(), row.description(), row.baseRoleId(),
+                permissions(adjustments, ADDED), permissions(adjustments, REMOVED));
+    }
+
+    private static List<Permission> permissions(List<AdjustmentRow> adjustments, String adjustment) {
+        return adjustments.stream()
+                .filter(row -> row.adjustment().equals(adjustment))
+                .map(row -> Permission.named(row.permission()))
+                .flatMap(Optional::stream)
+                .toList();
     }
 }

@@ -91,4 +91,133 @@ class RoleTest {
         assertThatThrownBy(role::revise).isInstanceOf(BuiltInRoleImmutableException.class);
         assertThatThrownBy(role::retire).isInstanceOf(BuiltInRoleImmutableException.class);
     }
+
+    @Test
+    void usRole02Ac1ACustomRoleHoldsItsBaseRolePlusAddedMinusRemovedNames() {
+        Role evaluator = Role.defineCustom("r-1", "评测员", "在标注的基础上，可查看数据集、实验和提示词。",
+                Role.ANNOTATE_ID,
+                Set.of(Permission.DATASET_VIEW, Permission.EXPERIMENT_VIEW, Permission.PROMPT_VIEW),
+                Set.of(Permission.TRACE_SPAN_THREAD_ANNOTATE));
+
+        assertThat(evaluator.kind()).isEqualTo(Role.Kind.CUSTOM);
+        assertThat(evaluator.id()).isEqualTo("r-1");
+        assertThat(evaluator.name()).isEqualTo("评测员");
+        assertThat(evaluator.description()).isEqualTo("在标注的基础上，可查看数据集、实验和提示词。");
+        assertThat(evaluator.baseRoleId()).contains(Role.ANNOTATE_ID);
+        assertThat(evaluator.permissions().permissions()).containsExactlyInAnyOrder(Permission.PROJECT_DATA_VIEW,
+                Permission.ANNOTATION_QUEUE_VIEW, Permission.ANNOTATION_QUEUE_ANNOTATE, Permission.DATASET_VIEW,
+                Permission.EXPERIMENT_VIEW, Permission.PROMPT_VIEW);
+        assertThat(evaluator.added()).containsExactlyInAnyOrder(Permission.DATASET_VIEW, Permission.EXPERIMENT_VIEW,
+                Permission.PROMPT_VIEW);
+        assertThat(evaluator.removed()).containsExactly(Permission.TRACE_SPAN_THREAD_ANNOTATE);
+    }
+
+    @Test
+    void usRole02Ac1AdjustingAddsAndRemovesNamesWithoutChangingTheOriginalSet() {
+        PermissionSet read = Role.builtIn(Role.READ_ID).orElseThrow().permissions();
+
+        PermissionSet adjusted = read.adjust(Set.of(Permission.TRACE_SPAN_THREAD_ANNOTATE),
+                Set.of(Permission.DASHBOARD_VIEW));
+
+        assertThat(adjusted.permissions()).contains(Permission.TRACE_SPAN_THREAD_ANNOTATE)
+                .doesNotContain(Permission.DASHBOARD_VIEW).hasSize(10);
+        assertThat(read.permissions()).contains(Permission.DASHBOARD_VIEW)
+                .doesNotContain(Permission.TRACE_SPAN_THREAD_ANNOTATE);
+    }
+
+    @Test
+    void usRole02Ac1AdjustmentsThatRestateTheBaseRoleAreNotKept() {
+        Role role = Role.defineCustom("r-2", "复核员", null, Role.READ_ID,
+                Set.of(Permission.DASHBOARD_VIEW, Permission.TRACE_SPAN_THREAD_ANNOTATE),
+                Set.of(Permission.PROJECT_DELETE));
+
+        assertThat(role.added()).containsExactly(Permission.TRACE_SPAN_THREAD_ANNOTATE);
+        assertThat(role.removed()).isEmpty();
+        assertThat(role.description()).isEmpty();
+    }
+
+    @ParameterizedTest(name = "AC-3: a custom role cannot add {0}")
+    @ValueSource(strings = {"WORKSPACE_SETTINGS_CONFIGURE", "AI_PROVIDER_UPDATE", "MEMBER_MANAGE",
+            "SERVICE_ACCOUNT_MANAGE", "ORIGINAL_DATA_VIEW", "ANNOTATION_QUEUE_RESULTS_EXPORT"})
+    void usRole02Ac3ACustomRoleRefusesWorkspaceManagementAndNotEnabledNames(Permission locked) {
+        assertThatThrownBy(() -> Role.defineCustom("r-3", "越权", null, Role.WRITE_ID, Set.of(locked), Set.of()))
+                .isInstanceOf(PermissionNotAdjustableException.class)
+                .hasMessageContaining(locked.permissionName());
+        assertThatThrownBy(() -> Role.defineCustom("r-3", "越权", null, Role.WRITE_ID, Set.of(), Set.of(locked)))
+                .isInstanceOf(PermissionNotAdjustableException.class);
+    }
+
+    @ParameterizedTest(name = "AC-3: {0} cannot be a base role")
+    @ValueSource(strings = {"manage", "no-such-role", ""})
+    void usRole02Ac3OnlyWriteAnnotateOrReadCanBeTheBaseRole(String baseRoleId) {
+        assertThatThrownBy(() -> Role.defineCustom("r-4", "超管", null, baseRoleId, Set.of(), Set.of()))
+                .isInstanceOf(InvalidBaseRoleException.class);
+        assertThatThrownBy(() -> Role.defineCustom("r-4", "超管", null, null, Set.of(), Set.of()))
+                .isInstanceOf(InvalidBaseRoleException.class);
+    }
+
+    @ParameterizedTest(name = "AC-4: name \"{0}\" is required")
+    @ValueSource(strings = {"", "   "})
+    void usRole02Ac4ACustomRoleNeedsAName(String name) {
+        assertThatThrownBy(() -> Role.defineCustom("r-5", name, null, Role.READ_ID, Set.of(), Set.of()))
+                .isInstanceOf(InvalidRoleNameException.class)
+                .extracting("reason").isEqualTo(InvalidRoleNameException.Reason.REQUIRED);
+        assertThatThrownBy(() -> Role.defineCustom("r-5", null, null, Role.READ_ID, Set.of(), Set.of()))
+                .isInstanceOf(InvalidRoleNameException.class);
+    }
+
+    @Test
+    void usRole02Ac4ANameLongerThan64CharactersIsRefused() {
+        assertThatThrownBy(() -> Role.defineCustom("r-5", "评".repeat(65), null, Role.READ_ID, Set.of(), Set.of()))
+                .isInstanceOf(InvalidRoleNameException.class)
+                .extracting("reason").isEqualTo(InvalidRoleNameException.Reason.TOO_LONG);
+        assertThat(Role.defineCustom("r-5", "评".repeat(64), null, Role.READ_ID, Set.of(), Set.of()).name())
+                .hasSize(64);
+    }
+
+    @ParameterizedTest(name = "AC-4: \"{0}\" is a default role's name")
+    @ValueSource(strings = {"管理", "Manage", "读写", "Write", "标注", "Annotate", "只读", "Read", "write", " READ "})
+    void usRole02Ac4ACustomRoleCannotTakeADefaultRolesChineseOrEnglishName(String name) {
+        assertThatThrownBy(() -> Role.defineCustom("r-6", name, null, Role.READ_ID, Set.of(), Set.of()))
+                .isInstanceOf(RoleNameTakenException.class);
+    }
+
+    @Test
+    void usRole02Ac4TheNameIsTrimmed() {
+        assertThat(Role.defineCustom("r-7", "  评测员 ", null, Role.READ_ID, Set.of(), Set.of()).name())
+                .isEqualTo("评测员");
+    }
+
+    @ParameterizedTest(name = "AC-6: copying {0} starts from {1}")
+    @CsvSource({"read, read", "annotate, annotate", "write, write", "manage, write"})
+    void usRole02Ac6ACopyOfADefaultRoleStartsFromItAndCopyingManageStartsFromWrite(String sourceId,
+            String expectedBase) {
+        Role copy = Role.copyOf("r-8", "副本角色", Role.builtIn(sourceId).orElseThrow());
+
+        assertThat(copy.kind()).isEqualTo(Role.Kind.CUSTOM);
+        assertThat(copy.name()).isEqualTo("副本角色");
+        assertThat(copy.baseRoleId()).contains(expectedBase);
+        assertThat(copy.added()).isEmpty();
+        assertThat(copy.removed()).isEmpty();
+        assertThat(copy.permissions().permissions())
+                .isEqualTo(Role.builtIn(expectedBase).orElseThrow().permissions().permissions())
+                .doesNotContain(Permission.WORKSPACE_SETTINGS_CONFIGURE, Permission.AI_PROVIDER_UPDATE,
+                        Permission.MEMBER_MANAGE, Permission.SERVICE_ACCOUNT_MANAGE);
+    }
+
+    @Test
+    void usRole02Ac6ACopyOfACustomRoleKeepsItsBaseRoleAdjustmentsAndDescription() {
+        Role evaluator = Role.defineCustom("r-1", "评测员", "在标注的基础上，可查看数据集、实验和提示词。", Role.ANNOTATE_ID,
+                Set.of(Permission.DATASET_VIEW, Permission.EXPERIMENT_VIEW, Permission.PROMPT_VIEW),
+                Set.of(Permission.TRACE_SPAN_THREAD_ANNOTATE));
+
+        Role copy = Role.copyOf("r-9", "评测员 副本", evaluator);
+
+        assertThat(copy.id()).isEqualTo("r-9");
+        assertThat(copy.baseRoleId()).contains(Role.ANNOTATE_ID);
+        assertThat(copy.added()).isEqualTo(evaluator.added());
+        assertThat(copy.removed()).isEqualTo(evaluator.removed());
+        assertThat(copy.description()).isEqualTo(evaluator.description());
+        assertThat(copy.permissions().permissions()).isEqualTo(evaluator.permissions().permissions());
+    }
 }

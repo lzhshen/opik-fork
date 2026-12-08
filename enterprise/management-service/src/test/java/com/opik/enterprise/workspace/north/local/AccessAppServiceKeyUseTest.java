@@ -47,6 +47,16 @@ class AccessAppServiceKeyUseTest {
         public List<Role> findAll() {
             return Role.builtIns();
         }
+
+        @Override
+        public boolean existsByName(String name) {
+            return Role.builtIns().stream().anyMatch(role -> role.name().equals(name));
+        }
+
+        @Override
+        public void add(Role role) {
+            throw new UnsupportedOperationException("read-only roles store");
+        }
     };
 
     private static final Instant NOW = Instant.parse("2026-12-07T09:00:00Z");

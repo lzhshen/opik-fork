@@ -19,6 +19,22 @@ public final class PermissionSet {
                 : EnumSet.copyOf(permissions));
     }
 
+    /**
+     * This set with {@code added} granted and {@code removed} taken away (rules.md §6: a custom role is its base role
+     * plus or minus individual names). The set itself is left as it is.
+     */
+    public PermissionSet adjust(Collection<Permission> added, Collection<Permission> removed) {
+        Set<Permission> adjusted = EnumSet.noneOf(Permission.class);
+        adjusted.addAll(permissions);
+        adjusted.addAll(added);
+        adjusted.removeAll(removed);
+        return new PermissionSet(adjusted);
+    }
+
+    public boolean contains(Permission permission) {
+        return permissions.contains(permission);
+    }
+
     /** Enough for the request: every required name is granted (several names on one endpoint must all be held). */
     public boolean covers(Collection<Permission> required) {
         return permissions.containsAll(required);

@@ -1,24 +1,34 @@
 package com.opik.enterprise.workspace.north.remote;
 
+import com.opik.enterprise.shared.Operator;
 import com.opik.enterprise.shared.PlatformAdminOnly;
 import com.opik.enterprise.workspace.domain.role.BuiltInRoleImmutableException;
+import com.opik.enterprise.workspace.domain.role.InvalidBaseRoleException;
+import com.opik.enterprise.workspace.domain.role.InvalidRoleNameException;
+import com.opik.enterprise.workspace.domain.role.PermissionNotAdjustableException;
 import com.opik.enterprise.workspace.domain.role.UnknownRoleException;
 import com.opik.enterprise.workspace.north.local.RoleAppService;
+import com.opik.enterprise.workspace.pl.NewCustomRole;
 import com.opik.enterprise.workspace.pl.RoleCatalog;
+import com.opik.enterprise.workspace.pl.RoleCatalog.RoleSummary;
+import com.opik.enterprise.workspace.domain.role.RoleNameTakenException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestAttribute;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * The admin console's roles and permission matrix (US-ROLE-01). Changing or deleting a role is answered here so that
- * a direct request against a built-in role is refused by the service, not only hidden on the page; custom roles
- * arrive with US-ROLE-02/03. Platform admins only.
+ * The admin console's roles and permission matrix (US-ROLE-01) and creating custom roles (US-ROLE-02). Changing or
+ * deleting a role is answered here so that a direct request against a built-in role is refused by the service, not
+ * only hidden on the page; changing custom roles arrives with US-ROLE-03. Platform admins only.
  */
 @RestController
 @PlatformAdminOnly
@@ -33,6 +43,13 @@ class RolesController {
     @GetMapping("/enterprise-api/roles")
     RoleCatalog list() {
         return roles.listRoles();
+    }
+
+    @PostMapping("/enterprise-api/roles")
+    @ResponseStatus(HttpStatus.CREATED)
+    RoleSummary create(@RequestAttribute(Operator.REQUEST_ATTRIBUTE) Operator operator,
+            @RequestBody NewCustomRole draft) {
+        return roles.createCustomRole(operator.account(), draft);
     }
 
     @PutMapping("/enterprise-api/roles/{roleId}")
@@ -50,6 +67,29 @@ class RolesController {
     @ExceptionHandler(BuiltInRoleImmutableException.class)
     ResponseEntity<ErrorResponse> builtInRoleImmutable() {
         return refuse(HttpStatus.CONFLICT, "BUILT_IN_ROLE_IMMUTABLE", "Default roles cannot be changed or deleted");
+    }
+
+    @ExceptionHandler(InvalidRoleNameException.class)
+    ResponseEntity<ErrorResponse> invalidRoleName(InvalidRoleNameException e) {
+        return e.reason() == InvalidRoleNameException.Reason.REQUIRED
+                ? refuse(HttpStatus.BAD_REQUEST, "ROLE_NAME_REQUIRED", "Enter a role name")
+                : refuse(HttpStatus.BAD_REQUEST, "ROLE_NAME_TOO_LONG", "A role name is at most 64 characters");
+    }
+
+    @ExceptionHandler(InvalidBaseRoleException.class)
+    ResponseEntity<ErrorResponse> invalidBaseRole() {
+        return refuse(HttpStatus.BAD_REQUEST, "INVALID_BASE_ROLE", "A custom role starts from Write, Annotate or Read");
+    }
+
+    @ExceptionHandler(PermissionNotAdjustableException.class)
+    ResponseEntity<ErrorResponse> permissionNotAdjustable() {
+        return refuse(HttpStatus.BAD_REQUEST, "PERMISSION_NOT_ADJUSTABLE",
+                "Workspace management permissions belong to Manage only and cannot be added to a custom role");
+    }
+
+    @ExceptionHandler(RoleNameTakenException.class)
+    ResponseEntity<ErrorResponse> roleNameTaken() {
+        return refuse(HttpStatus.CONFLICT, "ROLE_NAME_TAKEN", "A role with this name already exists");
     }
 
     @ExceptionHandler(UnknownRoleException.class)

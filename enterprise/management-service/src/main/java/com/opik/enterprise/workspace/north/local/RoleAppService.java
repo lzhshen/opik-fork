@@ -1,16 +1,23 @@
 package com.opik.enterprise.workspace.north.local;
 
 import com.opik.enterprise.workspace.domain.role.Permission;
+import com.opik.enterprise.workspace.domain.role.PermissionNotAdjustableException;
 import com.opik.enterprise.workspace.domain.role.Role;
 import com.opik.enterprise.workspace.domain.role.UnknownRoleException;
+import com.opik.enterprise.workspace.pl.CustomRoleCreated;
+import com.opik.enterprise.workspace.pl.NewCustomRole;
 import com.opik.enterprise.workspace.pl.RoleCatalog;
 import com.opik.enterprise.workspace.pl.RoleCatalog.PermissionEntry;
 import com.opik.enterprise.workspace.pl.RoleCatalog.RoleSummary;
+import com.opik.enterprise.workspace.domain.role.RoleNameTakenException;
 import com.opik.enterprise.workspace.south.port.RoleRepository;
 import com.opik.enterprise.workspace.south.port.RoleUsage;
 import com.opik.enterprise.workspace.south.port.WorkspaceRepository;
+import java.time.Clock;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,10 +27,15 @@ public class RoleAppService {
 
     private final RoleRepository roles;
     private final WorkspaceRepository workspaces;
+    private final ApplicationEventPublisher events;
+    private final Clock clock;
 
-    RoleAppService(RoleRepository roles, WorkspaceRepository workspaces) {
+    RoleAppService(RoleRepository roles, WorkspaceRepository workspaces, ApplicationEventPublisher events,
+            Clock clock) {
         this.roles = roles;
         this.workspaces = workspaces;
+        this.events = events;
+        this.clock = clock;
     }
 
     /** Every role with how many use it, and the permission names in use ({@code listRoles}). */
@@ -35,6 +47,29 @@ public class RoleAppService {
                         .map(role -> summary(role, usage.getOrDefault(role.id(), RoleUsage.NONE)))
                         .toList(),
                 Permission.inUse().stream().map(RoleAppService::entry).toList());
+    }
+
+    /**
+     * A platform admin creates a custom role ({@code createCustomRole}); copying a role arrives the same way.
+     * {@link CustomRoleCreated} is published in the same transaction.
+     *
+     * @throws com.opik.enterprise.workspace.domain.role.InvalidBaseRoleException unless the base role is Write,
+     *         Annotate or Read
+     * @throws PermissionNotAdjustableException for a "workspace management" name, one not enabled or one outside the
+     *         catalog
+     * @throws RoleNameTakenException when another role already has the name
+     */
+    @Transactional
+    public RoleSummary createCustomRole(String operatorAccount, NewCustomRole draft) {
+        Role role = Role.defineCustom(UUID.randomUUID().toString(), draft.name(), draft.description(),
+                draft.baseRole(), permissions(draft.added()), permissions(draft.removed()));
+        if (roles.existsByName(role.name())) {
+            throw new RoleNameTakenException(role.name(), null);
+        }
+        roles.add(role);
+        events.publishEvent(new CustomRoleCreated(role.id(), role.name(), role.baseRoleId().orElseThrow(),
+                operatorAccount, clock.instant()));
+        return summary(role, RoleUsage.NONE);
     }
 
     /**
@@ -63,13 +98,20 @@ public class RoleAppService {
         return roles.findById(roleId).orElseThrow(() -> new UnknownRoleException(roleId));
     }
 
+    private static List<Permission> permissions(List<String> names) {
+        return names.stream()
+                .map(name -> Permission.named(name).orElseThrow(() -> new PermissionNotAdjustableException(name)))
+                .toList();
+    }
+
     private static RoleSummary summary(Role role, RoleUsage usage) {
         List<String> granted = Permission.inUse().stream()
-                .filter(permission -> role.permissions().permissions().contains(permission))
+                .filter(role.permissions()::contains)
                 .map(Permission::permissionName)
                 .toList();
-        return new RoleSummary(role.id(), role.name(), role.kind().name(), null, usage.members(),
-                usage.workspaces(), granted);
+        String description = role.kind() == Role.Kind.CUSTOM ? role.description() : null;
+        return new RoleSummary(role.id(), role.name(), role.kind().name(), role.baseRoleId().orElse(null),
+                description, usage.members(), usage.workspaces(), granted);
     }
 
     private static PermissionEntry entry(Permission permission) {

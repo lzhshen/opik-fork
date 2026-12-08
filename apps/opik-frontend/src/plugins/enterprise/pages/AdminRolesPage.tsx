@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { Button } from "@/ui/button";
@@ -10,13 +10,30 @@ import {
   TableHeader,
   TableRow,
 } from "@/ui/table";
-import { RoleCatalog, RoleSummary, fetchRoles } from "../api";
+import { NewCustomRole, RoleCatalog, RoleSummary, fetchRoles } from "../api";
 import { formatRoleLabel, useLocale, useMessages } from "../i18n";
 import AdminConsolePage from "./AdminConsolePage";
+import CustomRoleDialog from "./CustomRoleDialog";
 
 export const ROLES_QUERY_KEY = ["enterprise", "admin-roles"];
 
 const NONE = "—";
+
+const BLANK: NewCustomRole = {
+  name: "",
+  description: "",
+  baseRole: "read",
+  added: [],
+  removed: [],
+};
+
+/** The permissions of a custom role's base role; null for a built-in role. */
+const basePermissionsOf = (catalog: RoleCatalog, role: RoleSummary) =>
+  role.kind === "CUSTOM"
+    ? new Set(
+        catalog.roles.find(({ id }) => id === role.baseRole)?.permissions ?? [],
+      )
+    : null;
 
 /**
  * A role as the roles list names it (prototype `aRoles()`): in Chinese a built-in role's name is followed by its
@@ -38,7 +55,9 @@ const PermissionMatrix: React.FC<{ catalog: RoleCatalog }> = ({ catalog }) => {
   const { adminRoles: messages, permissions: names } = useMessages();
   const groups: Record<string, string> = messages;
   const displayNames: Record<string, string> = names;
+  const { customRoles: customText } = useMessages();
   const grants = catalog.roles.map((role) => new Set(role.permissions));
+  const bases = catalog.roles.map((role) => basePermissionsOf(catalog, role));
 
   return (
     <>
@@ -87,19 +106,30 @@ const PermissionMatrix: React.FC<{ catalog: RoleCatalog }> = ({ catalog }) => {
                     {permission.own ? `${permission.name} *` : permission.name}
                   </span>
                 </TableCell>
-                {grants.map((granted, column) => (
-                  <TableCell
-                    key={catalog.roles[column].id}
-                    className="text-center"
-                  >
-                    {granted.has(permission.name) ? "✓" : NONE}
-                  </TableCell>
-                ))}
+                {grants.map((granted, column) => {
+                  const base = bases[column];
+                  const differs =
+                    base !== null &&
+                    granted.has(permission.name) !== base.has(permission.name);
+                  return (
+                    <TableCell
+                      key={catalog.roles[column].id}
+                      className={
+                        differs ? "bg-primary-100 text-center" : "text-center"
+                      }
+                    >
+                      {granted.has(permission.name) ? "✓" : NONE}
+                    </TableCell>
+                  );
+                })}
               </TableRow>
             </React.Fragment>
           ))}
         </TableBody>
       </Table>
+      <p className="comet-body-xs text-muted-slate">
+        {customText.shadedLegend}
+      </p>
       <p className="comet-body-xs text-muted-slate">{messages.note}</p>
     </>
   );
@@ -107,21 +137,68 @@ const PermissionMatrix: React.FC<{ catalog: RoleCatalog }> = ({ catalog }) => {
 
 /**
  * The admin console's roles (prototype `aRoles()`, US-ROLE-01): every role with how many use it. The built-in
- * roles can only be duplicated; the service refuses changing or deleting them as well.
+ * roles can only be duplicated; the service refuses changing or deleting them as well. 创建自定义角色 and 复制 open
+ * the custom role dialog (US-ROLE-02); a copy is named 「原名 副本」 and a copy of Manage starts from Write.
  */
 const AdminRolesPage: React.FC = () => {
-  const { adminConsole, adminRoles: messages } = useMessages();
+  const {
+    adminConsole,
+    adminRoles: messages,
+    customRoles: customText,
+  } = useMessages();
   const rowLabel = useRowLabel();
+  const [draft, setDraft] = useState<NewCustomRole | null>(null);
+  const [opened, setOpened] = useState(0);
   const { data } = useQuery({ queryKey: ROLES_QUERY_KEY, queryFn: fetchRoles });
   const descriptions: Record<string, string> = messages;
   const baseLabelOf = (role: RoleSummary) => {
     const base = data?.roles.find(({ id }) => id === role.baseRole);
     return base ? formatRoleLabel(base.name) : NONE;
   };
+  const open = (next: NewCustomRole) => {
+    setDraft(next);
+    setOpened((count) => count + 1);
+  };
+  const copyOf = (catalog: RoleCatalog, role: RoleSummary): NewCustomRole => {
+    const base = basePermissionsOf(catalog, role);
+    const name = `${formatRoleLabel(role.name)}${customText.copySuffix}`;
+    if (base === null) {
+      return {
+        ...BLANK,
+        name,
+        description: descriptions[role.name] ?? "",
+        baseRole: role.id === "manage" ? "write" : role.id,
+      };
+    }
+    const names = catalog.permissions.map((permission) => permission.name);
+    return {
+      name,
+      description: role.description ?? "",
+      baseRole: role.baseRole ?? BLANK.baseRole,
+      added: names.filter(
+        (permission) =>
+          role.permissions.includes(permission) && !base.has(permission),
+      ),
+      removed: names.filter(
+        (permission) =>
+          !role.permissions.includes(permission) && base.has(permission),
+      ),
+    };
+  };
 
   return (
     <AdminConsolePage>
-      <h1 className="comet-title-l">{adminConsole.roles}</h1>
+      <div className="flex items-center gap-2">
+        <h1 className="comet-title-l">{adminConsole.roles}</h1>
+        <Button
+          type="button"
+          className="ml-auto"
+          disabled={!data}
+          onClick={() => open(BLANK)}
+        >
+          {customText.create}
+        </Button>
+      </div>
       <p className="comet-body-s rounded border bg-muted px-4 py-3 text-muted-slate">
         {messages.intro}
       </p>
@@ -154,13 +231,20 @@ const AdminRolesPage: React.FC = () => {
                     : messages.custom}
                 </TableCell>
                 <TableCell className="text-muted-slate">
-                  {role.kind === "BUILT_IN" ? descriptions[role.name] : ""}
+                  {role.kind === "BUILT_IN"
+                    ? descriptions[role.name]
+                    : role.description}
                 </TableCell>
                 <TableCell>{baseLabelOf(role)}</TableCell>
                 <TableCell>{role.memberCount}</TableCell>
                 <TableCell>{role.workspaceCount}</TableCell>
                 <TableCell className="whitespace-nowrap text-right">
-                  <Button type="button" variant="ghost" size="sm" disabled>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => data && open(copyOf(data, role))}
+                  >
                     {messages.duplicate}
                   </Button>
                 </TableCell>
@@ -170,6 +254,15 @@ const AdminRolesPage: React.FC = () => {
         </Table>
       )}
       {data && <PermissionMatrix catalog={data} />}
+      {data && draft && (
+        <CustomRoleDialog
+          key={opened}
+          catalog={data}
+          draft={draft}
+          onClose={() => setDraft(null)}
+          listQueryKey={ROLES_QUERY_KEY}
+        />
+      )}
     </AdminConsolePage>
   );
 };
