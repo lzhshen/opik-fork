@@ -4,13 +4,14 @@ import com.opik.enterprise.shared.Operator;
 import com.opik.enterprise.shared.PlatformAdminOnly;
 import com.opik.enterprise.workspace.domain.role.BuiltInRoleImmutableException;
 import com.opik.enterprise.workspace.domain.role.InvalidBaseRoleException;
+import com.opik.enterprise.workspace.domain.role.InvalidRoleNameException;
 import com.opik.enterprise.workspace.domain.role.PermissionNotAdjustableException;
 import com.opik.enterprise.workspace.domain.role.UnknownRoleException;
 import com.opik.enterprise.workspace.north.local.RoleAppService;
 import com.opik.enterprise.workspace.pl.NewCustomRole;
 import com.opik.enterprise.workspace.pl.RoleCatalog;
 import com.opik.enterprise.workspace.pl.RoleCatalog.RoleSummary;
-import com.opik.enterprise.workspace.south.port.RoleNameTakenException;
+import com.opik.enterprise.workspace.domain.role.RoleNameTakenException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -66,6 +67,13 @@ class RolesController {
     @ExceptionHandler(BuiltInRoleImmutableException.class)
     ResponseEntity<ErrorResponse> builtInRoleImmutable() {
         return refuse(HttpStatus.CONFLICT, "BUILT_IN_ROLE_IMMUTABLE", "Default roles cannot be changed or deleted");
+    }
+
+    @ExceptionHandler(InvalidRoleNameException.class)
+    ResponseEntity<ErrorResponse> invalidRoleName(InvalidRoleNameException e) {
+        return e.reason() == InvalidRoleNameException.Reason.REQUIRED
+                ? refuse(HttpStatus.BAD_REQUEST, "ROLE_NAME_REQUIRED", "Enter a role name")
+                : refuse(HttpStatus.BAD_REQUEST, "ROLE_NAME_TOO_LONG", "A role name is at most 64 characters");
     }
 
     @ExceptionHandler(InvalidBaseRoleException.class)

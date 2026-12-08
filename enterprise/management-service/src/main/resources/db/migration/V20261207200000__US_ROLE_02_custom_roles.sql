@@ -3,7 +3,7 @@
 -- the single source of the base names.
 ALTER TABLE workspace_role
     ADD COLUMN base_role_id VARCHAR(36)  NULL,
-    ADD COLUMN description  VARCHAR(500) NOT NULL DEFAULT '',
+    ADD COLUMN description  TEXT         NULL,
     ADD COLUMN created_at   DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     ADD CONSTRAINT fk_workspace_role_base FOREIGN KEY (base_role_id) REFERENCES workspace_role (id);
 

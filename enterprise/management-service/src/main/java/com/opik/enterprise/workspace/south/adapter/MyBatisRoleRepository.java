@@ -4,7 +4,7 @@ import com.opik.enterprise.workspace.domain.role.Permission;
 import com.opik.enterprise.workspace.domain.role.Role;
 import com.opik.enterprise.workspace.south.adapter.RoleMapper.AdjustmentRow;
 import com.opik.enterprise.workspace.south.adapter.RoleMapper.CustomRoleRow;
-import com.opik.enterprise.workspace.south.port.RoleNameTakenException;
+import com.opik.enterprise.workspace.domain.role.RoleNameTakenException;
 import com.opik.enterprise.workspace.south.port.RoleRepository;
 import java.util.List;
 import java.util.Map;

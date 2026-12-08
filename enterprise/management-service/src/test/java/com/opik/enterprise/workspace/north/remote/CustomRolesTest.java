@@ -159,6 +159,61 @@ class CustomRolesTest {
         assertThat(storedRoles()).isEqualTo(before);
     }
 
+    @ParameterizedTest(name = "AC-4: name \"{0}\" is refused as required")
+    @ValueSource(strings = {"", "   "})
+    void ac4AnEmptyNameIsRefusedAndNothingIsStored(String name) throws Exception {
+        String admin = fixtures.signIn("zhang.wei");
+        List<Map<String, Object>> before = storedRoles();
+
+        create(admin, "{\"name\":\"" + name + "\",\"baseRole\":\"read\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ROLE_NAME_REQUIRED"));
+
+        assertThat(storedRoles()).isEqualTo(before);
+        assertThat(events.stream(CustomRoleCreated.class)).isEmpty();
+    }
+
+    @ParameterizedTest(name = "AC-4: \"{0}\" is taken by a default role")
+    @ValueSource(strings = {"读写", "Write", "管理", "Manage", "标注", "Annotate", "只读", "Read", "write"})
+    void ac4ADefaultRolesNameIsRefusedAsTakenAndNothingIsStored(String name) throws Exception {
+        String admin = fixtures.signIn("zhang.wei");
+        List<Map<String, Object>> before = storedRoles();
+
+        create(admin, "{\"name\":\"" + name + "\",\"baseRole\":\"read\"}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ROLE_NAME_TAKEN"));
+
+        assertThat(storedRoles()).isEqualTo(before);
+        assertThat(events.stream(CustomRoleCreated.class)).isEmpty();
+    }
+
+    @Test
+    void ac4AnExistingCustomRolesNameIsRefusedAsTakenAndNothingMoreIsStored() throws Exception {
+        String admin = fixtures.signIn("zhang.wei");
+        create(admin, EVALUATOR).andExpect(status().isCreated());
+        List<Map<String, Object>> before = storedRoles();
+        events.clear();
+
+        create(admin, "{\"name\":\" 评测员 \",\"baseRole\":\"read\"}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ROLE_NAME_TAKEN"));
+
+        assertThat(storedRoles()).isEqualTo(before);
+        assertThat(events.stream(CustomRoleCreated.class)).isEmpty();
+    }
+
+    @Test
+    void ac4ANameLongerThan64CharactersIsRefusedAndNothingIsStored() throws Exception {
+        String admin = fixtures.signIn("zhang.wei");
+        List<Map<String, Object>> before = storedRoles();
+
+        create(admin, "{\"name\":\"" + "评".repeat(65) + "\",\"baseRole\":\"read\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ROLE_NAME_TOO_LONG"));
+
+        assertThat(storedRoles()).isEqualTo(before);
+    }
+
     private List<Map<String, Object>> storedRoles() {
         return jdbc.queryForList("SELECT r.id, r.name, r.kind, a.permission, a.adjustment FROM workspace_role r"
                 + " LEFT JOIN workspace_role_adjustment a ON a.role_id = r.id ORDER BY r.id, a.permission");

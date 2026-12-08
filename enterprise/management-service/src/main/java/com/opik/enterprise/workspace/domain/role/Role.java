@@ -4,9 +4,12 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * A workspace role: a named set of permission names (rules.md §1). The four built-in roles Manage, Write, Annotate
@@ -33,6 +36,14 @@ public final class Role {
 
     /** A custom role starts from one of these, never from Manage (rules.md §6). */
     private static final Set<String> BASES = Set.of(WRITE_ID, ANNOTATE_ID, READ_ID);
+
+    /** The four default roles' names in both languages; no custom role may take one, in any letter case. */
+    private static final Set<String> BUILT_IN_NAMES = Stream.concat(
+                    BUILT_IN.stream().map(Role::name), Stream.of("管理", "读写", "标注", "只读"))
+            .map(Role::comparable)
+            .collect(Collectors.toUnmodifiableSet());
+
+    private static final int NAME_MAX_LENGTH = 64;
 
     private final String id;
     private final String name;
@@ -68,18 +79,21 @@ public final class Role {
      * A custom role (rules.md §6): the base role's names plus {@code added} minus {@code removed}. An adjustment that
      * only restates the base role (adding a name it already holds, removing one it lacks) is dropped.
      *
+     * @throws InvalidRoleNameException when the name is blank or longer than 64 characters
+     * @throws RoleNameTakenException when the name is a default role's, in Chinese or English
      * @throws InvalidBaseRoleException unless the base role is Write, Annotate or Read
      * @throws PermissionNotAdjustableException for a "workspace management" name or one not enabled
      */
     public static Role defineCustom(String id, String name, String description, String baseRoleId,
             Collection<Permission> added, Collection<Permission> removed) {
+        String trimmedName = customName(name);
         Role base = baseRoleId != null && BASES.contains(baseRoleId) ? builtIn(baseRoleId).orElseThrow()
                 : refuse(new InvalidBaseRoleException(baseRoleId));
         refuseUnadjustable(added);
         refuseUnadjustable(removed);
         Set<Permission> kept = only(added, permission -> !base.permissions.contains(permission));
         Set<Permission> dropped = only(removed, base.permissions::contains);
-        return new Role(id, name, Kind.CUSTOM, base.id, description == null ? "" : description.trim(), kept, dropped,
+        return new Role(id, trimmedName, Kind.CUSTOM, base.id, description == null ? "" : description.trim(), kept, dropped,
                 base.permissions.adjust(kept, dropped));
     }
 
@@ -142,6 +156,24 @@ public final class Role {
         if (kind == Kind.BUILT_IN) {
             throw new BuiltInRoleImmutableException(id);
         }
+    }
+
+    private static String customName(String name) {
+        String trimmed = name == null ? "" : name.trim();
+        if (trimmed.isEmpty()) {
+            throw new InvalidRoleNameException(InvalidRoleNameException.Reason.REQUIRED);
+        }
+        if (trimmed.codePointCount(0, trimmed.length()) > NAME_MAX_LENGTH) {
+            throw new InvalidRoleNameException(InvalidRoleNameException.Reason.TOO_LONG);
+        }
+        if (BUILT_IN_NAMES.contains(comparable(trimmed))) {
+            throw new RoleNameTakenException(trimmed, null);
+        }
+        return trimmed;
+    }
+
+    private static String comparable(String name) {
+        return name.trim().toLowerCase(Locale.ROOT);
     }
 
     private static void refuseUnadjustable(Collection<Permission> permissions) {

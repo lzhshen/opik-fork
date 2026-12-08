@@ -18,7 +18,7 @@ public interface RoleRepository {
     /**
      * Stores a new custom role.
      *
-     * @throws RoleNameTakenException when another role got the name first
+     * @throws com.opik.enterprise.workspace.domain.role.RoleNameTakenException when another role got the name first
      */
     void add(Role role);
 }

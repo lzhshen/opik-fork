@@ -155,4 +155,36 @@ class RoleTest {
         assertThatThrownBy(() -> Role.defineCustom("r-4", "超管", null, null, Set.of(), Set.of()))
                 .isInstanceOf(InvalidBaseRoleException.class);
     }
+
+    @ParameterizedTest(name = "AC-4: name \"{0}\" is required")
+    @ValueSource(strings = {"", "   "})
+    void usRole02Ac4ACustomRoleNeedsAName(String name) {
+        assertThatThrownBy(() -> Role.defineCustom("r-5", name, null, Role.READ_ID, Set.of(), Set.of()))
+                .isInstanceOf(InvalidRoleNameException.class)
+                .extracting("reason").isEqualTo(InvalidRoleNameException.Reason.REQUIRED);
+        assertThatThrownBy(() -> Role.defineCustom("r-5", null, null, Role.READ_ID, Set.of(), Set.of()))
+                .isInstanceOf(InvalidRoleNameException.class);
+    }
+
+    @Test
+    void usRole02Ac4ANameLongerThan64CharactersIsRefused() {
+        assertThatThrownBy(() -> Role.defineCustom("r-5", "评".repeat(65), null, Role.READ_ID, Set.of(), Set.of()))
+                .isInstanceOf(InvalidRoleNameException.class)
+                .extracting("reason").isEqualTo(InvalidRoleNameException.Reason.TOO_LONG);
+        assertThat(Role.defineCustom("r-5", "评".repeat(64), null, Role.READ_ID, Set.of(), Set.of()).name())
+                .hasSize(64);
+    }
+
+    @ParameterizedTest(name = "AC-4: \"{0}\" is a default role's name")
+    @ValueSource(strings = {"管理", "Manage", "读写", "Write", "标注", "Annotate", "只读", "Read", "write", " READ "})
+    void usRole02Ac4ACustomRoleCannotTakeADefaultRolesChineseOrEnglishName(String name) {
+        assertThatThrownBy(() -> Role.defineCustom("r-6", name, null, Role.READ_ID, Set.of(), Set.of()))
+                .isInstanceOf(RoleNameTakenException.class);
+    }
+
+    @Test
+    void usRole02Ac4TheNameIsTrimmed() {
+        assertThat(Role.defineCustom("r-7", "  评测员 ", null, Role.READ_ID, Set.of(), Set.of()).name())
+                .isEqualTo("评测员");
+    }
 }

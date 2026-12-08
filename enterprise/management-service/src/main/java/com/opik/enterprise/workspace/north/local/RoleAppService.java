@@ -9,7 +9,7 @@ import com.opik.enterprise.workspace.pl.NewCustomRole;
 import com.opik.enterprise.workspace.pl.RoleCatalog;
 import com.opik.enterprise.workspace.pl.RoleCatalog.PermissionEntry;
 import com.opik.enterprise.workspace.pl.RoleCatalog.RoleSummary;
-import com.opik.enterprise.workspace.south.port.RoleNameTakenException;
+import com.opik.enterprise.workspace.domain.role.RoleNameTakenException;
 import com.opik.enterprise.workspace.south.port.RoleRepository;
 import com.opik.enterprise.workspace.south.port.RoleUsage;
 import com.opik.enterprise.workspace.south.port.WorkspaceRepository;
