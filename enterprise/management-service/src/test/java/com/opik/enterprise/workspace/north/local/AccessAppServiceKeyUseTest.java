@@ -89,10 +89,10 @@ class AccessAppServiceKeyUseTest {
         doThrow(new DataAccessResourceFailureException("database unavailable"))
                 .when(serviceAccounts).recordKeyUsed(anyString(), any(), any());
         AccessAppService access = new AccessAppService(token -> Subject.unauthenticated(), workspaces,
-                serviceAccounts, BUILT_IN_ROLES, Clock.fixed(NOW, ZoneOffset.UTC));
+                serviceAccounts, BUILT_IN_ROLES, event -> { }, Clock.fixed(NOW, ZoneOffset.UTC));
 
         CallbackAuthorization authorization = access.authorizeApiKey(issued.secret(), "rd-agent-platform",
-                Requirement.permissions(Set.of(Permission.PROMPT_VIEW)));
+                Requirement.permissions(Set.of(Permission.PROMPT_VIEW)), "10.20.3.17");
 
         assertThat(authorization.outcome()).isEqualTo(CallbackAuthorization.Outcome.ALLOWED);
         assertThat(authorization.account()).isEqualTo("support-agent-prod");

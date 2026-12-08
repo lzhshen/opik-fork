@@ -51,10 +51,11 @@ public class WorkspaceMembersAppService {
     private final Clock clock;
     private final AccessDecision accessDecision;
     private final WorkspaceListings listings;
+    private final DisplayNames names;
 
     WorkspaceMembersAppService(WorkspaceGate gate, WorkspaceRepository workspaces, RoleRepository roles,
             MemberProfiles profiles, People people, ApplicationEventPublisher events, Clock clock,
-            WorkspaceListings listings) {
+            WorkspaceListings listings, DisplayNames names) {
         this.gate = gate;
         this.workspaces = workspaces;
         this.roles = roles;
@@ -64,6 +65,7 @@ public class WorkspaceMembersAppService {
         this.clock = clock;
         this.accessDecision = new AccessDecision(roles);
         this.listings = listings;
+        this.names = names;
     }
 
     /** The members of the workspace, in the order they joined; only for whoever holds {@code member_manage} there. */
@@ -111,8 +113,9 @@ public class WorkspaceMembersAppService {
             List<Membership> added = workspace.addMembers(candidates, role.id(), now);
             workspaces.addMembers(workspace, added);
             List<String> addedAccounts = added.stream().map(Membership::account).toList();
-            events.publishEvent(new MembersAdded(workspace.id(), workspace.name().value(), addedAccounts, role.id(),
-                    subject.account(), now));
+            events.publishEvent(new MembersAdded(workspace.id(), workspace.name().value(), addedAccounts,
+                    names.ofPeople(addedAccounts), role.id(), role.name(), subject.account(),
+                    names.ofPerson(subject.account()), now));
             Map<String, MemberProfile> known = profiles.of(addedAccounts);
             return added.stream().map(membership -> toMember(membership, known.get(membership.account()))).toList();
         });
@@ -137,7 +140,8 @@ public class WorkspaceMembersAppService {
                     role.id());
             workspaces.saveMember(workspace.id(), changed);
             events.publishEvent(new MemberRoleChanged(workspace.id(), workspace.name().value(), account,
-                    previousRoleId.orElseThrow(), role.id(), subject.account(), clock.instant()));
+                    names.ofPerson(account), previousRoleId.orElseThrow(), names.ofRole(previousRoleId.orElseThrow()),
+                    role.id(), role.name(), subject.account(), names.ofPerson(subject.account()), clock.instant()));
             return toMember(changed, profiles.of(List.of(account)).get(account));
         });
     }
@@ -155,7 +159,7 @@ public class WorkspaceMembersAppService {
             workspace.removeMember(subject.account(), subject.countsAsManager(), account);
             workspaces.removeMember(workspace.id(), account);
             events.publishEvent(new MemberRemoved(workspace.id(), workspace.name().value(), account,
-                    subject.account(), clock.instant()));
+                    names.ofPerson(account), subject.account(), names.ofPerson(subject.account()), clock.instant()));
             return null;
         });
     }

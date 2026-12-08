@@ -56,9 +56,15 @@ public interface ServiceAccountRepository {
      */
     void recordKeyUsed(String keyId, Instant usedAt, Instant notAfter);
 
-    /** Forgets one key of a service account. */
+    /** Forgets one key of a service account, keeping only its digest as deleted. */
     void removeKey(ServiceAccount serviceAccount, ApiKey key);
 
-    /** Forgets a service account and its keys (a withdrawn or rejected application is not kept). */
+    /**
+     * Forgets a service account and its keys (a withdrawn or rejected application is not kept), keeping only their
+     * digests as deleted.
+     */
     void remove(ServiceAccount serviceAccount);
+
+    /** The name of the service account a key kept under this digest belonged to before it was deleted. */
+    Optional<String> findDeletedKeyHolder(String secretHash);
 }

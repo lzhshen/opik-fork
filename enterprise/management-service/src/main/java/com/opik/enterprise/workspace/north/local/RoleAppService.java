@@ -31,13 +31,15 @@ public class RoleAppService {
     private final WorkspaceRepository workspaces;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final DisplayNames names;
 
     RoleAppService(RoleRepository roles, WorkspaceRepository workspaces, ApplicationEventPublisher events,
-            Clock clock) {
+            Clock clock, DisplayNames names) {
         this.roles = roles;
         this.workspaces = workspaces;
         this.events = events;
         this.clock = clock;
+        this.names = names;
     }
 
     /** Every role with how many use it, and the permission names in use ({@code listRoles}). */
@@ -70,7 +72,8 @@ public class RoleAppService {
         }
         roles.add(role);
         events.publishEvent(new CustomRoleCreated(role.id(), role.name(), role.baseRoleId().orElseThrow(),
-                operatorAccount, clock.instant()));
+                names.ofRole(role.baseRoleId().orElseThrow()), operatorAccount, names.ofPerson(operatorAccount),
+                clock.instant()));
         return summary(role, RoleUsage.NONE);
     }
 
@@ -92,7 +95,8 @@ public class RoleAppService {
         }
         roles.replace(revised);
         events.publishEvent(new CustomRoleRevised(roleId, revised.name(), revised.baseRoleId().orElseThrow(),
-                operatorAccount, clock.instant()));
+                names.ofRole(revised.baseRoleId().orElseThrow()), operatorAccount, names.ofPerson(operatorAccount),
+                clock.instant()));
         return summary(revised, workspaces.countRoleUsage().getOrDefault(roleId, RoleUsage.NONE));
     }
 
@@ -110,7 +114,8 @@ public class RoleAppService {
         role.retire(workspaces.countRoleUsage().getOrDefault(roleId, RoleUsage.NONE).members());
         roles.remove(role);
         events.publishEvent(new CustomRoleDeleted(roleId, role.name(), role.baseRoleId().orElseThrow(),
-                operatorAccount, clock.instant()));
+                names.ofRole(role.baseRoleId().orElseThrow()), operatorAccount, names.ofPerson(operatorAccount),
+                clock.instant()));
     }
 
     private Role find(String roleId) {

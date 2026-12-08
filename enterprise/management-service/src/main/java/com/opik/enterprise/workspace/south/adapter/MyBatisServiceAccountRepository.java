@@ -95,13 +95,20 @@ class MyBatisServiceAccountRepository implements ServiceAccountRepository {
 
     @Override
     public void removeKey(ServiceAccount serviceAccount, ApiKey key) {
+        mapper.rememberDeletedKey(key.secretHash(), serviceAccount.name());
         mapper.deleteKey(serviceAccount.id(), key.id());
     }
 
     @Override
     public void remove(ServiceAccount serviceAccount) {
+        serviceAccount.keys().forEach(key -> mapper.rememberDeletedKey(key.secretHash(), serviceAccount.name()));
         mapper.deleteKeys(serviceAccount.id());
         mapper.delete(serviceAccount.id());
+    }
+
+    @Override
+    public Optional<String> findDeletedKeyHolder(String secretHash) {
+        return mapper.findDeletedKeyHolder(secretHash);
     }
 
     private ServiceAccount rebuild(ServiceAccountMapper.ServiceAccountRow row) {

@@ -186,7 +186,7 @@ public class IdentityAppService {
         User user = owner.get();
         user.closeSession(sessionId);
         users.save(user);
-        events.publishEvent(new SignedOut(user.account(), now));
+        events.publishEvent(new SignedOut(user.account(), user.name(), now));
         return true;
     }
 
@@ -249,7 +249,8 @@ public class IdentityAppService {
         User user = users.findByAccount(account).orElseThrow(() -> new UserNotFoundException(account));
         user.deactivate(operatorAccount, users.countOtherActiveEmployeePlatformAdmins(account));
         users.save(user);
-        events.publishEvent(new UserDeactivated(account, operatorAccount, clock.instant()));
+        events.publishEvent(new UserDeactivated(account, user.name(), operatorAccount, nameOf(operatorAccount),
+                clock.instant()));
         return summaryOf(user);
     }
 
@@ -264,7 +265,8 @@ public class IdentityAppService {
         User user = users.findByAccount(account).orElseThrow(() -> new UserNotFoundException(account));
         user.reactivate();
         users.save(user);
-        events.publishEvent(new UserReactivated(account, operatorAccount, clock.instant()));
+        events.publishEvent(new UserReactivated(account, user.name(), operatorAccount, nameOf(operatorAccount),
+                clock.instant()));
         return summaryOf(user);
     }
 
@@ -289,8 +291,8 @@ public class IdentityAppService {
         user.changePlatformRole(operatorAccount, platformRole, users.countOtherActivePlatformAdmins(account));
         users.save(user);
         if (previous != platformRole) {
-            events.publishEvent(new PlatformRoleChanged(operatorAccount, account, previous.name(),
-                    platformRole.name(), clock.instant()));
+            events.publishEvent(new PlatformRoleChanged(operatorAccount, nameOf(operatorAccount), account,
+                    user.name(), previous.name(), platformRole.name(), clock.instant()));
         }
         return summaryOf(user);
     }
@@ -394,13 +396,18 @@ public class IdentityAppService {
             return refuse(user.account(), SignInResult.Reason.DISABLED, now);
         }
         users.save(user);
-        events.publishEvent(new SignedIn(user.account(), user.builtIn(), now));
+        events.publishEvent(new SignedIn(user.account(), user.name(), user.builtIn(), now));
         return new SignInResult.SignedIn(token.value(),
                 user.principalOf(token.sessionId(), now).orElseThrow());
     }
 
     private SignInResult refuse(String account, SignInResult.Reason reason, Instant now) {
-        events.publishEvent(new SignInFailed(account, reason.name(), now));
+        events.publishEvent(new SignInFailed(account, account == null ? null : nameOf(account), reason.name(), now));
         return new SignInResult.Refused(reason);
+    }
+
+    /** The person's name for the events audit records: enrolled, else as the directory knows them, else the account. */
+    private String nameOf(String account) {
+        return Optional.ofNullable(lookUpEmployees(List.of(account)).get(0).name()).orElse(account);
     }
 }

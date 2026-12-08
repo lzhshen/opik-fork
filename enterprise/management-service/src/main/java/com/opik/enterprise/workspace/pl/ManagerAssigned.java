@@ -7,5 +7,6 @@ import java.time.Instant;
  * before, or null when they newly joined (rule 7: "old role → Manage" or "newly joined").
  */
 public record ManagerAssigned(String workspaceId, String workspaceName, String managerAccount,
-        String previousRoleId, String operatorAccount, Instant occurredAt) {
+        String managerName, String previousRoleId, String previousRoleName, String operatorAccount,
+        String operatorName, Instant occurredAt) {
 }

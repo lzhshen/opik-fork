@@ -55,10 +55,11 @@ public class WorkspaceAppService {
     private final ApplicationEventPublisher events;
     private final Clock clock;
     private final TransactionTemplate transactions;
+    private final DisplayNames names;
 
     WorkspaceAppService(WorkspaceRepository workspaces, ServiceAccountRepository serviceAccounts,
             WorkspaceListings listings, People people, ApplicationEventPublisher events, Clock clock,
-            TransactionTemplate transactions) {
+            TransactionTemplate transactions, DisplayNames names) {
         this.workspaces = workspaces;
         this.serviceAccounts = serviceAccounts;
         this.listings = listings;
@@ -66,6 +67,7 @@ public class WorkspaceAppService {
         this.events = events;
         this.clock = clock;
         this.transactions = transactions;
+        this.names = names;
     }
 
     /**
@@ -153,7 +155,8 @@ public class WorkspaceAppService {
                 now);
         workspaces.add(workspace);
         events.publishEvent(new WorkspaceCreated(workspace.id(), workspace.name().value(),
-                firstManager.map(Person::account).orElse(null), operatorAccount, now));
+                firstManager.map(Person::account).orElse(null), firstManager.map(Person::name).orElse(null),
+                operatorAccount, names.ofPerson(operatorAccount), now));
         return summaryOf(workspace, firstManager.map(person -> Map.of(person.account(), person.name()))
                 .orElse(Map.of()));
     }
@@ -184,7 +187,8 @@ public class WorkspaceAppService {
                 .findFirst().orElseThrow();
         workspaces.saveMember(appointed.id(), manager);
         events.publishEvent(new ManagerAssigned(appointed.id(), appointed.name().value(), person.account(),
-                previousRole.orElse(null), operatorAccount, now));
+                person.name(), previousRole.orElse(null), names.ofRole(previousRole.orElse(null)), operatorAccount,
+                names.ofPerson(operatorAccount), now));
         return summaryOf(appointed, namesOf(appointed.managers()));
     }
 
@@ -202,8 +206,8 @@ public class WorkspaceAppService {
         Workspace workspace = workspaces.findByName(workspaceName)
                 .orElseThrow(() -> new WorkspaceNotFoundException(workspaceName));
         workspaces.saveMember(workspace.id(), workspace.revokeManager(account));
-        events.publishEvent(new ManagerRevoked(workspace.id(), workspace.name().value(), account, operatorAccount,
-                clock.instant()));
+        events.publishEvent(new ManagerRevoked(workspace.id(), workspace.name().value(), account,
+                names.ofPerson(account), operatorAccount, names.ofPerson(operatorAccount), clock.instant()));
         return detailOf(workspace);
     }
 
@@ -226,7 +230,7 @@ public class WorkspaceAppService {
                 Workspace archived = workspace.archive(workspaces.countOtherUsable(workspace.id()), now);
                 workspaces.saveStatus(archived);
                 events.publishEvent(new WorkspaceArchived(archived.id(), archived.name().value(), operatorAccount,
-                        now));
+                        names.ofPerson(operatorAccount), now));
                 return detailOf(archived);
             });
         }
@@ -247,7 +251,7 @@ public class WorkspaceAppService {
                 .restore();
         workspaces.saveStatus(restored);
         events.publishEvent(new WorkspaceRestored(restored.id(), restored.name().value(), operatorAccount,
-                clock.instant()));
+                names.ofPerson(operatorAccount), clock.instant()));
         return detailOf(restored);
     }
 
