@@ -1,0 +1,387 @@
+import {
+  act,
+  cleanup,
+  fireEvent,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import useAppStore from "@/store/AppStore";
+import usePluginsStore from "@/store/PluginsStore";
+import { toast } from "@/ui/use-toast";
+import { useLocale } from "./i18n";
+import {
+  ROLE_PERMISSIONS,
+  ZHANG_WEI,
+  fakeEnterpriseApi,
+  myWorkspaces,
+} from "./testing/fakeEnterpriseApi";
+import {
+  OpikRequest,
+  fakeOpikBackend,
+  openInBrowser,
+} from "./testing/openInBrowser";
+
+const RISK = "risk-llm-eval";
+const ROLES = "/enterprise-api/roles";
+const FRAUD_EXPLAINER = { id: "p-fraud-explainer", name: "fraud-explainer" };
+const EVALUATOR_ID = "c1";
+const REVIEWER_ID = "c2";
+const DESCRIPTION = "在标注的基础上，可查看数据集、实验和提示词。";
+
+const SUN_HAO = {
+  account: "sun.hao",
+  name: "孙浩",
+  department: "风控部",
+  platformRole: "MEMBER",
+};
+
+const LIN_YUE = {
+  account: "lin.yue",
+  name: "林悦",
+  department: "风控部",
+  platformRole: "MEMBER",
+};
+
+/** The permission names this story touches, group by group in rules.md §1's order, plus one locked name. */
+const CATALOG: [string, string][] = [
+  ["project_data_view", "OBSERVABILITY"],
+  ["trace_span_thread_annotate", "OBSERVABILITY"],
+  ["dashboard_view", "OBSERVABILITY"],
+  ["prompt_view", "DEVELOPMENT"],
+  ["dataset_view", "EVALUATION"],
+  ["experiment_view", "EVALUATION"],
+  ["annotation_queue_view", "EVALUATION"],
+  ["annotation_queue_annotate", "EVALUATION"],
+  ["member_manage", "WORKSPACE_MANAGEMENT"],
+];
+const NAMES = CATALOG.map(([name]) => name);
+
+type Role = {
+  id: string;
+  name: string;
+  kind: string;
+  baseRole: string | null;
+  description: string | null;
+  memberCount: number;
+  workspaceCount: number;
+  permissions: string[];
+};
+
+type Draft = {
+  name: string;
+  description: string;
+  baseRole: string;
+  added: string[];
+  removed: string[];
+};
+
+const builtIn = (name: keyof typeof ROLE_PERMISSIONS): Role => ({
+  id: name.toLowerCase(),
+  name,
+  kind: "BUILT_IN",
+  baseRole: null,
+  description: null,
+  memberCount: 0,
+  workspaceCount: 0,
+  permissions: NAMES.filter((permission) =>
+    ROLE_PERMISSIONS[name].includes(permission),
+  ),
+});
+
+const BUILT_IN_NAMES = ["Manage", "Write", "Annotate", "Read"];
+const BUILT_IN_ALIASES = [...BUILT_IN_NAMES, "管理", "读写", "标注", "只读"];
+
+/**
+ * The management service with 「评测员」 (Annotate plus 查看数据集、查看实验、查看提示词) and 「复核员」 (Read,
+ * nobody holding it). 林悦 is in risk-llm-eval as 评测员 unless `linYueRole` says otherwise; 孙浩 manages it; 张伟 is
+ * the platform admin. Saving or deleting a role is answered as the service would: what 林悦 may do follows the
+ * saved role, a role in use cannot be deleted, a taken name is refused.
+ */
+const platform = (linYueRole = EVALUATOR_ID) => {
+  const roles: Role[] = [
+    ...(["Manage", "Write", "Annotate", "Read"] as const).map(builtIn),
+    {
+      id: EVALUATOR_ID,
+      name: "评测员",
+      kind: "CUSTOM",
+      baseRole: "annotate",
+      description: DESCRIPTION,
+      memberCount: 0,
+      workspaceCount: 0,
+      permissions: NAMES.filter(
+        (permission) =>
+          ROLE_PERMISSIONS.Annotate.includes(permission) ||
+          ["dataset_view", "experiment_view", "prompt_view"].includes(
+            permission,
+          ),
+      ),
+    },
+    {
+      id: REVIEWER_ID,
+      name: "复核员",
+      kind: "CUSTOM",
+      baseRole: "read",
+      description: "",
+      memberCount: 0,
+      workspaceCount: 0,
+      permissions: NAMES.filter((permission) =>
+        ROLE_PERMISSIONS.Read.includes(permission),
+      ),
+    },
+  ];
+  const state = {
+    signedIn: ZHANG_WEI as { account: string; platformRole: string },
+    linYueRole,
+  };
+  const revisions: { roleId: string; draft: Draft }[] = [];
+  const deletions: string[] = [];
+  const roleById = (id: string) => roles.find((role) => role.id === id);
+  const counted = () =>
+    roles.map((role) => ({
+      ...role,
+      memberCount: role.id === state.linYueRole ? 1 : 0,
+      workspaceCount: role.id === state.linYueRole ? 1 : 0,
+    }));
+  const isAdmin = () => state.signedIn.platformRole === "PLATFORM_ADMIN";
+  const workspace = `/enterprise-api/workspaces/${RISK}`;
+  const roleRoute = (id: string) => (init: RequestInit | undefined) => {
+    if (!isAdmin()) return { status: 403 };
+    const role = roleById(id);
+    if (!role) return { status: 404, body: { code: "ROLE_NOT_FOUND" } };
+    if (init?.method === "DELETE") {
+      if (state.linYueRole === id) {
+        return {
+          status: 409,
+          body: { code: "ROLE_IN_USE", memberCount: 1 },
+        };
+      }
+      deletions.push(id);
+      roles.splice(roles.indexOf(role), 1);
+      return { status: 204 };
+    }
+    const draft = JSON.parse(String(init?.body)) as Draft;
+    revisions.push({ roleId: id, draft });
+    if (
+      BUILT_IN_ALIASES.includes(draft.name) ||
+      roles.some((other) => other.name === draft.name && other.id !== id)
+    ) {
+      return { status: 409, body: { code: "ROLE_NAME_TAKEN" } };
+    }
+    const base = roleById(draft.baseRole)!;
+    Object.assign(role, {
+      name: draft.name,
+      description: draft.description,
+      baseRole: draft.baseRole,
+      permissions: NAMES.filter(
+        (permission) =>
+          (base.permissions.includes(permission) ||
+            draft.added.includes(permission)) &&
+          !draft.removed.includes(permission),
+      ),
+    });
+    return { status: 200, body: counted().find((each) => each.id === id) };
+  };
+  const members = () => [
+    {
+      account: "sun.hao",
+      name: "孙浩",
+      department: "风控部",
+      roleId: "manage",
+      roleName: "Manage",
+      joinedAt: "2026-11-20T09:00:00Z",
+      neverSignedIn: false,
+    },
+    {
+      account: "lin.yue",
+      name: "林悦",
+      department: "风控部",
+      roleId: state.linYueRole,
+      roleName: roleById(state.linYueRole)!.name,
+      joinedAt: "2026-11-21T09:00:00Z",
+      neverSignedIn: false,
+    },
+  ];
+  const accessOf = (account: string) => {
+    if (account === "sun.hao") return roleById("manage")!;
+    if (account === "lin.yue") return roleById(state.linYueRole)!;
+    return null;
+  };
+  const fetchSpy = fakeEnterpriseApi({
+    "/enterprise-api/auth/me": () => ({ status: 200, body: state.signedIn }),
+    "/enterprise-api/workspaces/mine": myWorkspaces(RISK),
+    [ROLES]: () =>
+      isAdmin()
+        ? {
+            status: 200,
+            body: {
+              roles: counted(),
+              permissions: CATALOG.map(([name, group]) => ({
+                name,
+                group,
+                own: false,
+                managementOnly: group === "WORKSPACE_MANAGEMENT",
+              })),
+            },
+          }
+        : { status: 403 },
+    [`${ROLES}/${EVALUATOR_ID}`]: roleRoute(EVALUATOR_ID),
+    [`${ROLES}/${REVIEWER_ID}`]: roleRoute(REVIEWER_ID),
+    [`${workspace}/my-permissions`]: () => {
+      const role = accessOf(state.signedIn.account);
+      if (!role) return { status: 403 };
+      return {
+        status: 200,
+        body: {
+          roleId: role.id,
+          role: role.name,
+          roleDescription: role.kind === "CUSTOM" ? role.description : null,
+          permissions:
+            role.id === "manage"
+              ? [...ROLE_PERMISSIONS.Manage].sort()
+              : [...role.permissions].sort(),
+        },
+      };
+    },
+    [`${workspace}/summary`]: () => ({
+      status: 200,
+      body: {
+        name: RISK,
+        createdAt: "2026-11-20T09:00:00Z",
+        memberCount: 2,
+        managers: [{ account: "sun.hao", name: "孙浩", department: "风控部" }],
+      },
+    }),
+    [`${workspace}/roles`]: () =>
+      state.signedIn.account === "sun.hao"
+        ? {
+            status: 200,
+            body: roles.map(({ id, name, kind, description }) => ({
+              id,
+              name,
+              kind,
+              description,
+            })),
+          }
+        : { status: 403 },
+    [`${workspace}/service-accounts`]: () => ({ status: 200, body: [] }),
+    [`${workspace}/members`]: () => ({ status: 200, body: members() }),
+  });
+  return { state, revisions, deletions, fetchSpy };
+};
+
+let opikRequests: OpikRequest[] = [];
+let restoreOpik: () => void;
+
+const opikAnswers = (url: string): unknown => {
+  if (url.endsWith(`/projects/${FRAUD_EXPLAINER.id}`)) return FRAUD_EXPLAINER;
+  if (url.endsWith("/projects/stats")) return { content: [] };
+  if (url.endsWith("/projects/")) {
+    return { content: [FRAUD_EXPLAINER], total: 1, page: 1, size: 10 };
+  }
+  return undefined;
+};
+
+/** Switches the page language the way the language toggle does (rule 8). */
+const switchTo = (target: "zh" | "en") => {
+  const { result, unmount } = renderHook(() => useLocale());
+  if (result.current.locale !== target)
+    act(() => result.current.toggleLocale());
+  unmount();
+};
+
+/** Closes the page the way a person leaves the browser tab: Opik's toasts and stores start over. */
+const closePage = () => {
+  cleanup();
+  toast({}).dismiss();
+  usePluginsStore.setState({
+    UserMenu: null,
+    SidebarWorkspaceSelector: null,
+    sidebarSections: [],
+  });
+  useAppStore.getState().setActiveWorkspaceName("");
+  useAppStore.getState().setActiveProjectId(null);
+  window.history.replaceState(null, "", "/");
+};
+
+beforeEach(() => {
+  window.localStorage.clear();
+  opikRequests = [];
+  restoreOpik = fakeOpikBackend(opikRequests, undefined, opikAnswers);
+  useAppStore.getState().setActiveWorkspaceName("");
+  useAppStore.getState().setActiveProjectId(null);
+});
+
+afterEach(() => {
+  closePage();
+  switchTo("zh");
+  restoreOpik();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+/** The roles list row whose first cell names the role. */
+const rowOf = async (label: string, table = "角色") =>
+  within(await screen.findByRole("table", { name: table }))
+    .getAllByRole("row")
+    .find(
+      (row) => within(row).queryAllByRole("cell")[0]?.textContent === label,
+    ) as HTMLElement | undefined;
+
+const click = async (role: string, button: string, table?: string) =>
+  fireEvent.click(
+    within((await rowOf(role, table))!).getByRole("button", { name: button }),
+  );
+
+const roleDialog = async () => within(await screen.findByRole("dialog"));
+
+const allow = (dialog: ReturnType<typeof within>, displayName: string) =>
+  dialog.getByRole("checkbox", { name: displayName }) as HTMLInputElement;
+
+const IN_USE_WARNING = "有 1 名成员正在使用这个角色，保存后他们的权限立即变化。";
+
+describe("US-ROLE-03 AC-1: editing warns when someone uses the role", () => {
+  it("张伟 clicks 编辑 on 评测员: 编辑自定义角色 opens prefilled and warns that 1 member uses it", async () => {
+    platform();
+    await openInBrowser("/admin/roles");
+
+    await click("评测员", "编辑");
+    const dialog = await roleDialog();
+
+    expect(
+      dialog.getByRole("heading", { name: "编辑自定义角色" }),
+    ).toBeInTheDocument();
+    expect(dialog.getByText(IN_USE_WARNING)).toBeInTheDocument();
+    expect(dialog.getByLabelText("角色名称")).toHaveValue("评测员");
+    expect(dialog.getByLabelText("说明")).toHaveValue(DESCRIPTION);
+    expect(dialog.getByLabelText("基础角色")).toHaveValue("annotate");
+    expect(allow(dialog, "查看提示词").checked).toBe(true);
+    expect(allow(dialog, "查看仪表盘").checked).toBe(false);
+  });
+
+  it("a role nobody uses opens without the warning, and switching its base role clears the changes", async () => {
+    platform();
+    await openInBrowser("/admin/roles");
+
+    await click("评测员", "编辑");
+    let dialog = await roleDialog();
+    fireEvent.change(dialog.getByLabelText("基础角色"), {
+      target: { value: "read" },
+    });
+    expect(allow(dialog, "查看仪表盘").checked).toBe(true);
+    expect(dialog.queryByText("新增")).toBeNull();
+    fireEvent.click(dialog.getByRole("button", { name: "取消" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    await click("复核员", "编辑");
+    dialog = await roleDialog();
+    expect(
+      dialog.getByRole("heading", { name: "编辑自定义角色" }),
+    ).toBeInTheDocument();
+    expect(dialog.queryByText(/名成员正在使用这个角色/)).toBeNull();
+  });
+
+});
