@@ -28,6 +28,7 @@ const RD = "rd-agent-platform";
 const CS = "cs-chatbot";
 const RISK = "risk-llm-eval";
 const RECORDS = "/enterprise-api/audit-records";
+const EXPORT = "/enterprise-api/audit-records/export";
 
 /** An instant given as the browser's wall-clock time, so the page shows it back as written. */
 const local = (wallClock: string) => new Date(wallClock).toISOString();
@@ -186,6 +187,7 @@ const managementService = (
   principal: typeof ZHANG_WEI | typeof LI_NA = ZHANG_WEI,
 ) => {
   const searches: URLSearchParams[] = [];
+  const exports: URLSearchParams[] = [];
   const spy = fakeEnterpriseApi({
     "/enterprise-api/auth/me": { status: 200, body: principal },
     "/enterprise-api/workspaces/mine": myWorkspaces(RD, CS),
@@ -205,9 +207,90 @@ const managementService = (
           }
         : { status: 403, body: { code: "PLATFORM_ADMIN_ONLY" } };
     },
+    [EXPORT]: (_init, url) => {
+      exports.push(url.searchParams);
+      return principal.platformRole === "PLATFORM_ADMIN"
+        ? {
+            status: 200,
+            text: csvOf(answerSearch(url.searchParams)),
+            headers: {
+              "Content-Type": "text/csv;charset=UTF-8",
+              "Content-Disposition":
+                'attachment; filename="audit-log-20261202-100000.csv"',
+            },
+          }
+        : { status: 403, body: { code: "PLATFORM_ADMIN_ONLY" } };
+    },
   });
-  return { spy, searches };
+  return { spy, searches, exports };
 };
+
+/** The file the service sends for these records: a header and a row per record, last column the record ID. */
+const csvOf = (records: ReturnType<typeof answerSearch>) =>
+  [
+    "时间,操作人,类别,操作,对象,工作区,详情,来源 IP,结果,记录编号",
+    ...records.map((record) =>
+      [
+        record.occurredAt,
+        record.actor,
+        record.category,
+        record.action.zh,
+        record.target ?? "",
+        record.workspaceName ?? "",
+        record.detail ?? "",
+        record.sourceIp ?? "",
+        record.result,
+        record.recordCode,
+      ].join(","),
+    ),
+  ].join("\r\n") + "\r\n";
+
+type Download = { file: string; content: string };
+
+/** Watches the browser's download: the file name and content of each link clicked to save a file. */
+const watchDownloads = () => {
+  const downloads: Download[] = [];
+  const blobs = new Map<string, Blob>();
+  let next = 0;
+  vi.stubGlobal(
+    "URL",
+    Object.assign(URL, {
+      createObjectURL: vi.fn((blob: Blob) => {
+        const href = `blob:http://localhost/${++next}`;
+        blobs.set(href, blob);
+        return href;
+      }),
+      revokeObjectURL: vi.fn(),
+    }),
+  );
+  const pending: Promise<void>[] = [];
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+    this: HTMLAnchorElement,
+  ) {
+    const blob = blobs.get(this.href);
+    if (blob)
+      pending.push(
+        blob.text().then((content) => {
+          downloads.push({ file: this.download, content });
+        }),
+      );
+  });
+  return {
+    downloads: async () => {
+      await Promise.all(pending);
+      return downloads;
+    },
+  };
+};
+
+/** The record IDs a downloaded CSV file holds, in its order. */
+const recordIdsIn = (content: string) =>
+  content
+    .replace(/^\uFEFF/, "")
+    .trim()
+    .split("\r\n")
+    .slice(1)
+    .map((line) => line.split(",").at(-1));
 
 const auditTable = async () => within(await screen.findByRole("table"));
 
@@ -651,5 +734,66 @@ describe("US-AUD-02 rule 8: Chinese and English", () => {
 
     expect(await screen.findByText("No matching records")).toBeInTheDocument();
     expect(screen.getByText("0 records")).toBeInTheDocument();
+  });
+});
+
+describe("US-AUD-03 AC-1: exporting what the filters show", () => {
+  it("张伟 filters 失败 and clicks 导出 CSV: the file holds the two listed records and 「已按当前筛选条件导出 CSV」 shows", async () => {
+    const { exports } = await zhangWeiOpensTheAuditLog();
+    const browser = watchDownloads();
+    pick("结果", "失败");
+    await waitFor(async () => expect(await rowsOf()).toHaveLength(2));
+
+    fireEvent.click(screen.getByRole("button", { name: "导出 CSV" }));
+
+    expect(
+      await screen.findByText("已按当前筛选条件导出 CSV"),
+    ).toBeInTheDocument();
+    expect(exports).toHaveLength(1);
+    expect(exports[0].get("result")).toBe("FAILURE");
+    expect(exports[0].get("range")).toBe("30d");
+    expect(exports[0].get("zone")).toBe(
+      Intl.DateTimeFormat().resolvedOptions().timeZone,
+    );
+    expect(exports[0].get("lang")).toBe("zh");
+    const downloads = await browser.downloads();
+    expect(downloads).toHaveLength(1);
+    expect(downloads[0].file).toBe("audit-log-20261202-100000.csv");
+    expect(downloads[0].content.split("\r\n")[0]).toBe(
+      "时间,操作人,类别,操作,对象,工作区,详情,来源 IP,结果,记录编号",
+    );
+    expect(recordIdsIn(downloads[0].content)).toEqual(["AUD-105", "AUD-104"]);
+    expect(URL.revokeObjectURL).toHaveBeenCalled();
+  });
+});
+
+describe("US-AUD-03 AC-2: exporting without filters", () => {
+  it("with no filter over the last 30 days, the file holds as many records as 「共 N 条」 says", async () => {
+    const { exports } = await zhangWeiOpensTheAuditLog();
+    const browser = watchDownloads();
+
+    fireEvent.click(screen.getByRole("button", { name: "导出 CSV" }));
+
+    await screen.findByText("已按当前筛选条件导出 CSV");
+    expect([...exports[0].keys()].sort()).toEqual(["lang", "range", "zone"]);
+    expect(exports[0].get("range")).toBe("30d");
+    const [download] = await browser.downloads();
+    expect(screen.getByText("共 7 条")).toBeInTheDocument();
+    expect(recordIdsIn(download.content)).toHaveLength(7);
+  });
+});
+
+describe("US-AUD-03: the export in English (rule 8)", () => {
+  it("the button reads 「Export CSV」, the file is asked for in English and the toast says so", async () => {
+    const { exports } = await zhangWeiOpensTheAuditLog();
+    watchDownloads();
+    switchTo("en");
+
+    fireEvent.click(await screen.findByRole("button", { name: "Export CSV" }));
+
+    expect(
+      await screen.findByText("Exported CSV for the current filters"),
+    ).toBeInTheDocument();
+    expect(exports[0].get("lang")).toBe("en");
   });
 });

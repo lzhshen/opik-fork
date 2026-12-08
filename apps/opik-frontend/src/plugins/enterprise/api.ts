@@ -1057,6 +1057,14 @@ export type AuditLog = { records: AuditRecord[]; retentionDays: number };
 export const fetchAuditRecords = async (
   search: AuditSearch,
 ): Promise<AuditLog | null> => {
+  const response = await send(
+    `/enterprise-api/audit-records?${auditQuery(search)}`,
+  );
+  return response.ok ? ((await response.json()) as AuditLog) : null;
+};
+
+/** The search as query parameters; the range's days are counted in the browser's time zone. */
+const auditQuery = (search: AuditSearch) => {
   const query = new URLSearchParams({
     range: search.range,
     zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -1065,6 +1073,43 @@ export const fetchAuditRecords = async (
   if (search.workspace) query.set("workspace", search.workspace);
   if (search.result) query.set("result", search.result);
   if (search.keyword.trim()) query.set("q", search.keyword.trim());
-  const response = await send(`/enterprise-api/audit-records?${query}`);
-  return response.ok ? ((await response.json()) as AuditLog) : null;
+  return query;
+};
+
+/** A downloaded file: its name and content. */
+export type DownloadedFile = { name: string; content: Blob };
+
+const FILE_NAME = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i;
+
+/**
+ * The audit records the search finds as a CSV file (US-AUD-03, platform admins only), its columns and names in
+ * `lang`. Null when it cannot be had.
+ */
+export const exportAuditRecords = async (
+  search: AuditSearch,
+  lang: "zh" | "en",
+): Promise<DownloadedFile | null> => {
+  const query = auditQuery(search);
+  query.set("lang", lang);
+  const response = await send(`/enterprise-api/audit-records/export?${query}`);
+  if (!response.ok) return null;
+  const disposition = response.headers.get("Content-Disposition") ?? "";
+  return {
+    name: decodeURIComponent(
+      FILE_NAME.exec(disposition)?.[1] ?? "audit-log.csv",
+    ),
+    content: await response.blob(),
+  };
+};
+
+/** Saves the file the way the browser saves a download. */
+export const saveFile = ({ name, content }: DownloadedFile) => {
+  const href = URL.createObjectURL(content);
+  const link = document.createElement("a");
+  link.href = href;
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(href);
 };

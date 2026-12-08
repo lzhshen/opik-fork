@@ -31,6 +31,9 @@ const adminAudit: Record<keyof typeof zh, string> = {
   unavailable:
     "The audit log cannot be loaded right now. Please try again later.",
   dialogTitle: "Audit record",
+  export: "Export CSV",
+  exported: "Exported CSV for the current filters",
+  exportFailed: "The export failed. Please try again later.",
   done: "Done",
   AUTH: "Sign-in",
   MEMBER: "Members & roles",
