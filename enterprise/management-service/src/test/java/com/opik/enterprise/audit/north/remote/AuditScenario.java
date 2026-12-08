@@ -7,11 +7,17 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opik.enterprise.audit.north.local.AuditAppService;
+import com.opik.enterprise.audit.north.local.AuditEntry;
+import com.opik.enterprise.audit.pl.AuditAction;
+import com.opik.enterprise.audit.pl.AuditResult;
 import com.opik.enterprise.audit.pl.AuditRecordView;
 import com.opik.enterprise.identity.north.local.IdentityAppService;
 import com.opik.enterprise.workspace.north.remote.AccessFixtures;
 import jakarta.servlet.http.Cookie;
 import java.net.URI;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -64,6 +70,38 @@ final class AuditScenario {
     /** Forgets every record so far, so a scenario sees only what its When step leaves. */
     void forgetRecords() {
         jdbc.update("DELETE FROM audit_record");
+    }
+
+    /**
+     * fixtures.md's seven audit samples, appended oldest first as they happened (Beijing time); two of them failed:
+     * 吴强's sign-in and the deleted {@code ci-regression-eval} key.
+     */
+    void appendSamples() {
+        sample("2026-11-18T18:30:00", "zhang.wei", "张伟", AuditAction.PLATFORM_SETTINGS_CHANGED, "审计日志保留期",
+                null, "180 天", "10.20.1.8", AuditResult.SUCCESS);
+        sample("2026-11-20T09:00:00", "zhang.wei", "张伟", AuditAction.WORKSPACE_CREATED, "risk-llm-eval", null,
+                "首位管理者：孙浩", "10.20.1.8", AuditResult.SUCCESS);
+        sample("2026-11-22T10:10:10", "zhang.wei", "张伟", AuditAction.CUSTOM_ROLE_CREATED, "评测员", null,
+                "基于：标注", "10.20.1.8", AuditResult.SUCCESS);
+        sample("2026-12-01T11:05:27", null, "ci-regression-eval", AuditAction.API_KEY_REJECTED, null,
+                AccessFixtures.RD, "原因：使用了已删除的 Key", "10.30.8.15", AuditResult.FAILURE);
+        sample("2026-12-01T16:02:13", "wu.qiang", "吴强", AuditAction.SIGN_IN_FAILED, null, null, "原因：身份源拒绝",
+                "10.20.7.31", AuditResult.FAILURE);
+        sample("2026-12-01T17:20:41", "zhou.ting", "周婷", AuditAction.MEMBER_ROLE_CHANGED, "陈静（chen.jing）",
+                AccessFixtures.CS, "只读 → 标注", "10.20.5.12", AuditResult.SUCCESS);
+        sample("2026-12-02T09:40:02", "li.na", "李娜", AuditAction.SERVICE_ACCOUNT_REQUESTED, "rag-search-prompts",
+                AccessFixtures.RD, "角色：只读；用途：" + RAG_SEARCH_PURPOSE, "10.20.3.24", AuditResult.SUCCESS);
+    }
+
+    /** Appends one record that happened at this Beijing time. */
+    void sample(String beijingTime, String account, String name, AuditAction action, String target, String workspace,
+            String detail, String ip, AuditResult result) {
+        audit.append(new AuditEntry(beijing(beijingTime), account, name, action, target, workspace, detail, ip,
+                result));
+    }
+
+    static Instant beijing(String localTime) {
+        return LocalDateTime.parse(localTime).atZone(ZoneId.of("Asia/Shanghai")).toInstant();
     }
 
     /** Every record, newest first. */
