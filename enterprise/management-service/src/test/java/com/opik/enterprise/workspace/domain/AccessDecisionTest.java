@@ -55,6 +55,11 @@ class AccessDecisionTest {
         public void replace(Role role) {
             throw new UnsupportedOperationException("read-only roles store");
         }
+
+        @Override
+        public void remove(Role role) {
+            throw new UnsupportedOperationException("read-only roles store");
+        }
     };
 
     private static final Instant JOINED = Instant.parse("2026-11-03T09:00:00Z");

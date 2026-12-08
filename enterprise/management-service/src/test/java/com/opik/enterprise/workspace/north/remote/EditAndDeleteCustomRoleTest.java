@@ -2,6 +2,7 @@ package com.opik.enterprise.workspace.north.remote;
 
 import static com.opik.enterprise.workspace.north.remote.AccessFixtures.RISK;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
@@ -151,6 +152,34 @@ class EditAndDeleteCustomRoleTest {
         assertThat(events.stream(CustomRoleDeleted.class)).isEmpty();
         mockMvc.perform(as(zhangWei, get(ROLES)))
                 .andExpect(jsonPath("$.roles[*].name").value(hasItem("评测员")));
+    }
+
+    @Test
+    void ac4OnceSunHaoMakesLinYueAnnotateZhangWeiDeletesEvaluatorAndItIsGoneEverywhere() throws Exception {
+        String sunHao = fixtures.signIn("sun.hao", "孙浩", "风控部");
+        mockMvc.perform(as(sunHao, put("/enterprise-api/workspaces/{name}/members/{account}/role", RISK, "lin.yue"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"roleId\":\"annotate\"}"))
+                .andExpect(status().isOk());
+        events.clear();
+
+        mockMvc.perform(as(zhangWei, delete(ROLES + "/{roleId}", evaluatorId)))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(as(zhangWei, get(ROLES)))
+                .andExpect(jsonPath("$.roles[*].name").value(contains("Manage", "Write", "Annotate", "Read")));
+        mockMvc.perform(as(sunHao, get("/enterprise-api/workspaces/{name}/roles", RISK)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].name").value(contains("Manage", "Write", "Annotate", "Read")));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM workspace_role WHERE id = ?", Integer.class,
+                evaluatorId)).isZero();
+        assertThat(adjustments()).isEmpty();
+        assertThat(events.stream(CustomRoleDeleted.class)).singleElement().satisfies(event -> {
+            assertThat(event.roleId()).isEqualTo(evaluatorId);
+            assertThat(event.roleName()).isEqualTo("评测员");
+            assertThat(event.baseRoleId()).isEqualTo("annotate");
+            assertThat(event.operatorAccount()).isEqualTo("zhang.wei");
+            assertThat(event.occurredAt()).isNotNull();
+        });
     }
 
     private ResultActions revise(String session, String roleId, String body) throws Exception {

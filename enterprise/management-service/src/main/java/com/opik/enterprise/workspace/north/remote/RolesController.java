@@ -61,8 +61,8 @@ class RolesController {
 
     @DeleteMapping("/enterprise-api/roles/{roleId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void delete(@PathVariable String roleId) {
-        roles.deleteRole(roleId);
+    void delete(@RequestAttribute(Operator.REQUEST_ATTRIBUTE) Operator operator, @PathVariable String roleId) {
+        roles.deleteCustomRole(operator.account(), roleId);
     }
 
     @ExceptionHandler(BuiltInRoleImmutableException.class)

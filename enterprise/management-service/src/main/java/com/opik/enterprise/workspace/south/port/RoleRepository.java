@@ -31,4 +31,11 @@ public interface RoleRepository {
      * @throws com.opik.enterprise.workspace.domain.role.RoleNameTakenException when another role got the name first
      */
     void replace(Role role);
+
+    /**
+     * Deletes a custom role and its adjustments.
+     *
+     * @throws com.opik.enterprise.workspace.domain.role.RoleInUseException when a member was given it meanwhile
+     */
+    void remove(Role role);
 }

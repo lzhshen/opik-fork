@@ -46,6 +46,9 @@ interface RoleMapper {
     @Delete("DELETE FROM workspace_role_adjustment WHERE role_id = #{roleId}")
     void deleteAdjustmentsOf(@Param("roleId") String roleId);
 
+    @Delete("DELETE FROM workspace_role WHERE id = #{id} AND kind = 'CUSTOM'")
+    void deleteCustom(@Param("id") String id);
+
     record CustomRoleRow(String id, String name, String baseRoleId, String description) {
     }
 

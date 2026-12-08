@@ -67,6 +67,11 @@ class AccessAppServiceKeyUseTest {
         public void replace(Role role) {
             throw new UnsupportedOperationException("read-only roles store");
         }
+
+        @Override
+        public void remove(Role role) {
+            throw new UnsupportedOperationException("read-only roles store");
+        }
     };
 
     private static final Instant NOW = Instant.parse("2026-12-07T09:00:00Z");

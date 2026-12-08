@@ -5,6 +5,7 @@ import com.opik.enterprise.workspace.domain.role.PermissionNotAdjustableExceptio
 import com.opik.enterprise.workspace.domain.role.Role;
 import com.opik.enterprise.workspace.domain.role.UnknownRoleException;
 import com.opik.enterprise.workspace.pl.CustomRoleCreated;
+import com.opik.enterprise.workspace.pl.CustomRoleDeleted;
 import com.opik.enterprise.workspace.pl.CustomRoleRevised;
 import com.opik.enterprise.workspace.pl.NewCustomRole;
 import com.opik.enterprise.workspace.pl.RoleCatalog;
@@ -96,14 +97,20 @@ public class RoleAppService {
     }
 
     /**
-     * Deleting a role. The four built-in roles refuse; nothing is deleted.
+     * A platform admin deletes a custom role nobody holds in any workspace ({@code deleteCustomRole}).
+     * {@link CustomRoleDeleted} is published in the same transaction.
      *
      * @throws UnknownRoleException when no role has this id
      * @throws com.opik.enterprise.workspace.domain.role.BuiltInRoleImmutableException for a built-in role
+     * @throws com.opik.enterprise.workspace.domain.role.RoleInUseException while members hold it
      */
     @Transactional
-    public void deleteRole(String roleId) {
-        find(roleId).retire(workspaces.countRoleUsage().getOrDefault(roleId, RoleUsage.NONE).members());
+    public void deleteCustomRole(String operatorAccount, String roleId) {
+        Role role = find(roleId);
+        role.retire(workspaces.countRoleUsage().getOrDefault(roleId, RoleUsage.NONE).members());
+        roles.remove(role);
+        events.publishEvent(new CustomRoleDeleted(roleId, role.name(), role.baseRoleId().orElseThrow(),
+                operatorAccount, clock.instant()));
     }
 
     private Role find(String roleId) {
