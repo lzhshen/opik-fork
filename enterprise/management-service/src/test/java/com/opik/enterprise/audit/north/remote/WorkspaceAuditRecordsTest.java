@@ -2,7 +2,11 @@ package com.opik.enterprise.audit.north.remote;
 
 import static com.opik.enterprise.workspace.north.remote.AccessFixtures.CS;
 import static com.opik.enterprise.workspace.north.remote.AccessFixtures.RD;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.is;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -16,6 +20,8 @@ import com.opik.enterprise.audit.pl.AuditAction;
 import com.opik.enterprise.audit.pl.AuditResult;
 import com.opik.enterprise.identity.north.local.IdentityAppService;
 import jakarta.servlet.http.Cookie;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -87,6 +93,56 @@ class WorkspaceAuditRecordsTest {
                 .andExpect(jsonPath("$.records[0].result").value("SUCCESS"))
                 .andExpect(jsonPath("$.records[0].sourceIp").doesNotExist())
                 .andExpect(jsonPath("$.records[1].sourceIp").doesNotExist());
+    }
+
+    @Test
+    void ac6WangLeiWhoOnlyWritesInRdAgentPlatformIsRefusedWith403AndSeesNoRecord() throws Exception {
+        List<Map<String, Object>> before = auditTable();
+
+        records(wangLei, RD)
+                .andExpect(status().isForbidden())
+                .andExpect(content().string(not(containsString("AUD-"))))
+                .andExpect(content().string(not(containsString("rag-search-prompts"))));
+
+        assertThat(auditTable()).isEqualTo(before);
+    }
+
+    @Test
+    void ac6LiNaWhoOnlyWritesInCsChatbotIsRefusedWith403AndSeesNoRecord() throws Exception {
+        List<Map<String, Object>> before = auditTable();
+
+        records(liNa, CS)
+                .andExpect(status().isForbidden())
+                .andExpect(content().string(not(containsString("AUD-"))))
+                .andExpect(content().string(not(containsString("陈静"))));
+
+        assertThat(auditTable()).isEqualTo(before);
+    }
+
+    @Test
+    void ac6WithoutALiveSessionTheLogAnswers401AndNothingChanges() throws Exception {
+        List<Map<String, Object>> before = auditTable();
+
+        mockMvc.perform(get(RECORDS, RD)).andExpect(status().isUnauthorized())
+                .andExpect(content().string(not(containsString("AUD-"))));
+        records("not-a-session", RD).andExpect(status().isUnauthorized())
+                .andExpect(content().string(not(containsString("AUD-"))));
+
+        assertThat(auditTable()).isEqualTo(before);
+    }
+
+    @Test
+    void ac6ThePlatformAdminAndTheWorkspacesManagersAreLetIn() throws Exception {
+        records(zhangWei, RD).andExpect(status().isOk())
+                .andExpect(jsonPath("$.records[*].action.zh").value(contains("申请服务账号", "API Key 请求被拒绝")));
+        String zhouTing = scenario.signIn("zhou.ting", "周婷", "客服 · 智能组");
+        records(zhouTing, CS).andExpect(status().isOk())
+                .andExpect(jsonPath("$.records[*].action.zh").value(contains("修改成员角色")))
+                .andExpect(jsonPath("$.records[0].sourceIp").doesNotExist());
+    }
+
+    List<Map<String, Object>> auditTable() {
+        return jdbc.queryForList("SELECT * FROM audit_record ORDER BY seq");
     }
 
     void record(String instant, String account, String name, AuditAction action, String target, String workspace,

@@ -5,6 +5,7 @@ import com.opik.enterprise.audit.pl.AuditAction;
 import com.opik.enterprise.audit.pl.AuditCategory;
 import com.opik.enterprise.audit.pl.AuditRecordView;
 import com.opik.enterprise.audit.pl.AuditResult;
+import com.opik.enterprise.shared.WorkspaceManagerOnly;
 import java.time.Instant;
 import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -26,6 +27,7 @@ class WorkspaceAuditRecordsController {
     }
 
     @GetMapping("/enterprise-api/workspaces/{workspaceName}/audit-records")
+    @WorkspaceManagerOnly
     WorkspaceLogJson list(@PathVariable String workspaceName, @RequestParam(required = false) Integer limit) {
         return new WorkspaceLogJson(audit.listWorkspaceRecords(workspaceName, limit).stream()
                 .map(RecordJson::of).toList());
