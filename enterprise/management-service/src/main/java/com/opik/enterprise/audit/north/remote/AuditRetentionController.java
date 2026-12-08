@@ -4,6 +4,7 @@ import com.opik.enterprise.audit.north.local.AuditAppService;
 import com.opik.enterprise.audit.pl.AuditRetention;
 import com.opik.enterprise.shared.Operator;
 import com.opik.enterprise.shared.PlatformAdminOnly;
+import com.opik.enterprise.shared.SourceIp;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.ResponseEntity;
@@ -36,7 +37,8 @@ class AuditRetentionController {
         if (change.retentionDays() == null) {
             throw new IllegalArgumentException("retentionDays is required");
         }
-        return RetentionJson.of(audit.changeRetention(AuditRetention.ofDays(change.retentionDays()), operator));
+        return RetentionJson.of(audit.changeRetention(AuditRetention.ofDays(change.retentionDays()), operator,
+                SourceIp.ofCurrentRequest()));
     }
 
     /** A number of days that is not one of the four choices. */

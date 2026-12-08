@@ -25,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class AuditAppService {
 
     private static final String RECORD_CODE_PREFIX = "AUD-";
+    private static final String RETENTION_SETTING = "审计日志保留期";
 
     private final AuditRecordMapper records;
     private final AuditSettingMapper settings;
@@ -67,10 +68,16 @@ public class AuditAppService {
         return retentionOf(settings.findRetentionDays());
     }
 
-    /** {@code changeRetention}: keeps records this long from now on. */
+    /**
+     * {@code changeRetention}: keeps records this long from now on, and records the change in the same transaction
+     * (prototype {@code sf}: 修改平台设置 · 审计日志保留期 · "365 天"); {@code sourceIp} is where the operator asked from.
+     */
     @Transactional
-    public AuditRetention changeRetention(AuditRetention retention, Operator operator) {
+    public AuditRetention changeRetention(AuditRetention retention, Operator operator, String sourceIp) {
         settings.saveRetentionDays(retention.days());
+        append(new AuditEntry(clock.instant(), operator.account(), operator.name(),
+                AuditAction.PLATFORM_SETTINGS_CHANGED, RETENTION_SETTING, null, retention.days() + " 天", sourceIp,
+                AuditResult.SUCCESS));
         return retention;
     }
 

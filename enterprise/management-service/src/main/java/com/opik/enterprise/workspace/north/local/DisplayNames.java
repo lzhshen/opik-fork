@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
  * name of goes by the account; the directory being down never fails the operation.
  */
 @Component
-class DisplayNames {
+public class DisplayNames {
 
     private final MemberProfiles profiles;
     private final RoleRepository roles;
@@ -27,7 +27,8 @@ class DisplayNames {
         this.roles = roles;
     }
 
-    String ofPerson(String account) {
+    /** The person's name, or the account when nobody knows it. */
+    public String ofPerson(String account) {
         return ofPeople(List.of(account)).get(account);
     }
 

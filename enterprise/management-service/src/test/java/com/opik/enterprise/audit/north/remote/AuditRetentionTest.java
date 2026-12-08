@@ -1,6 +1,7 @@
 package com.opik.enterprise.audit.north.remote;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -25,6 +26,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 /**
  * US-AUD-03 AC-3 and AC-4 through {@code /enterprise-api/settings/audit-retention}: the settings page's audit log
@@ -63,6 +65,51 @@ class AuditRetentionTest {
         liNa = scenario.signIn("li.na", "李娜", "研发 · Agent 组");
         scenario.forgetRecords();
         scenario.appendSamples();
+    }
+
+    @Test
+    void ac3ChangingTo365DaysShowsOnTheLogAndIsRecordedAsAPlatformSettingsChange() throws Exception {
+        change(zhangWei, 365).andExpect(status().isOk());
+
+        call(zhangWei, get(RECORDS).with(from("10.20.1.8")))
+                .andExpect(jsonPath("$.retentionDays").value(365))
+                .andExpect(jsonPath("$.records", hasSize(8)))
+                .andExpect(jsonPath("$.records[0].action.code").value("PLATFORM_SETTINGS_CHANGED"))
+                .andExpect(jsonPath("$.records[0].action.zh").value("修改平台设置"))
+                .andExpect(jsonPath("$.records[0].category").value("SETTINGS"))
+                .andExpect(jsonPath("$.records[0].occurredAt").value("2026-12-02T02:00:00Z"))
+                .andExpect(jsonPath("$.records[0].actor").value("张伟"))
+                .andExpect(jsonPath("$.records[0].actorAccount").value("zhang.wei"))
+                .andExpect(jsonPath("$.records[0].target").value("审计日志保留期"))
+                .andExpect(jsonPath("$.records[0].workspaceName").doesNotExist())
+                .andExpect(jsonPath("$.records[0].detail").value("365 天"))
+                .andExpect(jsonPath("$.records[0].sourceIp").value("10.20.1.8"))
+                .andExpect(jsonPath("$.records[0].result").value("SUCCESS"));
+    }
+
+    @Test
+    void ac3LiNaChangingTheRetentionDirectlyIsRefusedWith403AndNothingChanges() throws Exception {
+        List<Map<String, Object>> before = auditTable();
+
+        call(liNa, get(RETENTION)).andExpect(status().isForbidden());
+        change(liNa, 365).andExpect(status().isForbidden());
+
+        call(zhangWei, get(RETENTION)).andExpect(jsonPath("$.retentionDays").value(180));
+        assertThat(jdbc.queryForList("SELECT * FROM audit_setting")).isEmpty();
+        assertThat(auditTable()).isEqualTo(before);
+    }
+
+    @Test
+    void ac3WithoutALiveSessionTheRetentionAnswers401AndNothingChanges() throws Exception {
+        List<Map<String, Object>> before = auditTable();
+
+        mockMvc.perform(get(RETENTION)).andExpect(status().isUnauthorized());
+        mockMvc.perform(put(RETENTION).contentType(MediaType.APPLICATION_JSON).content("{\"retentionDays\":365}"))
+                .andExpect(status().isUnauthorized());
+        change("not-a-session", 365).andExpect(status().isUnauthorized());
+
+        call(zhangWei, get(RETENTION)).andExpect(jsonPath("$.retentionDays").value(180));
+        assertThat(auditTable()).isEqualTo(before);
     }
 
     @Test
@@ -105,7 +152,14 @@ class AuditRetentionTest {
 
     ResultActions change(String session, int days) throws Exception {
         return call(session, put(RETENTION).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"retentionDays\":" + days + "}"));
+                .content("{\"retentionDays\":" + days + "}").with(from("10.20.1.8")));
+    }
+
+    static RequestPostProcessor from(String ip) {
+        return request -> {
+            request.setRemoteAddr(ip);
+            return request;
+        };
     }
 
     ResultActions call(String session, MockHttpServletRequestBuilder request) throws Exception {
