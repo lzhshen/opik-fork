@@ -649,7 +649,7 @@ describe("US-ROLE-02 AC-1: creating a custom role", () => {
         "标注",
         "0",
         "0",
-        "编辑复制",
+        "编辑复制删除",
       ]),
     );
 

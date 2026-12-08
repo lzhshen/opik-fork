@@ -21,7 +21,8 @@ const customRoles: Record<keyof typeof zh, string> = {
   copySuffix: " copy",
   // Editing and deleting custom roles (US-ROLE-03, prototype modals `role` with an id and `delRole`).
   edit: "Edit custom role",
-  inUse: "{n} member(s) use this role. Their permissions change as soon as you save.",
+  inUse:
+    "{n} member(s) use this role. Their permissions change as soon as you save.",
   deleteTitle: "Delete custom role",
   deleteConfirm: "Delete the role {name}?",
   delete: "Delete",

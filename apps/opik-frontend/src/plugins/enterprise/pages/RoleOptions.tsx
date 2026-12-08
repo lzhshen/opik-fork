@@ -5,13 +5,16 @@ import { AssignableRole, fetchAssignableRoles } from "../api";
 import { formatRoleLabel, useLocale, useMessages } from "../i18n";
 import { BUILT_IN_ROLES } from "./AddMembersDialog";
 
+/** Every workspace's role choices; deleting a custom role refreshes them all. */
+export const ASSIGNABLE_ROLES_QUERY_KEY = ["enterprise", "assignable-roles"];
+
 /**
  * The custom roles a manager may give a member here (US-ROLE-04); none while they load or when the person may not
  * manage members, so the selects keep offering the four default roles.
  */
 export const useCustomRoles = (workspaceName: string): AssignableRole[] => {
   const { data } = useQuery({
-    queryKey: ["enterprise", "assignable-roles", workspaceName],
+    queryKey: [...ASSIGNABLE_ROLES_QUERY_KEY, workspaceName],
     queryFn: () => fetchAssignableRoles(workspaceName),
     enabled: Boolean(workspaceName),
   });

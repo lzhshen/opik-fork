@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { Button } from "@/ui/button";
+import { useToast } from "@/ui/use-toast";
 import {
   Table,
   TableBody,
@@ -14,6 +15,7 @@ import { NewCustomRole, RoleCatalog, RoleSummary, fetchRoles } from "../api";
 import { formatRoleLabel, useLocale, useMessages } from "../i18n";
 import AdminConsolePage from "./AdminConsolePage";
 import CustomRoleDialog from "./CustomRoleDialog";
+import DeleteCustomRoleDialog from "./DeleteCustomRoleDialog";
 
 export const ROLES_QUERY_KEY = ["enterprise", "admin-roles"];
 
@@ -165,7 +167,7 @@ const PermissionMatrix: React.FC<{ catalog: RoleCatalog }> = ({ catalog }) => {
  * The admin console's roles (prototype `aRoles()`, US-ROLE-01): every role with how many use it. The built-in
  * roles can only be duplicated; the service refuses changing or deleting them as well. 创建自定义角色 and 复制 open
  * the custom role dialog (US-ROLE-02); a copy is named 「原名 副本」 and a copy of Manage starts from Write. A custom
- * role can also be edited in the same dialog (US-ROLE-03).
+ * role can also be edited in the same dialog, or deleted once nobody holds it (US-ROLE-03).
  */
 const AdminRolesPage: React.FC = () => {
   const {
@@ -176,6 +178,8 @@ const AdminRolesPage: React.FC = () => {
   const rowLabel = useRowLabel();
   const [draft, setDraft] = useState<NewCustomRole | null>(null);
   const [editing, setEditing] = useState<RoleSummary | null>(null);
+  const [deleting, setDeleting] = useState<RoleSummary | null>(null);
+  const { toast } = useToast();
   const [opened, setOpened] = useState(0);
   const { data } = useQuery({ queryKey: ROLES_QUERY_KEY, queryFn: fetchRoles });
   const descriptions: Record<string, string> = messages;
@@ -187,6 +191,19 @@ const AdminRolesPage: React.FC = () => {
     setDraft(next);
     setEditing(role);
     setOpened((count) => count + 1);
+  };
+  /** `askDelRole`: a role members still hold cannot be deleted, so no confirmation opens for it. */
+  const askToDelete = (role: RoleSummary) => {
+    if (role.memberCount > 0) {
+      toast({
+        description: customText.deleteInUse.replace(
+          "{n}",
+          String(role.memberCount),
+        ),
+      });
+      return;
+    }
+    setDeleting(role);
   };
   const copyOf = (catalog: RoleCatalog, role: RoleSummary): NewCustomRole => {
     const base = basePermissionsOf(catalog, role);
@@ -260,7 +277,9 @@ const AdminRolesPage: React.FC = () => {
                       type="button"
                       variant="outline"
                       size="sm"
-                      onClick={() => data && open(adjustmentsOf(data, role), role)}
+                      onClick={() =>
+                        data && open(adjustmentsOf(data, role), role)
+                      }
                     >
                       {messages.edit}
                     </Button>
@@ -273,6 +292,16 @@ const AdminRolesPage: React.FC = () => {
                   >
                     {messages.duplicate}
                   </Button>
+                  {role.kind === "CUSTOM" && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => askToDelete(role)}
+                    >
+                      {customText.delete}
+                    </Button>
+                  )}
                 </TableCell>
               </TableRow>
             ))}
@@ -294,6 +323,11 @@ const AdminRolesPage: React.FC = () => {
           }
         />
       )}
+      <DeleteCustomRoleDialog
+        role={deleting}
+        onClose={() => setDeleting(null)}
+        listQueryKey={ROLES_QUERY_KEY}
+      />
     </AdminConsolePage>
   );
 };

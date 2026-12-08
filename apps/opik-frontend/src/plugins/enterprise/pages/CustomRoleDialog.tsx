@@ -25,6 +25,7 @@ import {
   CreateCustomRoleRefusal,
   NewCustomRole,
   RoleCatalog,
+  RoleSummary,
   createCustomRole,
   reviseCustomRole,
 } from "../api";
@@ -110,7 +111,11 @@ const CustomRoleDialog: React.FC<CustomRoleDialogProps> = ({
       .filter((permission) => overrides[permission] === allowed);
 
   const saving = useMutation({
-    mutationFn: () => {
+    mutationFn: (): Promise<
+      | { created: RoleSummary }
+      | { revised: RoleSummary }
+      | { refused: CreateCustomRoleRefusal }
+    > => {
       const saved = {
         name: name.trim(),
         description: description.trim(),

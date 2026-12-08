@@ -341,7 +341,8 @@ const roleDialog = async () => within(await screen.findByRole("dialog"));
 const allow = (dialog: ReturnType<typeof within>, displayName: string) =>
   dialog.getByRole("checkbox", { name: displayName }) as HTMLInputElement;
 
-const IN_USE_WARNING = "有 1 名成员正在使用这个角色，保存后他们的权限立即变化。";
+const IN_USE_WARNING =
+  "有 1 名成员正在使用这个角色，保存后他们的权限立即变化。";
 
 describe("US-ROLE-03 AC-1: editing warns when someone uses the role", () => {
   it("张伟 clicks 编辑 on 评测员: 编辑自定义角色 opens prefilled and warns that 1 member uses it", async () => {
@@ -383,11 +384,12 @@ describe("US-ROLE-03 AC-1: editing warns when someone uses the role", () => {
     ).toBeInTheDocument();
     expect(dialog.queryByText(/名成员正在使用这个角色/)).toBeNull();
   });
-
 });
 
 const projectMenu = async () => {
-  const nav = await screen.findByRole("navigation", { name: /^(项目|Project)$/ });
+  const nav = await screen.findByRole("navigation", {
+    name: /^(项目|Project)$/,
+  });
   await waitFor(() =>
     expect(within(nav).getByText(FRAUD_EXPLAINER.name)).toBeInTheDocument(),
   );
@@ -441,4 +443,153 @@ describe("US-ROLE-03 AC-2: saving changes the holders' permissions at once", () 
       expect(menu.length).toBeGreaterThan(0);
     },
   );
+});
+describe("US-ROLE-03: only custom roles can be edited or deleted", () => {
+  it("default roles offer only 复制; custom roles offer 编辑, 复制 and 删除", async () => {
+    platform();
+    await openInBrowser("/admin/roles");
+
+    for (const name of [
+      "管理 Manage",
+      "读写 Write",
+      "标注 Annotate",
+      "只读 Read",
+    ]) {
+      expect(
+        within((await rowOf(name))!)
+          .getAllByRole("button")
+          .map((button) => button.textContent),
+      ).toEqual(["复制"]);
+    }
+    expect(
+      within((await rowOf("评测员"))!)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["编辑", "复制", "删除"]);
+  });
+});
+
+const matrixHeaders = async () =>
+  within(await screen.findByRole("table", { name: "权限对照表" }))
+    .getAllByRole("columnheader")
+    .map((header) => header.textContent);
+
+describe("US-ROLE-03 AC-3: a role in use cannot be deleted", () => {
+  it("张伟 clicks 删除 on 评测员: told 1 member uses it, no confirmation opens and the role stays", async () => {
+    const service = platform();
+    await openInBrowser("/admin/roles");
+
+    await click("评测员", "删除");
+
+    expect(
+      await screen.findByText(
+        "有 1 名成员正在使用这个角色，请先为他们更换角色",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(service.deletions).toEqual([]);
+    expect(await rowOf("评测员")).toBeDefined();
+    expect(await matrixHeaders()).toContain("评测员");
+  });
+
+  it("if someone was given the role meanwhile, the service's refusal says the same and the role stays", async () => {
+    const service = platform("annotate");
+    await openInBrowser("/admin/roles");
+    await click("评测员", "删除");
+    const dialog = await roleDialog();
+    service.state.linYueRole = EVALUATOR_ID;
+
+    fireEvent.click(dialog.getByRole("button", { name: "删除" }));
+
+    expect(
+      await screen.findByText(
+        "有 1 名成员正在使用这个角色，请先为他们更换角色",
+      ),
+    ).toBeInTheDocument();
+    expect(service.deletions).toEqual([]);
+    expect(await rowOf("评测员")).toBeDefined();
+  });
+});
+
+describe("US-ROLE-03 AC-4: a role nobody uses can be deleted", () => {
+  it("once 林悦 is 标注, 张伟 deletes 评测员 after confirming; it leaves the list, the matrix and 孙浩's role selects", async () => {
+    const service = platform("annotate");
+    await openInBrowser("/admin/roles");
+
+    await click("评测员", "删除");
+    const dialog = await roleDialog();
+    expect(
+      dialog.getByRole("heading", { name: "删除自定义角色" }),
+    ).toBeInTheDocument();
+    expect(dialog.getByText("确定删除角色 评测员 吗？")).toBeInTheDocument();
+    fireEvent.click(dialog.getByRole("button", { name: "删除" }));
+
+    expect(await screen.findByText("角色已删除")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(service.deletions).toEqual([EVALUATOR_ID]);
+    await waitFor(async () => expect(await rowOf("评测员")).toBeUndefined());
+    expect(await matrixHeaders()).toEqual([
+      "权限",
+      "管理",
+      "读写",
+      "标注",
+      "只读",
+      "复核员",
+    ]);
+
+    closePage();
+    service.state.signedIn = SUN_HAO;
+    await openInBrowser(`/${RISK}/access`);
+    const memberSelect = await waitFor(() => {
+      const select = within(
+        screen
+          .getAllByRole("row")
+          .find((row) => within(row).queryByText("林悦") !== null)!,
+      ).getByRole("combobox");
+      expect(select.querySelector("optgroup")).not.toBeNull();
+      return select;
+    });
+    expect(memberSelect.textContent).not.toContain("评测员");
+    fireEvent.click(screen.getByRole("button", { name: "添加成员" }));
+    const addDialog = await roleDialog();
+    expect(addDialog.getByLabelText("工作区角色").textContent).not.toContain(
+      "评测员",
+    );
+  });
+
+  it("取消 closes the confirmation and nothing is deleted", async () => {
+    const service = platform("annotate");
+    await openInBrowser("/admin/roles");
+    await click("评测员", "删除");
+
+    fireEvent.click((await roleDialog()).getByRole("button", { name: "取消" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(service.deletions).toEqual([]);
+    expect(await rowOf("评测员")).toBeDefined();
+  });
+
+  it("in English: the confirmation, the in-use notice and the toast", async () => {
+    const service = platform();
+    switchTo("en");
+    await openInBrowser("/admin/roles");
+
+    await click("评测员", "Delete", "Roles");
+    expect(
+      await screen.findByText("1 member(s) use this role. Reassign them first"),
+    ).toBeInTheDocument();
+
+    service.state.linYueRole = "annotate";
+    closePage();
+    await openInBrowser("/admin/roles");
+    await click("评测员", "Delete", "Roles");
+    const dialog = await roleDialog();
+    expect(
+      dialog.getByRole("heading", { name: "Delete custom role" }),
+    ).toBeInTheDocument();
+    expect(dialog.getByText("Delete the role 评测员?")).toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
+    fireEvent.click(dialog.getByRole("button", { name: "Delete" }));
+    expect(await screen.findByText("Role deleted")).toBeInTheDocument();
+  });
 });
