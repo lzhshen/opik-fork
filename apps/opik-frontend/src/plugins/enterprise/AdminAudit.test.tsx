@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import useAppStore from "@/store/AppStore";
 import usePluginsStore from "@/store/PluginsStore";
+import type { AuditRecord } from "./api";
 import { useLocale } from "./i18n";
 import {
   LI_NA,
@@ -36,7 +37,7 @@ const local = (wallClock: string) => new Date(wallClock).toISOString();
 const action = (code: string, zh: string, en: string) => ({ code, zh, en });
 
 /** fixtures.md's seven audit samples as the management service answers them, newest first ("today" is 2026-12-02). */
-const SAMPLES = [
+const SAMPLES: AuditRecord[] = [
   {
     recordCode: "AUD-107",
     occurredAt: local("2026-12-02T09:40:02"),
@@ -150,7 +151,7 @@ const SAMPLES = [
   },
 ];
 
-type Sample = (typeof SAMPLES)[number];
+type Sample = AuditRecord;
 
 /** US-AUD-05: deletions Opik asked about, as the management service records them on 2026-12-02 (path as detail). */
 const DATA_OPERATIONS: Sample[] = [
