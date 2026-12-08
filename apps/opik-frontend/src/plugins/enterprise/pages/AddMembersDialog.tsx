@@ -21,8 +21,9 @@ import {
   searchEmployees,
 } from "../api";
 import { formatRoleLabel, useLocale, useMessages } from "../i18n";
+import RoleOptions, { useCustomRoles } from "./RoleOptions";
 
-/** The built-in roles, in the prototype's order; custom roles arrive with US-ROLE-04. Write is the default. */
+/** The built-in roles, in the prototype's order; the custom roles follow them (US-ROLE-04). Write is the default. */
 export const BUILT_IN_ROLES = [
   { id: "manage", name: "Manage", describe: "describeManage" },
   { id: "write", name: "Write", describe: "describeWrite" },
@@ -30,9 +31,7 @@ export const BUILT_IN_ROLES = [
   { id: "read", name: "Read", describe: "describeRead" },
 ] as const;
 
-type BuiltInRole = (typeof BUILT_IN_ROLES)[number];
-
-const DEFAULT_ROLE: BuiltInRole = BUILT_IN_ROLES[1];
+const DEFAULT_ROLE_ID = BUILT_IN_ROLES[1].id;
 
 type AddMembersDialogProps = {
   open: boolean;
@@ -46,7 +45,8 @@ type AddMembersDialogProps = {
 
 /**
  * Access management's "Add members" dialog (prototype modal `add`, actions `pick` / `doAdd`): employees found in the
- * directory are picked, possibly across several searches, and join with one shared role. Members and platform admins
+ * directory are picked, possibly across several searches, and join with one shared role, a default or a custom one
+ * (described as typed once picked). Members and platform admins
  * cannot be picked; people who never signed in are marked but can be.
  */
 const AddMembersDialog: React.FC<AddMembersDialogProps> = ({
@@ -62,7 +62,16 @@ const AddMembersDialog: React.FC<AddMembersDialogProps> = ({
   const queryClient = useQueryClient();
   const [keyword, setKeyword] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
-  const [role, setRole] = useState<BuiltInRole>(DEFAULT_ROLE);
+  const [roleId, setRoleId] = useState<string>(DEFAULT_ROLE_ID);
+  const customRoles = useCustomRoles(workspaceName);
+  const builtIn = BUILT_IN_ROLES.find(({ id }) => id === roleId);
+  const custom = customRoles.find(({ id }) => id === roleId);
+  const roleLabel = builtIn
+    ? formatRoleLabel(builtIn.name, locale)
+    : (custom?.name ?? roleId);
+  const roleDescription = builtIn
+    ? text[builtIn.describe]
+    : custom?.description;
   const [refusal, setRefusal] = useState<AddMembersRefusal | null>(null);
 
   const trimmed = keyword.trim();
@@ -84,13 +93,13 @@ const AddMembersDialog: React.FC<AddMembersDialogProps> = ({
   const close = () => {
     setKeyword("");
     setPicked([]);
-    setRole(DEFAULT_ROLE);
+    setRoleId(DEFAULT_ROLE_ID);
     setRefusal(null);
     onOpenChange(false);
   };
 
   const adding = useMutation({
-    mutationFn: () => addWorkspaceMembers(workspaceName, picked, role.id),
+    mutationFn: () => addWorkspaceMembers(workspaceName, picked, roleId),
     onSuccess: async (outcome) => {
       if ("refused" in outcome) {
         setRefusal(outcome.refused);
@@ -99,7 +108,7 @@ const AddMembersDialog: React.FC<AddMembersDialogProps> = ({
       toast({
         description: text.addedToast
           .replace("{count}", String(outcome.added.length))
-          .replace("{role}", formatRoleLabel(role.name, locale)),
+          .replace("{role}", roleLabel),
       });
       close();
       await queryClient.invalidateQueries({ queryKey: membersQueryKey });
@@ -220,23 +229,14 @@ const AddMembersDialog: React.FC<AddMembersDialogProps> = ({
           <select
             id="add-members-role"
             className="comet-body-s h-8 rounded-md border bg-background px-2"
-            value={role.id}
-            onChange={(event) =>
-              setRole(
-                BUILT_IN_ROLES.find(({ id }) => id === event.target.value) ??
-                  DEFAULT_ROLE,
-              )
-            }
+            value={roleId}
+            onChange={(event) => setRoleId(event.target.value)}
           >
-            {BUILT_IN_ROLES.map(({ id, name }) => (
-              <option key={id} value={id}>
-                {formatRoleLabel(name, locale)}
-              </option>
-            ))}
+            <RoleOptions customRoles={customRoles} />
           </select>
-          <p className="comet-body-xs text-muted-slate">
-            {text[role.describe]}
-          </p>
+          {roleDescription && (
+            <p className="comet-body-xs text-muted-slate">{roleDescription}</p>
+          )}
         </div>
         {refusal && refusal !== "directory-unavailable" && (
           <p role="alert" className="comet-body-s text-destructive">

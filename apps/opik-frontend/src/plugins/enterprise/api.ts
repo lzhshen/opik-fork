@@ -136,9 +136,13 @@ export const fetchMyWorkspaces = async (): Promise<MyWorkspace[] | null> => {
   return (await response.json()) as MyWorkspace[];
 };
 
-/** What the signed-in person may do in one workspace (`getMyPermissions`): the role they act with and its names. */
+/**
+ * What the signed-in person may do in one workspace (`getMyPermissions`): the role they act with and its names;
+ * `roleDescription` is what a custom role is for, as typed, and null (or absent) for the built-in ones.
+ */
 export type WorkspaceAccess = {
   role: string;
+  roleDescription?: string | null;
   permissions: string[];
 };
 
@@ -339,6 +343,27 @@ export const searchEmployees = async (
   return response.ok
     ? ((await response.json()) as DirectoryEmployee[])
     : "unavailable";
+};
+
+/**
+ * A role a workspace manager may give a member (`listAssignableRoles`): Manage, Write, Annotate, Read first, then the
+ * custom roles; `description` is what a custom role is for, as typed, null for the built-in ones.
+ */
+export type AssignableRole = {
+  id: string;
+  name: string;
+  kind: "BUILT_IN" | "CUSTOM";
+  description: string | null;
+};
+
+/** Null when the person may not manage the workspace's members or the roles are unavailable. */
+export const fetchAssignableRoles = async (
+  workspaceName: string,
+): Promise<AssignableRole[] | null> => {
+  const response = await send(
+    `/enterprise-api/workspaces/${encodeURIComponent(workspaceName)}/roles`,
+  );
+  return response.ok ? ((await response.json()) as AssignableRole[]) : null;
 };
 
 /** One row of a workspace's member list; name and department are null when nothing is known about the person. */

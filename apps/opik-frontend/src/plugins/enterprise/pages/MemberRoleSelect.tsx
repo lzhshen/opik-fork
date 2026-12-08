@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/ui/use-toast";
 import { WorkspaceMember, changeMemberRole } from "../api";
 import { formatRoleLabel, useLocale, useMessages } from "../i18n";
-import { BUILT_IN_ROLES } from "./AddMembersDialog";
+import RoleOptions, { useCustomRoles } from "./RoleOptions";
 
 type MemberRoleSelectProps = {
   workspaceName: string;
@@ -16,9 +16,9 @@ type MemberRoleSelectProps = {
 };
 
 /**
- * A member's role in access management (prototype `pMembers()` select, handler `role`): picking another built-in role
- * changes it at once and says so; a refusal says why and the select keeps showing the role they still hold. Custom
- * roles arrive with US-ROLE-04.
+ * A member's role in access management (prototype `pMembers()` select, handler `role`): picking another role
+ * changes it at once and says so; a refusal says why and the select keeps showing the role they still hold. The
+ * custom roles follow the default ones (US-ROLE-04).
  */
 const MemberRoleSelect: React.FC<MemberRoleSelectProps> = ({
   workspaceName,
@@ -31,6 +31,7 @@ const MemberRoleSelect: React.FC<MemberRoleSelectProps> = ({
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const name = member.name ?? member.account;
+  const customRoles = useCustomRoles(workspaceName);
 
   const changing = useMutation({
     mutationFn: (roleId: string) =>
@@ -64,11 +65,7 @@ const MemberRoleSelect: React.FC<MemberRoleSelectProps> = ({
       title={self ? text.cannotChangeOwnRole : undefined}
       onChange={(event) => changing.mutate(event.target.value)}
     >
-      {BUILT_IN_ROLES.map((role) => (
-        <option key={role.id} value={role.id}>
-          {formatRoleLabel(role.name, locale)}
-        </option>
-      ))}
+      <RoleOptions customRoles={customRoles} />
     </select>
   );
 };

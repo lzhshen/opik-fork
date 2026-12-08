@@ -166,7 +166,7 @@ const ManagerEntry: React.FC<{ manager: WorkspaceManager }> = ({ manager }) => {
 };
 
 /**
- * The role the person acts with here and what it lets them do (prototype `roleDesc()`; built-in roles only), then the
+ * The role the person acts with here and what it lets them do (prototype `roleDesc()`: a custom role as typed), then the
  * workspace's managers to contact for more access (prototype `managersOf()`), or a platform admin when there are none.
  */
 const MyRoleSection: React.FC<{ managers: WorkspaceManager[] | undefined }> = ({
@@ -174,7 +174,7 @@ const MyRoleSection: React.FC<{ managers: WorkspaceManager[] | undefined }> = ({
 }) => {
   const { overview } = useMessages();
   const { locale } = useLocale();
-  const { role } = useWorkspaceAccess();
+  const { role, roleDescription } = useWorkspaceAccess();
   const descriptions: Record<string, string> = {
     Manage: overview.roleManage,
     Write: overview.roleWrite,
@@ -188,9 +188,11 @@ const MyRoleSection: React.FC<{ managers: WorkspaceManager[] | undefined }> = ({
         <span className="comet-body-xs-accented rounded bg-primary-100 px-2 py-0.5 text-primary">
           {formatRoleLabel(role, locale)}
         </span>
-        {Object.hasOwn(descriptions, role) && (
+        {(Object.hasOwn(descriptions, role) || roleDescription) && (
           <p className="comet-body-s mt-1.5 text-muted-slate">
-            {descriptions[role]}
+            {Object.hasOwn(descriptions, role)
+              ? descriptions[role]
+              : roleDescription}
           </p>
         )}
       </div>

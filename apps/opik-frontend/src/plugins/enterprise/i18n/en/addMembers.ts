@@ -14,6 +14,7 @@ const addMembers: Record<keyof typeof zh, string> = {
   describeManage: "Full access. Manage members, settings and all resources.",
   describeWrite: "Create projects, log traces, run experiments.",
   describeAnnotate: "View data and add annotations / feedback.",
+  customRolesGroup: "Custom roles",
   describeRead: "View data, cannot make changes.",
   submitNone: "Add members",
   submitOne: "Add 1 member",

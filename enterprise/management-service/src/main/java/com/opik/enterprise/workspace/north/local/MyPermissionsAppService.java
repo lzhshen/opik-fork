@@ -3,6 +3,7 @@ package com.opik.enterprise.workspace.north.local;
 import com.opik.enterprise.workspace.domain.AccessDecision;
 import com.opik.enterprise.workspace.domain.Subject;
 import com.opik.enterprise.workspace.domain.role.Permission;
+import com.opik.enterprise.workspace.domain.role.Role;
 import com.opik.enterprise.workspace.pl.MyPermissions;
 import com.opik.enterprise.workspace.south.port.RoleRepository;
 import com.opik.enterprise.workspace.south.port.SessionResolver;
@@ -49,8 +50,13 @@ public class MyPermissionsAppService {
         return Optional.ofNullable(workspaceName)
                 .flatMap(workspaces::findByName)
                 .flatMap(workspace -> accessDecision.roleOf(subject, workspace))
-                .map(role -> Answer.granted(new MyPermissions(role.id(), role.name(),
-                        role.permissions().permissions().stream().map(Permission::permissionName).sorted().toList())))
+                .map(role -> Answer.granted(of(role)))
                 .orElseGet(() -> Answer.refused(Answer.Outcome.FORBIDDEN));
+    }
+
+    /** What acting with this role means: its id, name, a custom role's description and the names it grants. */
+    static MyPermissions of(Role role) {
+        return new MyPermissions(role.id(), role.name(), role.kind() == Role.Kind.CUSTOM ? role.description() : null,
+                role.permissions().permissions().stream().map(Permission::permissionName).sorted().toList());
     }
 }

@@ -9,6 +9,7 @@ import com.opik.enterprise.workspace.domain.workspace.MemberNotFoundException;
 import com.opik.enterprise.workspace.domain.workspace.NoOneToAddException;
 import com.opik.enterprise.workspace.north.local.Guarded;
 import com.opik.enterprise.workspace.north.local.WorkspaceMembersAppService;
+import com.opik.enterprise.workspace.pl.AssignableRole;
 import com.opik.enterprise.workspace.pl.MyPermissions;
 import com.opik.enterprise.workspace.pl.WorkspaceMember;
 import com.opik.enterprise.workspace.pl.WorkspaceOverview;
@@ -28,7 +29,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Access management's member list and the page's "what may I do here" (US-MEM-01); adding members (US-MEM-02); the
- * overview's numbers and managers (US-OVW-01); changing a member's role and removing them (US-MEM-03).
+ * overview's numbers and managers (US-OVW-01); changing a member's role and removing them (US-MEM-03); the roles a
+ * member may be given, custom ones included (US-ROLE-04).
  */
 @RestController
 class WorkspaceMembersController {
@@ -43,6 +45,12 @@ class WorkspaceMembersController {
     ResponseEntity<List<WorkspaceMember>> listMembers(@PathVariable String workspaceName,
             @CookieValue(name = "sessionToken", required = false) String sessionToken) {
         return respond(members.listMembers(sessionToken, workspaceName));
+    }
+
+    @GetMapping("/enterprise-api/workspaces/{workspaceName}/roles")
+    ResponseEntity<List<AssignableRole>> listAssignableRoles(@PathVariable String workspaceName,
+            @CookieValue(name = "sessionToken", required = false) String sessionToken) {
+        return respond(members.listAssignableRoles(sessionToken, workspaceName));
     }
 
     @PostMapping("/enterprise-api/workspaces/{workspaceName}/members")
