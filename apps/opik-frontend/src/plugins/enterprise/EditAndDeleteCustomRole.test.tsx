@@ -385,3 +385,60 @@ describe("US-ROLE-03 AC-1: editing warns when someone uses the role", () => {
   });
 
 });
+
+const projectMenu = async () => {
+  const nav = await screen.findByRole("navigation", { name: /^(项目|Project)$/ });
+  await waitFor(() =>
+    expect(within(nav).getByText(FRAUD_EXPLAINER.name)).toBeInTheDocument(),
+  );
+  return within(nav)
+    .getAllByRole("link")
+    .map((link) => link.textContent)
+    .slice(1);
+};
+
+describe("US-ROLE-03 AC-2: saving changes the holders' permissions at once", () => {
+  it.each([
+    ["zh", "编辑", "查看提示词", "保存", "角色已保存", "提示词库"],
+    ["en", "Edit", "View prompts", "Save", "Role saved", "Prompt library"],
+  ])(
+    "(%s) 张伟 unticks 查看提示词 and saves; after a refresh 林悦's project menu has no 提示词库",
+    async (locale, edit, viewPrompts, save, saved, prompts) => {
+      const service = platform();
+      switchTo(locale as "zh" | "en");
+      service.state.signedIn = LIN_YUE;
+      await openInBrowser(`/${RISK}/projects/${FRAUD_EXPLAINER.id}/home`);
+      expect(await projectMenu()).toContain(prompts);
+
+      closePage();
+      service.state.signedIn = ZHANG_WEI;
+      await openInBrowser("/admin/roles");
+      await click("评测员", edit, locale === "zh" ? "角色" : "Roles");
+      const dialog = await roleDialog();
+      fireEvent.click(allow(dialog, viewPrompts));
+      fireEvent.click(dialog.getByRole("button", { name: save }));
+
+      expect(await screen.findByText(saved)).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(service.revisions).toEqual([
+        {
+          roleId: EVALUATOR_ID,
+          draft: {
+            name: "评测员",
+            description: DESCRIPTION,
+            baseRole: "annotate",
+            added: ["dataset_view", "experiment_view"],
+            removed: [],
+          },
+        },
+      ]);
+
+      closePage();
+      service.state.signedIn = LIN_YUE;
+      await openInBrowser(`/${RISK}/projects/${FRAUD_EXPLAINER.id}/home`);
+      const menu = await projectMenu();
+      expect(menu).not.toContain(prompts);
+      expect(menu.length).toBeGreaterThan(0);
+    },
+  );
+});
