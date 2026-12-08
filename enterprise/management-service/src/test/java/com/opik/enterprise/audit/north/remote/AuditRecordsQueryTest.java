@@ -2,9 +2,14 @@ package com.opik.enterprise.audit.north.remote;
 
 import static com.opik.enterprise.workspace.north.remote.AccessFixtures.CS;
 import static com.opik.enterprise.workspace.north.remote.AccessFixtures.RD;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.matchesPattern;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -19,6 +24,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -105,7 +112,7 @@ class AuditRecordsQueryTest {
                 .andExpect(jsonPath("$.records[*].action.zh").value(contains(RAG_SEARCH_REQUESTED,
                         CHEN_JING_ROLE_CHANGED, WU_QIANG_SIGN_IN_FAILED, CI_KEY_REJECTED, EVALUATOR_ROLE_CREATED,
                         RISK_WORKSPACE_CREATED, RETENTION_CHANGED)))
-                .andExpect(jsonPath("$.records[0].recordCode").value(org.hamcrest.Matchers.matchesPattern("AUD-\\d+")))
+                .andExpect(jsonPath("$.records[0].recordCode").value(matchesPattern("AUD-\\d+")))
                 .andExpect(jsonPath("$.records[0].occurredAt").value("2026-12-02T01:40:02Z"))
                 .andExpect(jsonPath("$.records[0].actor").value("李娜"))
                 .andExpect(jsonPath("$.records[0].actorAccount").value("li.na"))
@@ -180,6 +187,67 @@ class AuditRecordsQueryTest {
         records(zhangWei, get(RECORDS).param("range", "90d")).andExpect(status().isBadRequest());
         records(zhangWei, get(RECORDS).param("range", "7d").param("zone", "Mars/Olympus"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void ac3SignInAndFailureTogetherLeaveTwoRecords() throws Exception {
+        records(zhangWei, get(RECORDS).param("category", "AUTH").param("result", "FAILURE").param("range", "30d"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.records[*].action.zh")
+                        .value(contains(WU_QIANG_SIGN_IN_FAILED, CI_KEY_REJECTED)));
+    }
+
+    @Test
+    void ac5ChenJingsRoleChangeCarriesEveryFieldOfItsDetail() throws Exception {
+        records(zhangWei, get(RECORDS).param("workspace", CS))
+                .andExpect(jsonPath("$.records", hasSize(1)))
+                .andExpect(jsonPath("$.records[0].recordCode").value(matchesPattern("AUD-\\d+")))
+                .andExpect(jsonPath("$.records[0].occurredAt").value("2026-12-01T09:20:41Z"))
+                .andExpect(jsonPath("$.records[0].actor").value("周婷"))
+                .andExpect(jsonPath("$.records[0].actorAccount").value("zhou.ting"))
+                .andExpect(jsonPath("$.records[0].category").value("MEMBER"))
+                .andExpect(jsonPath("$.records[0].action.zh").value(CHEN_JING_ROLE_CHANGED))
+                .andExpect(jsonPath("$.records[0].action.en").value("Changed member role"))
+                .andExpect(jsonPath("$.records[0].target").value("陈静（chen.jing）"))
+                .andExpect(jsonPath("$.records[0].workspaceName").value(CS))
+                .andExpect(jsonPath("$.records[0].detail").value("只读 → 标注"))
+                .andExpect(jsonPath("$.records[0].sourceIp").value("10.20.5.12"))
+                .andExpect(jsonPath("$.records[0].result").value("SUCCESS"));
+    }
+
+    @Test
+    void ac6AKeywordNothingMatchesLeavesAnEmptyList() throws Exception {
+        records(zhangWei, get(RECORDS).param("q", "不存在的关键字"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.records", hasSize(0)))
+                .andExpect(jsonPath("$.retentionDays").value(180));
+    }
+
+    @Test
+    void ac7LiNaAskingDirectlyIsRefusedWith403AndSeesNoRecord() throws Exception {
+        List<Map<String, Object>> before = auditTable();
+
+        records(liNa, get(RECORDS))
+                .andExpect(status().isForbidden())
+                .andExpect(content().string(not(containsString("AUD-"))))
+                .andExpect(content().string(not(containsString("10.20."))));
+
+        assertThat(auditTable()).isEqualTo(before);
+    }
+
+    @Test
+    void ac7WithoutALiveSessionTheLogAnswers401AndNothingChanges() throws Exception {
+        List<Map<String, Object>> before = auditTable();
+
+        mockMvc.perform(get(RECORDS)).andExpect(status().isUnauthorized())
+                .andExpect(content().string(not(containsString("AUD-"))));
+        records("not-a-session", get(RECORDS)).andExpect(status().isUnauthorized());
+
+        assertThat(auditTable()).isEqualTo(before);
+    }
+
+    List<Map<String, Object>> auditTable() {
+        return jdbc.queryForList("SELECT * FROM audit_record ORDER BY seq");
     }
 
     void record(String beijingTime, String account, String name, AuditAction action, String target,
