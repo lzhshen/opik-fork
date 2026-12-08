@@ -14,6 +14,7 @@ import com.opik.enterprise.audit.north.local.AuditAppService;
 import com.opik.enterprise.audit.pl.AuditAction;
 import com.opik.enterprise.audit.pl.AuditResult;
 import com.opik.enterprise.identity.north.local.IdentityAppService;
+import com.jayway.jsonpath.JsonPath;
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -39,6 +40,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 @Import({MySqlTestcontainer.class, AuditRecordsQueryTest.FixedClock.class})
 class AuditExportTest {
 
+    static final String RECORDS = "/enterprise-api/audit-records";
     static final String EXPORT = "/enterprise-api/audit-records/export";
     static final List<String> COLUMNS = List.of("时间", "操作人", "类别", "操作", "对象", "工作区", "详情", "来源 IP",
             "结果", "记录编号");
@@ -113,6 +115,22 @@ class AuditExportTest {
                 "Details", "Source IP", "Result", "Record ID");
         assertThat(rows.get(1).subList(1, 4)).containsExactly("吴强", "Sign-in", "Sign-in failed");
         assertThat(rows.get(1).get(8)).isEqualTo("Failed");
+    }
+
+    @Test
+    void ac2WithoutFiltersTheFileHoldsAsManyRecordsAsThePageCountsInTheLast30Days() throws Exception {
+        scenario.sample("2026-11-02T23:59:59", "zhang.wei", "张伟", AuditAction.WORKSPACE_ARCHIVED, "risk-llm-eval",
+                null, null, "10.20.1.8", AuditResult.SUCCESS);
+        String json = export(zhangWei, get(RECORDS).param("range", "30d").param("zone", "Asia/Shanghai"))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        List<String> listed = JsonPath.read(json, "$.records[*].recordCode");
+
+        List<List<String>> rows = CsvRows.of(export(zhangWei, get(EXPORT).param("range", "30d")
+                .param("zone", "Asia/Shanghai")).andExpect(status().isOk()).andReturn().getResponse()
+                .getContentAsString(StandardCharsets.UTF_8));
+
+        assertThat(listed).hasSize(7);
+        assertThat(rows.subList(1, rows.size())).extracting(row -> row.get(9)).containsExactlyElementsOf(listed);
     }
 
     @Test
