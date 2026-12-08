@@ -315,7 +315,10 @@ describe("US-AUD-02 AC-1: the list, newest first", () => {
       "失败",
     ]);
     expect(rows.map((cells) => cells[0])).toEqual(
-      rows.map((cells) => cells[0] as string).sort().reverse(),
+      rows
+        .map((cells) => cells[0] as string)
+        .sort()
+        .reverse(),
     );
     expect(rows[6][2]).toBe("平台设置");
     expect(screen.getByText("共 7 条")).toBeInTheDocument();
