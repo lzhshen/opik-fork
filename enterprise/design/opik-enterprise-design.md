@@ -539,12 +539,13 @@ Opik 后端和外部的身份源自己用什么技术，不在这张表里。
 
 **一、给别的系统调用的接口**
 
-这一块不向第三方系统开放接口。唯一来自别的系统的调用是 Opik 后端的鉴权回调：它在每个请求上调下面两个接口，地址和请求应答的样子由 Opik 定。应用带 Key 调的是 Opik 的接口，不直接调这里。
+这一块不向第三方系统开放接口。唯一来自别的系统的调用是 Opik 后端的鉴权回调（由 `OpikAuthCallbackController` 承接）：它在每个请求上调下面两个鉴权接口，被拒后对部分只读接口还会再查一次工作区标识；地址和请求应答的样子由 Opik 定。应用带 Key 调的是 Opik 的接口，不直接调这里。
 
 | 做什么 | 接口 | 谁调用 | 要点 |
 |---|---|---|---|
-| 带会话的请求放不放行 | `authorizeSession` | Opik 后端 | 答放行（带操作人和工作区标识）、未认证或无权 |
-| 带 Key 的请求放不放行 | `authorizeApiKey` | Opik 后端 | 同上 |
+| 带会话的请求放不放行 | `authorizeSession`（`POST /opik/auth-session`） | Opik 后端 | 放行答 200（带操作人、工作区 ID 与名称），未认证答 401，无权答 403 |
+| 带 Key 的请求放不放行 | `authorizeApiKey`（`POST /opik/auth`） | Opik 后端 | 同上 |
+| 阻断公开可见性回退 | `GET /workspaces/workspace-id` | Opik 后端 | 一律答 400，阻止 Opik 在鉴权拒绝后按 `Visibility.PUBLIC` 公开读取 |
 
 **二、给管理服务里别的上下文调用的接口**
 
@@ -767,13 +768,13 @@ classDiagram
 
 ### 3.2.4 核心接口的内部协作
 
-图上的「应用服务」是每个上下文 `north/local` 里的那一层，这一块有四个：`AccessAppService`、`WorkspaceAppService`、`RoleAppService`、`ServiceAccountAppService`。它接住入口转来的请求，开事务，取出聚合，把聚合判断要用的事实取来，调聚合或领域服务的一个方法，保存，发事件；它自己不写业务判断。图上一条泳道只代表一样东西，一个资源库一条。「资源库」（Repository）是聚合的存取口：`south/port` 里一个聚合一个接口，这一块有 `WorkspaceRepository`、`RoleRepository`、`ServiceAccountRepository`。它把聚合整个取出来、整个存回去，也回答「其余未归档的有几个」这类查询；实现在 `south/adapter` 里，用 MyBatis 读写管理服务在 MySQL 里的库。聚合和应用服务只认接口，不知道表长什么样。发给审计的事件都在同一个事务里送达。
+图上的「应用服务」是每个上下文 `north/local` 里的那一层，这一块有四个：`AccessAppService`、`WorkspaceAppService`、`RoleAppService`、`ServiceAccountAppService`。它接住入口转来的请求，开事务，取出聚合，把聚合判断要用的事实取来，调聚合或领域服务的一个方法，保存，发事件；它自己不写业务判断。图上一条泳道只代表一样东西，一个资源库一条。「资源库」（Repository）是聚合的存取口：`south/port` 里一个聚合一个接口，这一块有 `WorkspaceRepository`、`RoleRepository`、`ServiceAccountRepository`。它把聚合整个取出来、整个存回去，也回答「其余未归档的有几个」这类查询；实现在 `south/adapter` 里，用 MyBatis 读写管理服务在 MySQL 里的库。聚合和应用服务只认接口，不知道表长什么样。管理操作发给审计的事件都在同一个事务里送达；Opik 回调发出的两类事件（`KeyAccessDenied`、`DataOperationJudged`）则在判定后异步送达审计，不阻塞回调（见 3.1.2 与 ADR-0004）。
 
-按 3.2.1 的三类接口画：给别的系统调用的两个都画；给别的上下文调用的一个画；给前端的画四个，它们要取聚合之外的事实，或者有并发时的兜底。
+按 3.2.1 的三类接口画：给别的系统调用的两个鉴权回调都画（`GET /workspaces/workspace-id` 直接答 400，仅文字说明）；给别的上下文调用的一个画；给前端的画四个，它们要取聚合之外的事实，或者有并发时的兜底。
 
 **一、给别的系统调用的接口**
 
-**`authorizeSession` 带会话的请求放不放行**
+**`authorizeSession` 带会话的请求放不放行（`POST /opik/auth-session`）**
 
 ```mermaid
 %%{init: {'theme':'dark', 'themeVariables': {'fontSize':'14px'}}}%%
@@ -783,6 +784,7 @@ sequenceDiagram
     box rgb(30,27,75) 工作区与授权
         participant IN as 回调入口<br/>防腐层
         participant APP as AccessAppService<br/>应用服务
+        participant WREPO as Workspace<br/>资源库
         participant AD as AccessDecision<br/>领域服务
         participant W as Workspace<br/>聚合
         participant R as Role<br/>聚合
@@ -791,21 +793,28 @@ sequenceDiagram
         participant ID as 身份与会话
         participant AUD as 审计
     end
-    OPIK->>IN: 会话 Cookie、工作区名、地址、权限名（可能没有）
-    IN->>APP: 认出要什么：权限名、成员即可或认不出（authorizeSession）
+    OPIK->>IN: 带会话回调（POST /opik/auth-session）
+    IN->>APP: 识别所需权限、提取来源 IP（authorizeSession）
     APP->>ID: 这个会话是谁（resolveSession）
-    ID-->>APP: 账号、是不是平台管理员，或无效
-    APP->>AD: 放不放行（decide）
-    AD->>W: 有没有归档，这个人是什么角色（isUsable、roleOf）
-    AD->>R: 这个角色的权限集够不够（permissions）
+    ID-->>APP: 员工/平台管理员，或未认证
+    APP->>WREPO: 已认证时按名取出工作区（findByName）
+    APP->>AD: 带着主体、要求和工作区判定（decide）
+    AD->>W: 是否未归档、这个人是什么角色（isUsable、roleOf）
+    AD->>R: 经 RoleRepository 取出角色，核对权限集（permissions、covers）
     AD-->>APP: 放行、未认证或无权
-    APP-->>OPIK: 放行时带上操作人和工作区标识
-    APP--)AUD: 删除类的数据请求才发事件：DataOperationJudged
+    APP--)AUD: 删除类请求异步发事件（DataOperationJudged）
+    APP-->>IN: 判定结果（CallbackAuthorization）
+    IN-->>OPIK: 放行答 200（操作人、工作区），否则 401/403
 ```
 
-会话无效时第 5 步直接答未认证，不再取工作区。平台管理员不看成员关系，按「管理」计算（`Subject.countsAsManager`）。这种回调 Opik 不缓存，每个页面请求都走一遍，而且实测是两遍（内容相同，原因没有找到），所以全程只向身份与会话问一次，其余在本块里按主键查。认不出时第 5 步直接答无权。
+读代码时抓四条主线即可：
 
-**`authorizeApiKey` 带 Key 的请求放不放行**
+- **入口与防腐层**：`OpikAuthCallbackController` 收到回调后，经 `OpikCallbackTranslator` 把 `requiredPermissions`（或无权限名时查 `OpikAddressTable`）翻译成 `Requirement`，并提前提取 `SourceIp`（因审计在异步线程跑，拿不到当前 HTTP 请求）。
+- **短路与边界**：`authorizeSession` 在只读事务内执行。会话无效时直接答 401，不再查工作区；`Requirement` 认不出时直接答 403。平台管理员不看成员关系，借用 `Role.MANAGE_ID` 计算（`Subject.countsAsManager`）；只要求「是成员即可」（`Requirement.Member`）时，工作区未归档且有角色即放行，不核对 `covers`。
+- **异步审计**：仅已认证主体发起删除类数据请求（`DataOperationKind`）时，无论放行还是 403，都会发布 `DataOperationJudged`；由 `AuditSubscriber` 在有界线程池 `auditExecutor` 异步落库，失败仅记错误日志，绝不阻塞或影响判定。
+- **高频调用**：这种回调 Opik 不缓存，每个页面请求都走一遍（实测两遍），所以全程只向身份与会话（`SessionResolver`）问一次，其余在本块按主键或唯一索引查。
+
+**`authorizeApiKey` 带 Key 的请求放不放行（`POST /opik/auth`）**
 
 ```mermaid
 %%{init: {'theme':'dark', 'themeVariables': {'fontSize':'14px'}}}%%
@@ -815,27 +824,46 @@ sequenceDiagram
     box rgb(30,27,75) 工作区与授权
         participant IN as 回调入口<br/>防腐层
         participant APP as AccessAppService<br/>应用服务
-        participant AD as AccessDecision<br/>领域服务
+        participant SREPO as ServiceAccount<br/>资源库
         participant SA as ServiceAccount<br/>聚合
-        participant W as Workspace<br/>聚合
+        participant WREPO as Workspace<br/>资源库
+        participant AD as AccessDecision<br/>领域服务
         participant R as Role<br/>聚合
     end
     box rgb(4,47,46) 别的上下文
         participant AUD as 审计
     end
-    OPIK->>IN: Key、工作区名、地址、权限名（可能没有）
-    IN->>APP: 认出要什么：权限名、成员即可或认不出（authorizeApiKey）
-    APP->>AD: 放不放行（decide）
-    AD->>SA: 按散列取出服务账号，这把 Key 是不是它的（owns）
-    AD->>W: 是不是它所属的工作区，有没有归档（isUsable）
-    AD->>R: 只读或读写的权限集够不够（permissions）
-    AD-->>APP: 放行，或拒绝和原因
-    APP->>APP: 放行时让资源库记最近使用时间，只更新一列
-    APP-->>OPIK: 放行时带上操作人和工作区标识
-    APP--)AUD: 拒绝时发事件：KeyAccessDenied
+    OPIK->>IN: 带 Key 回调（POST /opik/auth）
+    IN->>APP: 识别所需权限、提取来源 IP（authorizeApiKey）
+    APP->>SREPO: 按 Key 散列查服务账号（findByKeyDigest）
+    APP->>SA: 校验账号生效且 Key 匹配（keyFor）
+    APP->>WREPO: 认出 Key 时按名取工作区（findByName）
+    APP->>AD: 带着主体、要求和工作区判定（decide）
+    AD->>AD: 校验工作区未归档且属于该服务账号（isUsable）
+    AD->>R: 经 RoleRepository 取只读/读写权限集（permissions、covers）
+    AD-->>APP: 放行、未认证或无权
+    alt 放行
+        APP->>SREPO: 更新最近使用时间，1 分钟节流（recordKeyUsed）
+    else 拒绝
+        APP->>SREPO: 401 时查已删 Key 表区分已删/无效（findDeletedKeyHolder）
+        APP->>APP: 归类五种拒绝原因（KeyRefusal）
+        APP--)AUD: 异步发事件（KeyAccessDenied）
+    end
+    APP--)AUD: 有效 Key 的删除类请求异步发事件（DataOperationJudged）
+    APP-->>IN: 判定结果（CallbackAuthorization）
+    IN-->>OPIK: 放行答 200（服务账号名、工作区），否则 401/403
 ```
 
-全程不出这一块。第 8 步写不进去只记日志，照样放行；只在距上次记录超过一分钟时才写。Opik 对 Key 的缓存已设为 0（D35），所以每个带 Key 的请求都走一遍，实测是两遍。
+读代码时留意它与 `authorizeSession` 的四个关键差异：
+
+- **不出本块**：Key 的散列查库（`findByKeyDigest`）与 `ServiceAccount.keyFor` 校验都在 `AccessAppService` 完成，`AccessDecision` 只基于构造好的 `Subject` 核对工作区未归档、归属一致以及只读/读写权限，不访问身份与会话。
+- **不包外层事务**：放行时更新 `last_used_at` 只改一列且距上次记录超过 1 分钟才写入（`recordKeyUsed`），写失败仅记 `warn` 日志、照样放行。
+- **拒绝归因与溯源**：被拒后由 `KeyRefusal` 归类五种审计原因——Key 有效（403）按工作区区分「非所属工作区 / 已归档 / 缺权限」；Key 无效（401）查 `revoked_api_key` 表区分「已删除的 Key」（记原服务账号名）与「无效 Key」（操作人记未知），再异步发 `KeyAccessDenied`。
+- **删除类同样记审计**：有效 Key 发起删除类请求时，放行和 403 都会异步发 `DataOperationJudged`（403 时会同时发 `KeyAccessDenied` 与 `DataOperationJudged`）。Opik 对 Key 的缓存已设为 0（D35），每个带 Key 的请求都走一遍（实测两遍）。
+
+**`GET /workspaces/workspace-id` 阻断公开读取回退**
+
+Opik 后端在鉴权回调返回 401/403 后，对二十来个只读接口会追加调用 `GET /workspaces/workspace-id` 尝试以 `Visibility.PUBLIC` 回退读取。`OpikAuthCallbackController` 对该入口固定返回 `400 Bad Request`（不进应用服务、不查库），确保未登录或非成员无法通过公开可见性绕过隔离。
 
 **二、给管理服务里别的上下文调用的接口**
 
