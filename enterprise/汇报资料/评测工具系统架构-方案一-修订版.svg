@@ -1,0 +1,379 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 780" width="1440" height="780">
+  <defs>
+    <style>
+      .font-sans { font-family: "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", Arial, sans-serif; }
+      .title { font-size: 26px; font-weight: 700; fill: #1F3A68; }
+      .subtitle { font-size: 13.5px; font-weight: 500; fill: #2F5EB2; }
+      .box-header { font-size: 13px; font-weight: 700; fill: #FFFFFF; }
+      .sub-label { font-size: 11.5px; font-weight: 700; fill: #355078; }
+      .sub-label-amber { font-size: 11.5px; font-weight: 700; fill: #965618; }
+      .sub-label-grey { font-size: 11.5px; font-weight: 700; fill: #4E5E73; }
+      .card-title { font-size: 12.6px; font-weight: 700; fill: #1F3A68; }
+      .card-title-sm { font-size: 11.8px; font-weight: 700; fill: #1F3A68; }
+      .card-title-dark { font-size: 12.6px; font-weight: 700; fill: #2C3A4E; }
+      .card-sub { font-size: 10.6px; fill: #4E5E73; }
+      .card-sub-sm { font-size: 10px; fill: #5B6B80; }
+      .badge-text { font-size: 11px; font-weight: 700; fill: #FFFFFF; text-anchor: middle; dominant-baseline: central; }
+      .pill-text { font-size: 10px; font-weight: 700; fill: #FFFFFF; text-anchor: middle; }
+      .pill-amber-text { font-size: 9.8px; font-weight: 700; fill: #965618; text-anchor: middle; }
+      .attr-blue-text { font-size: 9.5px; font-weight: 700; fill: #1F3A68; text-anchor: middle; }
+      .attr-grey-text { font-size: 9.5px; font-weight: 600; fill: #5B6B80; text-anchor: middle; }
+      .panel-title { font-size: 15px; font-weight: 700; fill: #1F3A68; }
+      .flow-num { font-size: 22px; font-weight: 700; fill: #FFFFFF; text-anchor: middle; dominant-baseline: central; }
+      .flow-head { font-size: 14px; font-weight: 700; fill: #1F3A68; }
+      .flow-path { font-size: 11.2px; font-weight: 700; }
+      .flow-item { font-size: 11.2px; fill: #333333; }
+      .legend-text { font-size: 11px; fill: #4E5E73; }
+    </style>
+
+    <!-- Arrowhead markers -->
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#4E9A58"/>
+    </marker>
+    <marker id="arrow-purple" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#7B61B5"/>
+    </marker>
+    <marker id="arrow-orange" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#D08A45"/>
+    </marker>
+    <marker id="arrow-navy" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#3F608C"/>
+    </marker>
+
+    <filter id="shadow-sm" x="-4%" y="-4%" width="108%" height="112%">
+      <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#1F3A68" flood-opacity="0.07"/>
+    </filter>
+  </defs>
+
+  <!-- Canvas Background -->
+  <rect x="0" y="0" width="1440" height="780" fill="#FFFFFF"/>
+
+  <!-- ================= HEADER ================= -->
+  <g class="font-sans">
+    <path d="M 28 31 L 37 41 L 28 51 M 40 31 L 49 41 L 40 51 M 52 31 L 61 41 L 52 51"
+          fill="none" stroke="#1F3A68" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="72" y="48" class="title">评测工具系统架构（方案一：集中部署 · 按需下沉）</text>
+    <text x="72" y="73" class="subtitle">集中部署、逻辑隔离：数仓、计算套件与存储统一承载；针对数据量大、关键应用支持按需隔离及存算整体下沉（橙色虚线）。</text>
+    <line x1="28" y1="88" x2="1412" y2="88" stroke="#E2E8F0" stroke-width="1"/>
+  </g>
+
+  <!-- ================= TOP ROW: 外部调用方 ================= -->
+  <g class="font-sans">
+    <rect x="242" y="102" width="478" height="48" rx="6" fill="#ECEEF1" stroke="#8F9BAE" stroke-width="1.3" filter="url(#shadow-sm)"/>
+    <text x="481" y="123" class="card-title-dark" text-anchor="middle">应用系统（被评测的 AI 应用）</text>
+    <text x="481" y="140" class="card-sub-sm" text-anchor="middle">产生链路数据并上报可观测 · 通过 SDK / API 集成评测能力</text>
+
+    <rect x="796" y="102" width="117" height="48" rx="6" fill="#ECEEF1" stroke="#8F9BAE" stroke-width="1.3"/>
+    <text x="854.5" y="123" class="card-title-dark" text-anchor="middle">评测用户</text>
+    <text x="854.5" y="140" class="card-sub-sm" text-anchor="middle">应用项目组</text>
+
+    <rect x="923" y="102" width="117" height="48" rx="6" fill="#ECEEF1" stroke="#8F9BAE" stroke-width="1.3"/>
+    <text x="981.5" y="123" class="card-title-dark" text-anchor="middle">运营 / 运维</text>
+    <text x="981.5" y="140" class="card-sub-sm" text-anchor="middle">平台团队</text>
+  </g>
+
+  <!-- ================= LEFT COLUMN: 可观测系统 + 统一数仓 ================= -->
+  <g class="font-sans">
+    <rect x="28" y="202" width="174" height="66" rx="6" fill="#ECEEF1" stroke="#8F9BAE" stroke-width="1.3" filter="url(#shadow-sm)"/>
+    <text x="115" y="224" class="card-title-dark" text-anchor="middle">可观测系统</text>
+    <text x="115" y="242" class="card-sub" text-anchor="middle">采集应用链路数据</text>
+    <rect x="40" y="249" width="150" height="14" rx="7" fill="#E3EEF9"/>
+    <text x="115" y="259.5" style="font-size:9px; font-weight:700; fill:#2165A8;" text-anchor="middle">路径 2 可在源端/此环节脱敏</text>
+
+    <!-- 数仓（统一接入，橙色虚线） -->
+    <rect x="35" y="295" width="174" height="202" rx="8" fill="#FFFDF9" stroke="#ECCAA4" stroke-width="1.1" stroke-dasharray="4,3"/>
+    <rect x="28" y="302" width="174" height="202" rx="8" fill="#FFFDF9" stroke="#D08A45" stroke-width="1.8" stroke-dasharray="6,3.5"/>
+    <text x="38" y="322" class="sub-label-amber">数仓（统一接入）</text>
+
+    <rect x="42" y="336" width="146" height="50" rx="6" fill="#FFFFFF" stroke="#3F78C2" stroke-width="1.3" filter="url(#shadow-sm)"/>
+    <text x="115" y="357" class="card-title" text-anchor="middle">Flink</text>
+    <text x="115" y="375" class="card-sub" text-anchor="middle">采样 / 加工 / 清洗</text>
+
+    <rect x="42" y="406" width="146" height="50" rx="6" fill="#FFFFFF" stroke="#3F78C2" stroke-width="1.3" filter="url(#shadow-sm)"/>
+    <text x="115" y="427" class="card-title" text-anchor="middle">Kafka</text>
+    <text x="115" y="445" class="card-sub" text-anchor="middle">清洗后的链路数据</text>
+
+    <rect x="34" y="470" width="162" height="22" rx="4" fill="#FCECD8"/>
+    <text x="115" y="484.5" style="font-size:9.3px; font-weight:700; fill:#965618;" text-anchor="middle">数据量大/关键应用支持按需隔离</text>
+  </g>
+
+  <!-- ================= CENTER UNIFIED CONTAINER: 评测系统物理子系统 ================= -->
+  <g class="font-sans">
+    <rect x="242" y="172" width="798" height="332" rx="10" fill="#F7F9FC" stroke="#1F3A68" stroke-width="2" filter="url(#shadow-sm)"/>
+    <path d="M 242 182 Q 242 172 252 172 L 1030 172 Q 1040 172 1040 182 L 1040 206 L 242 206 Z" fill="#1F3A68"/>
+    <text x="256" y="194" class="box-header">评测系统物理子系统（IT 侧 · 集中部署）</text>
+    <rect x="838" y="180" width="188" height="19" rx="9.5" fill="#325389"/>
+    <text x="932" y="193" class="pill-text">平台统一运维 · 支持按需下沉</text>
+
+    <!-- LEFT SUB-ZONE: 评测计算套件（计算面，橙色虚线标明按需下沉边界） -->
+    <rect x="268" y="218" width="460" height="264" rx="8" fill="#FFFDF9" stroke="#ECCAA4" stroke-width="1.1" stroke-dasharray="4,3"/>
+    <rect x="260" y="224" width="460" height="266" rx="8" fill="#FFFDF9" stroke="#D08A45" stroke-width="1.8" stroke-dasharray="6,3.5"/>
+    <text x="273" y="245" class="sub-label-amber">评测计算套件（计算面）</text>
+    <rect x="578" y="231" width="130" height="20" rx="10" fill="#FCECD8" stroke="#D08A45" stroke-width="0.9"/>
+    <text x="643" y="244.5" class="pill-amber-text">关键应用可按需下沉</text>
+
+    <!-- Left Stack inside Compute Suite (x=272..460, w=188) -->
+    <!-- 1. 数据接入服务 -->
+    <rect x="272" y="260" width="188" height="60" rx="6" fill="#D3E3F6" stroke="#3F78C2" stroke-width="1.4"/>
+    <text x="366" y="283" class="card-title-sm" text-anchor="middle">数据接入服务</text>
+    <text x="366" y="302" class="card-sub-sm" text-anchor="middle">订阅 Kafka，批量 / OTLP 上报</text>
+
+    <!-- 2. Redis 服务 -->
+    <rect x="272" y="335" width="188" height="60" rx="6" fill="#E8F1FC" stroke="#3F78C2" stroke-width="1.4"/>
+    <text x="366" y="356" class="card-title-sm" text-anchor="middle">Redis（流队列与缓存）</text>
+    <text x="366" y="373" class="card-sub-sm" text-anchor="middle">在线评估流 / 实验聚合 / 作业队列</text>
+    <text x="366" y="387" style="font-size:9.2px; fill:#5B6B80;" text-anchor="middle">分布式锁 · 限流 · 鉴权缓存</text>
+
+    <!-- 3. 代码评估器执行服务 -->
+    <rect x="272" y="416" width="188" height="62" rx="6" fill="#D3E3F6" stroke="#3F78C2" stroke-width="1.4"/>
+    <text x="366" y="438" class="card-title-sm" text-anchor="middle">代码评估器执行服务</text>
+    <text x="366" y="454" class="card-sub-sm" text-anchor="middle">执行自定义 Python 评估代码</text>
+    <text x="366" y="469" style="font-size:9.2px; fill:#5B6B80;" text-anchor="middle">Python 运行时 · 异步作业与超时管控</text>
+
+    <!-- Right Main Card inside Compute Suite (x=496..708, w=212, y=262..478, h=216) -->
+    <rect x="496" y="262" width="212" height="216" rx="7" fill="#D3E3F6" stroke="#2D62A8" stroke-width="1.6"/>
+    <text x="602" y="287" class="card-title" style="font-size:13.6px;" text-anchor="middle">评测核心服务</text>
+    <text x="602" y="305" style="font-size:9.8px; font-weight:600; fill:#355078;" text-anchor="middle">页面与 API 可分组部署 · 流量隔离</text>
+    <line x1="510" y1="316" x2="694" y2="316" stroke="#A1C0E4" stroke-width="1"/>
+
+    <text x="510" y="338" class="card-sub">· 应用 API（SDK / OTLP 批量接入）</text>
+    <text x="510" y="360" class="card-sub">· 门户数据查询（Trace / 实验 / 报告）</text>
+    <text x="510" y="382" class="card-sub">· 链路异步直写 CK，附件落 COS</text>
+    <text x="510" y="404" class="card-sub">· 在线裁判评分（内置 LLM 代理）</text>
+    <text x="510" y="426" class="card-sub">· 触发流队列与 Python 代码评分</text>
+
+    <rect x="508" y="440" width="188" height="28" rx="5" fill="#FFFFFF" stroke="#A9C4E4" stroke-width="1"/>
+    <text x="602" y="457.5" class="attr-blue-text">请求实时回调管控面鉴权 · 不存账号</text>
+
+    <!-- RIGHT SUB-ZONE: 评测管理服务 (x=826..1028, w=202, y=222..488) -->
+    <rect x="826" y="222" width="202" height="266" rx="8" fill="#D3E3F6" stroke="#1F3A68" stroke-width="1.5"/>
+    <text x="927" y="248" class="card-title" style="font-size:14px;" text-anchor="middle">评测管理服务</text>
+    <text x="927" y="267" class="card-sub-sm" text-anchor="middle">统一管控面 · 集中常驻</text>
+    <line x1="840" y1="279" x2="1014" y2="279" stroke="#A9C4E4" stroke-width="1"/>
+
+    <text x="840" y="302" class="card-sub">· 统一评测门户（SPA / 网关）</text>
+    <text x="840" y="325" class="card-sub">· 工作空间 / 成员角色 / 密钥</text>
+    <text x="840" y="348" class="card-sub">· 评估器模板广场与运营看板</text>
+    <text x="840" y="371" class="card-sub">· 鉴权回调校验与任务编排</text>
+    <text x="840" y="394" class="card-sub">· 评测计算实例与子系统路由</text>
+
+    <rect x="838" y="414" width="178" height="62" rx="6" fill="#FFFFFF" stroke="#B6CBE6" stroke-width="1"/>
+    <text x="927" y="432" class="attr-blue-text">管控与计算架构解耦</text>
+    <text x="927" y="449" style="font-size:9.3px; fill:#4E5E73;" text-anchor="middle">仅经 API 交互 · 不直连 CK/队列</text>
+    <text x="927" y="465" style="font-size:9.3px; font-weight:700; fill:#965618;" text-anchor="middle">支持平滑路由至下沉计算套件</text>
+  </g>
+
+  <!-- ================= BOTTOM: 外部依赖与基础设施 ================= -->
+  <g class="font-sans">
+    <rect x="242" y="550" width="798" height="162" rx="9" fill="#F8F9FB" stroke="#A0A7B2" stroke-width="1.5" stroke-dasharray="5,3"/>
+
+    <!-- Left vertical label strip -->
+    <path d="M 251 550 L 272 550 L 272 712 L 251 712 Q 242 712 242 703 L 242 559 Q 242 550 251 550 Z" fill="#E8EDF4"/>
+    <text x="257" y="569" class="sub-label-grey" style="font-size:11px;" text-anchor="middle">
+      <tspan x="257" dy="0">外</tspan>
+      <tspan x="257" dy="14.5">部</tspan>
+      <tspan x="257" dy="14.5">依</tspan>
+      <tspan x="257" dy="14.5">赖</tspan>
+      <tspan x="257" dy="14.5">与</tspan>
+      <tspan x="257" dy="14.5">基</tspan>
+      <tspan x="257" dy="14.5">础</tspan>
+      <tspan x="257" dy="14.5">设</tspan>
+      <tspan x="257" dy="14.5">施</tspan>
+    </text>
+
+    <!-- 1. 大模型服务 (x=280..378, w=98) -->
+    <rect x="280" y="576" width="98" height="116" rx="6" fill="#ECEEF1" stroke="#8F9BAE" stroke-width="1.3"/>
+    <text x="329" y="606" class="card-title-dark" text-anchor="middle">大模型服务</text>
+    <text x="329" y="627" class="card-sub-sm" text-anchor="middle">裁判推理调用</text>
+    <text x="329" y="643" class="card-sub-sm" text-anchor="middle">由核心服务调用</text>
+    <rect x="289" y="661" width="80" height="20" rx="4" fill="#DFE4EC"/>
+    <text x="329" y="674.5" class="attr-grey-text">行内公共服务</text>
+
+    <!-- 2. Amber Dashed Subgroup: COS + ClickHouse + MySQL (x=386..776, w=390) -->
+    <rect x="386" y="562" width="390" height="138" rx="8" fill="#FFFDF9" stroke="#D08A45" stroke-width="1.8" stroke-dasharray="6,3.5"/>
+
+    <!-- 对象存储 (COS) (x=394..512, w=118) -->
+    <rect x="394" y="576" width="118" height="84" rx="6" fill="#FFFFFF" stroke="#3F78C2" stroke-width="1.3"/>
+    <text x="453" y="604" class="card-title-sm" text-anchor="middle">对象存储（COS）</text>
+    <text x="453" y="625" class="card-sub-sm" text-anchor="middle">多模态附件与日志</text>
+    <text x="453" y="642" class="card-sub-sm" text-anchor="middle">数据集/实验产物</text>
+
+    <!-- ClickHouse (x=520..642, w=122) -->
+    <rect x="520" y="576" width="122" height="84" rx="6" fill="#FFFFFF" stroke="#3F78C2" stroke-width="1.3"/>
+    <text x="581" y="604" class="card-title-sm" text-anchor="middle">ClickHouse</text>
+    <text x="581" y="625" class="card-sub-sm" text-anchor="middle">链路原文与评测结果</text>
+    <text x="581" y="642" style="font-size:9.6px; font-weight:700; fill:#2165A8;" text-anchor="middle">按工作空间/项目隔离</text>
+
+    <!-- 状态库 (MySQL) (x=650..768, w=118) -->
+    <rect x="650" y="576" width="118" height="84" rx="6" fill="#FFFFFF" stroke="#3F608C" stroke-width="1.3"/>
+    <text x="709" y="604" class="card-title-sm" text-anchor="middle">状态库（MySQL）</text>
+    <text x="709" y="625" class="card-sub-sm" text-anchor="middle">项目 / 数据集 / 提示词</text>
+    <text x="709" y="642" class="card-sub-sm" text-anchor="middle">在线评估规则与告警</text>
+
+    <!-- Attribution banner inside amber subgroup -->
+    <rect x="394" y="668" width="374" height="22" rx="4" fill="#FCECD8"/>
+    <text x="581" y="682.5" style="font-size:9.6px; font-weight:700; fill:#965618;" text-anchor="middle">归属评测物理子系统 · 数据量大/关键应用支持随计算套件整体下沉</text>
+
+    <!-- 3. 管理元数据库 (x=784..908, w=124) -->
+    <rect x="784" y="576" width="124" height="116" rx="6" fill="#FFFFFF" stroke="#3F608C" stroke-width="1.4"/>
+    <text x="846" y="603" class="card-title-sm" text-anchor="middle">管理元数据库</text>
+    <text x="846" y="623" style="font-size:9.5px; fill:#5B6B80;" text-anchor="middle">空间 / 角色 / 路由 / 模板</text>
+    <rect x="792" y="640" width="108" height="20" rx="4" fill="#E6EEF8"/>
+    <text x="846" y="653.5" class="attr-blue-text">归属 IT 侧管控面</text>
+    <rect x="792" y="665" width="108" height="18" rx="4" fill="#F4F7FB"/>
+    <text x="846" y="677" style="font-size:9px; font-weight:600; fill:#4E5E73;" text-anchor="middle">支持多子系统实例路由</text>
+
+    <!-- 4. 统一认证服务 (x=916..1028, w=112) -->
+    <rect x="916" y="576" width="112" height="116" rx="6" fill="#ECEEF1" stroke="#8F9BAE" stroke-width="1.3"/>
+    <text x="972" y="606" class="card-title-dark" text-anchor="middle">统一认证服务</text>
+    <text x="972" y="627" class="card-sub-sm" text-anchor="middle">UASS 登录认证</text>
+    <text x="972" y="643" class="card-sub-sm" text-anchor="middle">评测管理服务调用</text>
+    <rect x="932" y="661" width="80" height="20" rx="4" fill="#DFE4EC"/>
+    <text x="972" y="674.5" class="attr-grey-text">行内公共服务</text>
+  </g>
+
+  <!-- ================= CONNECTORS & FLOWS (ZERO CROSSINGS) ================= -->
+  <g fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="font-sans">
+    <!-- ===== Mainline 1 (Green): 链路数据接入 ===== -->
+    <!-- 应用系统 -> 可观测系统 -->
+    <path d="M 242 126 L 115 126 L 115 200" stroke="#4E9A58" marker-end="url(#arrow-green)"/>
+    <circle cx="164" cy="126" r="10" fill="#4E9A58"/>
+    <text x="164" y="126" class="badge-text">1</text>
+
+    <!-- 可观测系统 -> 数仓 Flink -->
+    <path d="M 156 268 L 156 334" stroke="#4E9A58" marker-end="url(#arrow-green)"/>
+
+    <!-- Flink -> Kafka -->
+    <path d="M 115 386 L 115 404" stroke="#4E9A58" marker-end="url(#arrow-green)"/>
+
+    <!-- Kafka -> 数据接入服务 -->
+    <path d="M 188 431 L 220 431 L 220 290 L 270 290" stroke="#4E9A58" marker-end="url(#arrow-green)"/>
+
+    <!-- 数据接入服务 -> 评测核心服务 -->
+    <path d="M 460 290 L 494 290" stroke="#4E9A58" marker-end="url(#arrow-green)"/>
+
+    <!-- 评测核心服务 -> 对象存储 (COS) via y=534 (zero crossing!) -->
+    <path d="M 544 478 L 544 534 L 453 534 L 453 574" stroke="#4E9A58" marker-end="url(#arrow-green)"/>
+
+    <!-- 评测核心服务 -> ClickHouse straight down at x=588 -->
+    <path d="M 588 478 L 588 574" stroke="#4E9A58" marker-end="url(#arrow-green)"/>
+
+    <!-- ===== State/Metadata DB Connections (Navy) ===== -->
+    <!-- 评测核心服务 -> 状态库 (MySQL) straight down at x=686 -->
+    <path d="M 686 478 L 686 574" stroke="#3F608C" marker-end="url(#arrow-navy)"/>
+
+    <!-- 评测管理服务 -> 管理元数据库 straight down at x=856 -->
+    <path d="M 856 488 L 856 574" stroke="#3F608C" marker-end="url(#arrow-navy)"/>
+
+    <!-- ===== Mainline 3 (Orange): 应用系统集成 ===== -->
+    <!-- Drops cleanly at x=540 between title & pill, directly into 评测核心服务 -->
+    <path d="M 540 150 L 540 260" stroke="#D08A45" marker-end="url(#arrow-orange)"/>
+    <circle cx="540" cy="161" r="10" fill="#D08A45"/>
+    <text x="540" y="161" class="badge-text">3</text>
+
+    <!-- ===== Mainline 2 (Purple): 评测和运营 ===== -->
+    <path d="M 854.5 150 L 854.5 161 L 1054 161 L 1054 256 L 1030 256" stroke="#7B61B5" marker-end="url(#arrow-purple)"/>
+    <path d="M 981.5 150 L 981.5 161" stroke="#7B61B5"/>
+    <circle cx="918" cy="161" r="10" fill="#7B61B5"/>
+    <text x="918" y="161" class="badge-text">2</text>
+
+    <!-- 评测管理服务 -> 评测核心服务 (门户路由 / 任务编排 API) -->
+    <path d="M 826 334 L 710 334" stroke="#7B61B5" marker-end="url(#arrow-purple)"/>
+    <rect x="735" y="298" width="84" height="30" rx="5" fill="#F3EFFB" stroke="#DCD2F0" stroke-width="0.8"/>
+    <text x="777" y="310.5" style="font-size:9.3px; font-weight:700; fill:#644AA0;" text-anchor="middle">门户路由 / 编排</text>
+    <text x="777" y="323" style="font-size:9px; font-weight:600; fill:#644AA0;" text-anchor="middle">经 API 交互</text>
+
+    <!-- 评测核心服务 -> 评测管理服务 (鉴权回调 / 脱敏计量上报) -->
+    <path d="M 710 422 L 824 422" stroke="#7B61B5" marker-end="url(#arrow-purple)"/>
+    <rect x="735" y="386" width="84" height="30" rx="5" fill="#F3EFFB" stroke="#DCD2F0" stroke-width="0.8"/>
+    <text x="777" y="398.5" style="font-size:9.3px; font-weight:700; fill:#644AA0;" text-anchor="middle">鉴权回调</text>
+    <text x="777" y="411" style="font-size:9px; font-weight:600; fill:#644AA0;" text-anchor="middle">脱敏计量上报</text>
+
+    <!-- Internal Compute Suite Flows -->
+    <!-- 评测核心服务 <-> Redis (在线评分流/缓存) -->
+    <path d="M 494 365 L 462 365" stroke="#7B61B5" marker-start="url(#arrow-purple)" marker-end="url(#arrow-purple)"/>
+
+    <!-- 评测核心服务 -> 代码执行服务 (Python 代码评估) -->
+    <path d="M 494 447 L 462 447" stroke="#7B61B5" marker-end="url(#arrow-purple)"/>
+
+    <!-- Redis <-> 代码执行服务 (异步作业队列) -->
+    <path d="M 366 397 L 366 414" stroke="#7B61B5" marker-start="url(#arrow-purple)" marker-end="url(#arrow-purple)"/>
+
+    <!-- 评测核心服务 -> 大模型服务 via y=518 (zero crossing!) -->
+    <path d="M 512 478 L 512 518 L 329 518 L 329 574" stroke="#7B61B5" marker-end="url(#arrow-purple)"/>
+
+    <!-- 评测管理服务 -> 统一认证服务 straight down at x=972 -->
+    <path d="M 972 488 L 972 574" stroke="#7B61B5" marker-end="url(#arrow-purple)"/>
+  </g>
+
+  <!-- ================= LEGEND ================= -->
+  <g class="font-sans" transform="translate(28, 736)">
+    <rect x="0" y="2" width="16" height="11" rx="2" fill="#F7F9FC" stroke="#1F3A68" stroke-width="1.5"/>
+    <text x="22" y="11" class="legend-text">评测系统物理子系统（IT侧）</text>
+
+    <rect x="176" y="2" width="16" height="11" rx="2" fill="#FFFDF9" stroke="#D08A45" stroke-width="1.6" stroke-dasharray="3,2"/>
+    <text x="198" y="11" style="font-size:11px; font-weight:700; fill:#965618;">可按需下沉 / 隔离边界（数仓 / 计算 / 存储）</text>
+
+    <rect x="442" y="2" width="16" height="11" rx="2" fill="#ECEEF1" stroke="#8F9BAE" stroke-width="1.3"/>
+    <text x="464" y="11" class="legend-text">系统外 / 公共服务</text>
+
+    <line x1="570" y1="7.5" x2="592" y2="7.5" stroke="#4E9A58" stroke-width="2" marker-end="url(#arrow-green)"/>
+    <text x="599" y="11" class="legend-text">链路数据接入</text>
+
+    <line x1="680" y1="7.5" x2="702" y2="7.5" stroke="#7B61B5" stroke-width="2" marker-end="url(#arrow-purple)"/>
+    <text x="709" y="11" class="legend-text">评测与管控</text>
+
+    <line x1="778" y1="7.5" x2="800" y2="7.5" stroke="#D08A45" stroke-width="2" marker-end="url(#arrow-orange)"/>
+    <text x="807" y="11" class="legend-text">应用系统集成</text>
+
+    <line x1="886" y1="7.5" x2="908" y2="7.5" stroke="#3F608C" stroke-width="2" marker-end="url(#arrow-navy)"/>
+    <text x="915" y="11" class="legend-text">状态/元数据读写</text>
+  </g>
+
+  <!-- ================= RIGHT PANEL: 三条主线 ================= -->
+  <g class="font-sans" transform="translate(1070, 102)">
+    <rect x="0" y="2" width="4" height="18" rx="2" fill="#1F3A68"/>
+    <text x="12" y="16" class="panel-title">三条主线</text>
+
+    <!-- Card 1: 链路数据接入 -->
+    <g transform="translate(0, 32)">
+      <rect x="0" y="0" width="342" height="172" rx="8" fill="#FFFFFF" stroke="#4E9A58" stroke-width="1.4" filter="url(#shadow-sm)"/>
+      <path d="M 8 0 L 46 0 L 46 172 L 8 172 Q 0 172 0 164 L 0 8 Q 0 0 8 0 Z" fill="#4E9A58"/>
+      <text x="23" y="86" class="flow-num">1</text>
+
+      <text x="60" y="30" class="flow-head">链路数据接入</text>
+      <text x="60" y="53" class="flow-path" fill="#2E6F37">应用系统 → 可观测 → 数仓 → 评测核心服务</text>
+      <text x="60" y="84" class="flow-item">· 经统一数仓清洗，数据量大/关键应用按需隔离</text>
+      <text x="60" y="112" class="flow-item">· 路径 2 场景下可在源端或可观测环节脱敏</text>
+      <text x="60" y="140" class="flow-item">· 直写 CK / 附件落 COS，按工作空间/项目隔离</text>
+    </g>
+
+    <!-- Card 2: 评测和运营 -->
+    <g transform="translate(0, 224)">
+      <rect x="0" y="0" width="342" height="200" rx="8" fill="#FFFFFF" stroke="#7B61B5" stroke-width="1.4" filter="url(#shadow-sm)"/>
+      <path d="M 8 0 L 46 0 L 46 200 L 8 200 Q 0 200 0 192 L 0 8 Q 0 0 8 0 Z" fill="#7B61B5"/>
+      <text x="23" y="100" class="flow-num">2</text>
+
+      <text x="60" y="30" class="flow-head">评测和运营</text>
+      <text x="60" y="53" class="flow-path" fill="#644AA0">评测用户 / 运营运维 → 评测管理服务</text>
+      <text x="60" y="84" class="flow-item">· 统一认证登录，页面承载空间与评测管理</text>
+      <text x="60" y="112" class="flow-item">· 管控与计算经 API 交互，不直连 CK 与队列</text>
+      <text x="60" y="140" class="flow-item">· 核心服务回调鉴权，定时上报脱敏运营指标</text>
+      <text x="60" y="168" class="flow-item">· 元数据库维护路由，支持平滑切换下沉套件</text>
+    </g>
+
+    <!-- Card 3: 应用系统集成与按需下沉 -->
+    <g transform="translate(0, 444)">
+      <rect x="0" y="0" width="342" height="166" rx="8" fill="#FFFFFF" stroke="#D08A45" stroke-width="1.4" filter="url(#shadow-sm)"/>
+      <path d="M 8 0 L 46 0 L 46 166 L 8 166 Q 0 166 0 158 L 0 8 Q 0 0 8 0 Z" fill="#D08A45"/>
+      <text x="23" y="83" class="flow-num">3</text>
+
+      <text x="60" y="30" class="flow-head">应用集成与按需下沉</text>
+      <text x="60" y="53" class="flow-path" fill="#A96828">应用系统 → 评测核心服务（可按需下沉）</text>
+      <text x="60" y="84" class="flow-item">· 核心服务按页面/API 分组部署，实现流量隔离</text>
+      <text x="60" y="112" class="flow-item">· 共享计算套件与三类存储，实现全行池化复用</text>
+      <text x="60" y="140" style="font-size:11.2px; font-weight:700; fill:#965618;">· 关键应用可连同存算（含 MySQL）整体下沉</text>
+    </g>
+  </g>
+</svg>
