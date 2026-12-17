@@ -283,9 +283,6 @@
     <!-- Worker 服务 -> 大模型服务 straight down at x=344 -->
     <path d="M 344 468 L 344 576" stroke="#7B61B5" marker-end="url(#arrow-purple)"/>
 
-    <!-- 评测管理服务 -> ClickHouse (虚线查询) -->
-    <path d="M 812 462 L 748 462 L 748 536 L 672 536 L 672 576" stroke="#7B61B5" stroke-width="1.6" stroke-dasharray="5,3" marker-end="url(#arrow-purple)"/>
-
     <!-- 评测管理服务 -> 管理元数据库 straight down at x=828 -->
     <path d="M 828 488 L 828 576" stroke="#3F608C" marker-end="url(#arrow-navy)"/>
 
@@ -313,11 +310,8 @@
     <line x1="784" y1="7.5" x2="806" y2="7.5" stroke="#D08A45" stroke-width="2" marker-end="url(#arrow-orange)"/>
     <text x="813" y="11" class="legend-text">应用系统集成</text>
 
-    <line x1="894" y1="7.5" x2="916" y2="7.5" stroke="#7B61B5" stroke-width="1.7" stroke-dasharray="4,2.5" marker-end="url(#arrow-purple)"/>
-    <text x="923" y="11" class="legend-text">查询</text>
-
-    <line x1="960" y1="7.5" x2="982" y2="7.5" stroke="#3F608C" stroke-width="2" marker-end="url(#arrow-navy)"/>
-    <text x="989" y="11" class="legend-text">元数据读写</text>
+    <line x1="894" y1="7.5" x2="916" y2="7.5" stroke="#3F608C" stroke-width="2" marker-end="url(#arrow-navy)"/>
+    <text x="923" y="11" class="legend-text">元数据读写</text>
   </g>
 
   <!-- ================= RIGHT PANEL: 三条主线 (100% 对齐 Slide 6!) ================= -->
@@ -348,7 +342,7 @@
       <text x="60" y="53" class="flow-path" fill="#644AA0">评测用户 / 运营运维 → 评测管理服务</text>
       <text x="60" y="84" class="flow-item">· 统一认证登录，页面承载空间与评测管理</text>
       <text x="60" y="112" class="flow-item">· 管控与计算逻辑解耦，任务下发套件执行</text>
-      <text x="60" y="140" class="flow-item">· 元数据库预留多子系统与计算实例路由</text>
+      <text x="60" y="140" class="flow-item">· 元数据库预留路由，管理服务不直连 CK</text>
       <text x="60" y="168" class="flow-item">· 支持从集中态平滑切换对接下沉套件</text>
     </g>
 
